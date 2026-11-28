@@ -3,8 +3,16 @@
 
 export type UserRole = "victim" | "guardian" | "fraud_ops";
 export type RiskLevel = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-export type TransactionStatus = "completed" | "cooling_off" | "blocked" | "released";
-export type GuardianDecision = "pending" | "flag_scam" | "approve_safe" | "hold_verify";
+export type TransactionStatus =
+  | "completed"
+  | "cooling_off"
+  | "blocked"
+  | "released";
+export type GuardianDecision =
+  | "pending"
+  | "flag_scam"
+  | "approve_safe"
+  | "hold_verify";
 export type OpsDecision = "pending" | "confirmed_fraud" | "false_positive";
 export type PsychologicalTactic =
   | "AUTHORITY"
@@ -12,7 +20,11 @@ export type PsychologicalTactic =
   | "FEAR"
   | "GREED"
   | "RECIPROCITY_COMMITMENT";
-export type VictimAgeGroup = "under_18" | "18_25_student" | "26_55_adult" | "55_plus_senior";
+export type VictimAgeGroup =
+  | "under_18"
+  | "18_25_student"
+  | "26_55_adult"
+  | "55_plus_senior";
 export type EntityType = "bank_account" | "phone" | "url";
 export type BlacklistStatus = "none" | "suspected" | "confirmed_blacklisted";
 export type ScamVerdict = "SAFE" | "SUSPICIOUS" | "HIGH_RISK_SCAM";
@@ -32,8 +44,6 @@ export interface ApiError {
   detail: string;
   error_code: string;
 }
-
-// ---------------------------------------------------------------- Mobile Banking
 
 export interface RecentTransaction {
   tx_id: string;
@@ -308,6 +318,33 @@ export interface IncidentBrief {
   recommended_action: string;
   confidence_score: number;
   network_threat_intel: NetworkThreatIntel;
+  deescalation_copilot: DeescalationCopilot;
+  used_fallback: boolean;
+}
+
+export interface OpsCopilotRequest {
+  tx_id: string;
+  victim_name: string;
+  amount: number;
+  recipient_name: string;
+  recipient_account: string;
+  transfer_note: string;
+  ai_risk_score: number;
+  scam_category: string;
+  guardian_decision: GuardianDecision;
+  guardian_note?: string | null;
+  matched_reports_count: number;
+  scam_summary?: string | null;
+  operator_question?: string | null;
+}
+
+export interface OpsCopilotBrief {
+  tx_id: string;
+  priority_badge: PriorityBadge;
+  case_summary: string;
+  recommended_action: string;
+  confidence_score: number;
+  operator_answer: string;
   deescalation_copilot: DeescalationCopilot;
   used_fallback: boolean;
 }

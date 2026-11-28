@@ -39,11 +39,12 @@ async def generate_ops_copilot_brief(
         f"Ghi chú người giám hộ: {PromptInjectionGuard.wrap_untrusted(request.guardian_note or '')}\n"
         f"Số báo cáo trùng khớp trên mạng lưới: {request.matched_reports_count}\n"
         f"Nội dung chuyển khoản: {PromptInjectionGuard.wrap_untrusted(request.transfer_note)}\n"
-        f"Tóm tắt bằng chứng đa phương thức: {PromptInjectionGuard.wrap_untrusted(request.scam_summary or '')}"
+        f"Tóm tắt bằng chứng đa phương thức: {PromptInjectionGuard.wrap_untrusted(request.scam_summary or '')}\n"
+        f"Câu hỏi nhân viên: {PromptInjectionGuard.wrap_untrusted(request.operator_question or 'Không có câu hỏi bổ sung.')}"
     )
 
     cache_key = (
-        f"ops:{client.compute_hash(f'{request.tx_id}:{request.guardian_decision}:{request.ai_risk_score}:{request.persona_context.victim_age_group}')}"
+        f"ops:{client.compute_hash(f'{request.tx_id}:{request.guardian_decision}:{request.ai_risk_score}:{request.persona_context.victim_age_group}:{request.operator_question or ''}')}"
     )
 
     llm_output = await client.generate_structured(
@@ -63,6 +64,7 @@ async def generate_ops_copilot_brief(
         case_summary=parsed.case_summary,
         recommended_action=parsed.recommended_action,
         confidence_score=parsed.confidence_score,
+        operator_answer=parsed.operator_answer or parsed.case_summary,
         deescalation_copilot=parsed.deescalation_copilot,
         used_fallback=used_fallback,
     )
