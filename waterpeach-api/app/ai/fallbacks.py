@@ -233,6 +233,11 @@ def fallback_ops_copilot(request: OpsCopilotRequest) -> LLMOpsCopilotOutput:
     """Deterministic fallback for Engine 3 (Ops Copilot) with adaptive persona script."""
     pronoun, _ = describe_persona_tone(request.persona_context)
 
+    question = (request.operator_question or "").casefold()
+
+    def answer_for(question_answer: str) -> str:
+        return f"Về câu hỏi của bạn: {question_answer}" if question else question_answer
+
     if request.guardian_decision == GuardianDecision.APPROVE_SAFE:
         return LLMOpsCopilotOutput(
             case_summary=(
@@ -241,6 +246,11 @@ def fallback_ops_copilot(request: OpsCopilotRequest) -> LLMOpsCopilotOutput:
             ),
             recommended_action="auto_resolve_false_positive",
             confidence_score=0.95,
+            operator_answer=answer_for(
+                f"Vụ việc hiện được người giám hộ xác nhận an toàn. Giao dịch {request.amount:,}đ "
+                f"tới {request.recipient_name} đã được giải ngân. Hãy đối chiếu xác nhận này với câu hỏi "
+                "trước khi đóng hồ sơ."
+            ),
             deescalation_copilot=DeescalationCopilot(
                 victim_psychological_state="Bình tĩnh, giao dịch hợp lệ đã có người thân xác nhận.",
                 call_script=(
@@ -257,8 +267,7 @@ def fallback_ops_copilot(request: OpsCopilotRequest) -> LLMOpsCopilotOutput:
         )
 
     is_flagged = request.guardian_decision == GuardianDecision.FLAG_SCAM
-    return LLMOpsCopilotOutput(
-        case_summary=(
+    case_summary = (
             f"{request.victim_name} thực hiện chuyển {request.amount:,}đ tới {request.recipient_name} "
             f"({request.recipient_account}) với nội dung '{request.transfer_note}'. "
             + (
@@ -266,9 +275,59 @@ def fallback_ops_copilot(request: OpsCopilotRequest) -> LLMOpsCopilotOutput:
                 if is_flagged
                 else f"Điểm rủi ro AI đạt {request.ai_risk_score}/100 ({request.scam_category})."
             )
-        ),
+        )
+    if any(term in question for term in ("người nhận", "tài khoản", "account", "recipient")):
+        operator_answer = answer_for(
+            f"Người nhận là {request.recipient_name}, tài khoản {request.recipient_account}. "
+            f"Có {request.matched_reports_count} báo cáo trùng khớp trong mạng lưới. "
+            "Hãy xác minh chủ tài khoản qua kênh ngân hàng độc lập."
+        )
+    elif any(term in question for term in ("xử lý", "tiếp theo", "nên làm", "action", "next step")):
+        suggested_action = (
+            "chặn giao dịch và xác nhận gian lận"
+            if is_flagged or request.ai_risk_score >= 75
+            else "tiếp tục tạm giữ và gọi xác minh khách hàng"
+        )
+        operator_answer = answer_for(
+            f"Bước phù hợp là {suggested_action}. {case_summary} "
+            "Ghi nhận căn cứ trước khi thực hiện thao tác trên hệ thống."
+        )
+    elif any(term in question for term in ("điểm", "rủi ro", "risk", "vì sao", "dấu hiệu")):
+        if request.ai_risk_score >= 85:
+            operator_answer = answer_for(
+                f"Điểm rủi ro {request.ai_risk_score}/100 thuộc mức nghiêm trọng. {case_summary} "
+                "Hãy xác minh người nhận và nội dung giao dịch trước khi quyết định."
+            )
+        elif request.ai_risk_score >= 60:
+            operator_answer = answer_for(
+                f"Điểm rủi ro {request.ai_risk_score}/100 thuộc mức cao. {case_summary} "
+                "Cần xác minh thêm trước khi giải ngân hoặc chặn giao dịch."
+            )
+        else:
+            operator_answer = answer_for(
+                f"Điểm rủi ro hiện tại là {request.ai_risk_score}/100. {case_summary} "
+                "Chưa đủ dữ liệu để kết luận; hãy đối chiếu thêm phản hồi gia đình và bằng chứng."
+            )
+    elif request.ai_risk_score >= 85:
+        operator_answer = answer_for(
+            f"Điểm rủi ro {request.ai_risk_score}/100 thuộc mức nghiêm trọng. {case_summary} "
+            "Nên giữ giao dịch, xác minh người nhận qua kênh độc lập và làm theo hướng xử lý đề xuất."
+        )
+    elif request.ai_risk_score >= 60:
+        operator_answer = answer_for(
+            f"Điểm rủi ro {request.ai_risk_score}/100 thuộc mức cao. {case_summary} "
+            "Cần xác minh thêm trước khi quyết định giải ngân hoặc chặn giao dịch."
+        )
+    else:
+        operator_answer = answer_for(
+            f"Dữ liệu hiện có ghi nhận điểm rủi ro {request.ai_risk_score}/100. {case_summary} "
+            "Hãy đối chiếu thêm bằng chứng và phản hồi của gia đình trước khi kết luận."
+        )
+    return LLMOpsCopilotOutput(
+        case_summary=case_summary,
         recommended_action="confirm_fraud_and_blacklist" if is_flagged or request.ai_risk_score >= 75 else "hold_and_call_customer",
         confidence_score=0.96 if is_flagged else 0.85,
+        operator_answer=operator_answer,
         deescalation_copilot=DeescalationCopilot(
             victim_psychological_state=(
                 "Có dấu hiệu lo âu hoặc bị thao túng tâm lý, cần trấn an nhẹ nhàng trước khi xác minh."

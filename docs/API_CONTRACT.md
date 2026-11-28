@@ -521,7 +521,7 @@ Phân tích đa phương thức ảnh chụp màn hình tin nhắn Zalo/SMS, cô
 ```
 
 ### `POST /api/v1/ai/ops-copilot`
-Sinh `case_summary`, mức độ ưu tiên (`priority_badge`), `call_script` hạ nhiệt tâm lý thích ứng theo `PersonaContext`, `guidance_sms` và 3 `verification_questions`.
+Sinh phân tích vụ việc và phản hồi hội thoại cho nhân viên Fraud Ops. Gửi `operator_question` để trợ lý trả lời câu hỏi theo ngữ cảnh giao dịch. Phản hồi có `operator_answer`, `case_summary`, `recommended_action`, mức độ ưu tiên (`priority_badge`), `call_script` thích ứng theo `PersonaContext`, `guidance_sms` và `verification_questions`.
 
 ### `POST /api/v1/ai/verify-entity`
 Tra cứu pháp nhân & enrich ngữ cảnh bên ngoài cho `recipient_name`, `tax_code`, số điện thoại hoặc URL (kết hợp **VietQR Tax API `api.vietqr.io/v2/business/{taxCode}`** + **PhishVN URL Lexical Check** + **Google Search Grounding Agent**).

@@ -215,6 +215,7 @@ class OpsCopilotRequest(BaseModel):
     matched_reports_count: int = Field(default=0, ge=0)
     persona_context: PersonaContext = Field(default_factory=PersonaContext)
     scam_summary: str | None = None
+    operator_question: str | None = Field(default=None, max_length=1000)
 
 
 class DeescalationCopilot(BaseModel):
@@ -234,6 +235,7 @@ class OpsCopilotBrief(BaseModel):
     case_summary: str
     recommended_action: str
     confidence_score: float = Field(..., ge=0.0, le=1.0)
+    operator_answer: str = ""
     deescalation_copilot: DeescalationCopilot
     used_fallback: bool = False
 
@@ -303,4 +305,5 @@ class LLMOpsCopilotOutput(BaseModel):
     case_summary: str
     recommended_action: str
     confidence_score: float = Field(..., ge=0.0, le=1.0)
+    operator_answer: str = ""
     deescalation_copilot: DeescalationCopilot
