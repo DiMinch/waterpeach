@@ -1,14 +1,25 @@
-"""Threat Blacklist (Network Threat Intelligence) lookups and upserts."""
+"""Threat Blacklist (Network Threat Intelligence) lookups and upserts.
 
+``get_status`` sits on the transfer hot path, so it is cached in Redis (cache-aside, short TTL).
+Writes delete the cached key; any Redis failure falls back to the database silently.
+"""
+
+import logging
 import re
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.redis import get_redis
 from app.models import ThreatBlacklist, new_id
 from app.schemas.ai import ExtractedEntities
 from app.schemas.common import BlacklistStatus, EntityType
 from app.schemas.ops import BlacklistEntry
+
+logger = logging.getLogger(__name__)
+
+CACHE_PREFIX = "wp:bl:"
+CACHE_TTL_SECONDS = 60
 
 _STATUS_RANK = {
     BlacklistStatus.NONE: 0,
@@ -51,9 +62,64 @@ async def find(
     )
 
 
+def cache_key(entity_type: EntityType, value: str) -> str:
+    return f"{CACHE_PREFIX}{entity_type.value}:{normalize_entity(entity_type, value)}"
+
+
+async def _cache_get(key: str) -> BlacklistStatus | None:
+    client = get_redis()
+    if client is None:
+        return None
+    try:
+        cached = await client.get(key)
+        return BlacklistStatus(cached) if cached else None
+    except Exception as exc:  # cache must never break a transfer
+        logger.warning("Blacklist cache read failed: %s", exc)
+        return None
+
+
+async def _cache_set(key: str, status: BlacklistStatus) -> None:
+    client = get_redis()
+    if client is None:
+        return
+    try:
+        await client.set(key, status.value, ex=CACHE_TTL_SECONDS)
+    except Exception as exc:
+        logger.warning("Blacklist cache write failed: %s", exc)
+
+
+async def _cache_delete(key: str) -> None:
+    client = get_redis()
+    if client is None:
+        return
+    try:
+        await client.delete(key)
+    except Exception as exc:
+        logger.warning("Blacklist cache invalidation failed: %s", exc)
+
+
+async def clear_cache() -> None:
+    """Drop every cached blacklist status (used by the demo reset)."""
+    client = get_redis()
+    if client is None:
+        return
+    try:
+        keys = [key async for key in client.scan_iter(match=f"{CACHE_PREFIX}*")]
+        if keys:
+            await client.delete(*keys)
+    except Exception as exc:
+        logger.warning("Blacklist cache clear failed: %s", exc)
+
+
 async def get_status(db: AsyncSession, entity_type: EntityType, value: str) -> BlacklistStatus:
+    key = cache_key(entity_type, value)
+    cached = await _cache_get(key)
+    if cached is not None:
+        return cached
     row = await find(db, entity_type, value)
-    return BlacklistStatus(row.status) if row else BlacklistStatus.NONE
+    status = BlacklistStatus(row.status) if row else BlacklistStatus.NONE
+    await _cache_set(key, status)
+    return status
 
 
 async def upsert(
@@ -84,6 +150,7 @@ async def upsert(
             row.status = status.value
         row.scam_pattern = scam_pattern or row.scam_pattern
     await db.flush()
+    await _cache_delete(cache_key(entity_type, value))
     return row
 
 

@@ -180,7 +180,11 @@ async def test_redis_client_is_cached_and_checked() -> None:
     fake = MagicMock()
     fake.ping = AsyncMock(return_value=True)
     fake.aclose = AsyncMock()
-    with patch.object(redis_module.Redis, "from_url", return_value=fake) as from_url:
+    enabled = make_settings(REDIS_URL="redis://localhost:6379/0")
+    with (
+        patch.object(redis_module, "get_settings", return_value=enabled),
+        patch.object(redis_module.Redis, "from_url", return_value=fake) as from_url,
+    ):
         assert redis_module.get_redis() is fake
         assert redis_module.get_redis() is fake
         from_url.assert_called_once()
