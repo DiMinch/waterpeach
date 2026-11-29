@@ -1,14 +1,19 @@
 @import "tailwindcss";
 
+/* 1. Bảng màu, bán kính, khoảng cách và thiết lập nền tảng toàn ứng dụng. */
 :root {
-  --ink: #18372c;
-  --muted: #65776d;
-  --line: #e1e9e3;
-  --green: #187657;
-  --green-hover: #126347;
-  --mint: #e9f5ee;
+  --ink: #172b4d;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --green: #2563eb;
+  --green-hover: #1d4ed8;
+  --mint: #eff6ff;
+  --brand-blue: #2563eb;
+  --brand-blue-dark: #1d4ed8;
+  --brand-pink: #ec4899;
+  --brand-pink-soft: #fdf2f8;
   --surface: #ffffff;
-  --canvas: #f4f7f5;
+  --canvas: #f5f7fb;
   --font: var(--font-quicksand), Arial, sans-serif;
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -30,13 +35,14 @@
 }
 body {
   margin: 0;
-  background: var(--canvas);
+  background: #ffffff;
+  background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font);
   font-size: 16px;
   line-height: 1.5;
 }
-/* Improve readability across dense dashboard labels and helper text. */
+/* Tăng độ dễ đọc cho nhãn dashboard và dòng hướng dẫn nhỏ. */
 .app-shell {
   font-size: 18px;
 }
@@ -70,7 +76,7 @@ body {
   ) {
   font-size: max(13px, 0.92em);
 }
-/* Readable type scale: override legacy compact dashboard sizes. */
+/* Cỡ chữ mới ghi đè các giá trị nhỏ còn sót từ kiểu dashboard cũ. */
 .app-shell {
   font-size: 18px;
 }
@@ -113,6 +119,7 @@ body {
 .app-shell h3 {
   font-size: 20px;
 }
+/* Trạng thái kết nối, thẻ hồ sơ và các nút cài đặt dùng chung. */
 .connection-tag {
   display: inline-flex;
   align-items: center;
@@ -291,19 +298,20 @@ body {
   }
 }
 
-/* Unified readable type scale across all three workspaces and login screens. */
+/* Thang chữ thống nhất cho ba workspace và các màn hình đăng nhập. */
 :root {
-  --text-xs: 13px;
-  --text-sm: 15px;
-  --text-base: 17px;
-  --text-lg: 20px;
-  --text-xl: 26px;
+  --text-xs: 20px;
+  --text-sm: 22px;
+  --text-base: 24px;
+  --text-lg: 26px;
+  --text-xl: 28px;
   --text-display: clamp(30px, 3vw, 38px);
 }
 body {
   font-size: var(--text-base);
   line-height: 1.55;
 }
+/* Thang chữ áp dụng thống nhất cho nội dung trong workspace. */
 .app-shell {
   font-size: var(--text-base);
 }
@@ -429,15 +437,16 @@ button {
   cursor: pointer;
   color: inherit;
 }
+/* Khung workspace: sidebar cố định, topbar và vùng nội dung chính. */
 .app-shell {
   min-height: 100vh;
-  display: flex;
+  display: fixed;
 }
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
   width: 248px;
-  background: #fff;
+  background: #ffffff;
   border-right: 1px solid var(--line);
   padding: 27px 18px 18px;
   display: flex;
@@ -571,15 +580,22 @@ button {
 }
 .topbar {
   height: 65px;
+  width: 100%;
   background: rgba(255, 255, 255, 0.94);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 36px;
-  position: sticky;
+  position: fixed;
   top: 0;
-  z-index: 4;
+  left: 0;
+  right: 0;
+  z-index: 20;
+}
+.topbar-spacer {
+  height: 65px;
+  flex: none;
 }
 .crumb {
   font-size: 11px;
@@ -741,26 +757,28 @@ button {
   gap: 8px;
   align-items: center;
 }
+/* 3. Victim — điều hướng, thẻ tài khoản, số dư và giao dịch gần đây. */
 .victim-view {
-  max-width: 900px;
+  max-width: 760px;
   margin: 0 auto;
 }
 .victim-tabs {
   display: flex;
+  background: #ffffff;
   gap: 20px;
   border-bottom: 1px solid var(--line);
-  margin-bottom: 21px;
+  margin-bottom: 20px;
 }
 .victim-tabs button {
   border: 0;
-  background: transparent;
-  color: #8b9890;
-  padding: 0 2px 11px;
+  background: #ffffff;
+  color: #494244;
+  padding: 11px;
   font-size: 11px;
 }
 .victim-tabs button.current {
-  border-bottom: 2px solid #248260;
-  color: #226d53;
+  border-bottom: 2px solid #ca24b9;
+  color: #bd1d98;
   font-weight: 650;
 }
 .bank-hero {
@@ -1028,6 +1046,7 @@ button {
   color: #64a88b;
   margin-right: 4px;
 }
+/* Victim — thẻ chuyển tiền và các biểu mẫu nhập liệu. */
 .white-card {
   background: #fff;
   border: 1px solid var(--line);
@@ -1152,6 +1171,7 @@ button {
     transform: rotate(360deg);
   }
 }
+/* Victim — vòng tròn tin cậy và cài đặt hạn mức bảo vệ. */
 .circle-page,
 .security-page {
   max-width: 650px;
@@ -1306,6 +1326,7 @@ button {
   padding: 6px 8px;
   border-radius: 20px;
 }
+/* Victim — tải nội dung đáng ngờ, kết quả phân tích và bằng chứng AI. */
 .scam-card {
   margin: 0 0 18px;
   box-shadow: 0 8px 25px #243e2d0b;
@@ -1445,6 +1466,7 @@ button {
   width: 100%;
   margin-top: 9px;
 }
+/* 4. Guardian — thẻ tổng hợp, cảnh báo giao dịch và hành động xác minh. */
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1637,6 +1659,9 @@ button {
   gap: 7px;
   text-align: left;
 }
+.guardian-actions button span {
+  min-width: 0;
+}
 .guardian-actions button span b,
 .guardian-actions button span small {
   display: block;
@@ -1697,6 +1722,7 @@ button {
   font-size: 10px;
   color: #929e96;
 }
+/* Guardian — bảng tin an toàn, thông tin riêng tư và nội dung hỗ trợ. */
 .guardian-lower {
   display: grid;
   grid-template-columns: 1.5fr 1fr;
@@ -1770,6 +1796,7 @@ button {
   font-size: 7px;
   margin-top: 11px;
 }
+/* 5. Fraud Ops — tiêu đề vận hành, số liệu, hàng đợi và hồ sơ vụ việc. */
 .ops-view {
   max-width: 1450px;
   margin: 0 auto;
@@ -2387,6 +2414,7 @@ button {
   font-size: 8px;
   margin-top: 12px;
 }
+/* Thông báo nổi và bố cục xem song song dùng trong workspace. */
 .ops-footer {
   display: flex;
   justify-content: space-between;
@@ -2424,6 +2452,7 @@ button {
   place-items: center;
   margin-left: 7px;
 }
+/* Chế độ xem hai khu vực song song, gồm nhãn và từng khung nội dung. */
 .split-layout {
   max-width: 1500px;
   margin: 0 auto;
@@ -2463,6 +2492,7 @@ button {
 .split-label .live-dot {
   margin-left: auto;
 }
+/* Màn hình rộng: tăng khoảng trống cho dashboard và cột hồ sơ. */
 @media (min-width: 1500px) {
   .content-wrap {
     padding-left: 55px;
@@ -2515,6 +2545,9 @@ button {
   .topbar {
     height: 55px;
     padding: 0 15px;
+  }
+  .topbar-spacer {
+    height: 55px;
   }
   .crumb {
     font-size: 10px;
@@ -2787,8 +2820,7 @@ button {
   }
 }
 
-
-/* Shared finishing rules: consistent controls, cards, and safe narrow layouts. */
+/* 6. Quy tắc hoàn thiện dùng chung: điều khiển, thẻ và bố cục gọn. */
 :where(.app-shell, .login-shell) :is(button, input, textarea, select) {
   font: inherit;
 }
@@ -2952,14 +2984,18 @@ body {
     border-top: 1px solid var(--line);
     border-bottom: 0;
     background: #fff;
-    display: flex;
-    justify-content: space-around;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
     box-shadow: 0 -5px 20px #1a39280d;
   }
   .victim-tabs button {
+    width: 100%;
+    min-width: 0;
     padding: 8px 5px 5px;
     font-size: 10px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .workspace-bottom-nav {
     position: fixed;
@@ -2967,11 +3003,11 @@ body {
     left: 0;
     right: 0;
     bottom: 0;
-    display: flex;
-    justify-content: space-around;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: center;
-    gap: 5px;
-    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    gap: 0;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
     background: #fff;
     border-top: 1px solid var(--line);
     box-shadow: 0 -5px 20px #1a39280d;
@@ -2982,13 +3018,18 @@ body {
     background: transparent;
     color: #79877f;
     display: flex;
-    flex: 1;
+    width: 100%;
+    min-width: 0;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 4px;
     padding: 3px 2px;
-    font-size: 8px;
+    font-size: 10px;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .workspace-bottom-nav button:active,
   .workspace-bottom-nav button:focus-visible,
@@ -3516,6 +3557,7 @@ body {
   border-radius: 7px;
   background: #fff;
 }
+/* Đăng nhập: khung hai cột, khu vực câu chuyện và biểu mẫu theo vai trò. */
 .login-shell {
   min-height: 100svh;
   display: grid;
@@ -3954,7 +3996,7 @@ body {
   line-height: 1.4;
 }
 
-/* Victim and Guardian responsive system */
+/* 7. Thiết lập font và khung đáp ứng cho Victim, Guardian và Fraud Ops. */
 :root {
   --font: var(--font-quicksand), Arial, sans-serif;
   --text-xs: 13px;
@@ -4106,6 +4148,9 @@ textarea {
     height: auto;
     padding: 8px 14px;
     gap: 8px;
+  }
+  .topbar-spacer {
+    height: 58px;
   }
   .topbar-brand,
   .top-actions {
@@ -4439,7 +4484,7 @@ textarea {
   }
 }
 
-/* Guardian navigation is a visible section bar on wider screens. */
+/* Guardian — thanh điều hướng ngang trên desktop và các mục gia đình. */
 .guardian-desktop-nav {
   display: none;
 }
@@ -4472,7 +4517,9 @@ textarea {
     font-size: 15px;
     font-weight: 600;
     white-space: nowrap;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
   }
   .guardian-desktop-nav a {
     text-decoration: none;
@@ -4507,6 +4554,76 @@ textarea {
   gap: 16px;
   align-items: stretch;
 }
+
+/* Victim và Guardian dùng cùng một kiểu thanh điều hướng trên mọi cỡ màn hình. */
+@media (min-width: 761px) {
+  .victim-tabs,
+  .guardian-desktop-nav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    align-items: stretch;
+    gap: 8px;
+    margin: 0 0 24px;
+    padding: 7px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 4px 16px rgb(24 55 44 / 4%);
+  }
+
+  .victim-tabs button,
+  .guardian-desktop-nav a {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    padding: 9px 8px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #5e7267;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+    white-space: normal;
+  }
+
+  .victim-tabs button.current,
+  .guardian-desktop-nav .is-active {
+    border: 0;
+    background: #eaf5ef;
+    color: #176c52;
+  }
+
+  .guardian-desktop-nav a:last-child {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .victim-tabs button,
+  .workspace-bottom-nav a {
+    min-height: 48px;
+    border-radius: 10px;
+    color: #79877f;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+  }
+
+  .victim-tabs button.current,
+  .workspace-bottom-nav a.is-active {
+    border: 0;
+    background: #eaf5ef;
+    color: #176c52;
+  }
+}
 .guardian-member-card {
   display: flex;
   align-items: center;
@@ -4519,6 +4636,43 @@ textarea {
 .guardian-member-card p {
   color: var(--muted);
 }
+
+@media (min-width: 761px) {
+  .victim-tabs,
+  .guardian-desktop-nav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    gap: 8px;
+  }
+
+  .victim-tabs {
+    align-items: stretch;
+  }
+
+  .victim-tabs button {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 8px;
+    white-space: normal;
+  }
+
+  .guardian-desktop-nav {
+    flex-wrap: nowrap;
+  }
+
+  .guardian-desktop-nav a {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 8px;
+    white-space: normal;
+  }
+
+  .guardian-desktop-nav a:last-child {
+    margin-left: 0;
+  }
+}
+
 .member-status {
   display: inline-flex;
   align-items: center;
@@ -4708,7 +4862,7 @@ textarea {
   }
 }
 
-/* Victim and Guardian use the full desktop workspace, up to a readable cap. */
+/* Victim và Guardian dùng hết chiều ngang desktop trong giới hạn dễ đọc. */
 @media (min-width: 761px) {
   .app-shell:not(.ops-shell) > .main-area {
     width: 100%;
@@ -4725,4 +4879,672 @@ textarea {
     max-width: none;
     margin-inline: 0;
   }
+}
+
+/* Mobile layout for the Guardian and Victim workspaces. */
+@media (max-width: 760px) {
+  .topbar {
+    min-height: calc(56px + env(safe-area-inset-top));
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+
+  .topbar-spacer {
+    height: calc(56px + env(safe-area-inset-top));
+  }
+
+  .content-wrap:has(.victim-view),
+  .content-wrap:has(.guardian-view) {
+    padding: 20px 14px calc(100px + env(safe-area-inset-bottom));
+  }
+
+  .victim-view,
+  .guardian-view {
+    width: 100%;
+    max-width: none;
+    padding-bottom: 0;
+  }
+
+  .victim-tabs,
+  .workspace-bottom-nav {
+    bottom: 0;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .victim-tabs button,
+  .guardian-bottom-nav a {
+    min-height: 52px;
+    gap: 4px;
+    font-size: 11px;
+  }
+
+  .victim-tabs button svg,
+  .guardian-bottom-nav a svg {
+    width: 21px;
+    height: 21px;
+    flex: none;
+  }
+
+  .victim-view :is(.bank-hero, .white-card, .transfer-card, .role-profile-card),
+  .guardian-view :is(.white-card, .alert-card, .role-profile-card) {
+    min-width: 0;
+    border-radius: 16px;
+  }
+
+  .victim-view .page-heading,
+  .guardian-view .page-heading {
+    margin-bottom: 20px;
+  }
+
+  .victim-view :is(input, select, textarea),
+  .guardian-view :is(input, select, textarea) {
+    max-width: 100%;
+  }
+
+  .guardian-view .guardian-family-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .guardian-view .guardian-section-head {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 390px) {
+  .content-wrap:has(.victim-view),
+  .content-wrap:has(.guardian-view) {
+    padding-inline: 12px;
+  }
+
+  .topbar {
+    padding-inline: 10px;
+  }
+
+  .top-actions {
+    gap: 5px;
+  }
+
+  .reset-demo-top {
+    max-width: 88px;
+    font-size: 9px;
+  }
+
+  .victim-tabs,
+  .guardian-bottom-nav {
+    padding-inline: 6px;
+  }
+
+  .victim-tabs button,
+  .guardian-bottom-nav a {
+    font-size: 10px;
+  }
+}
+
+/* Victim, Guardian and auth stay inside a centered phone-sized app frame. */
+html,
+body {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+  overflow-x: hidden;
+}
+
+body:has(.mobile-app) {
+  background: #edf2ef;
+}
+
+.mobile-app {
+  position: relative;
+  width: 100%;
+  max-width: 393px;
+  min-width: 320px;
+  min-height: 100dvh;
+  margin-inline: auto;
+  overflow-x: clip;
+  background: #fff;
+  box-shadow: 0 0 36px rgb(24 55 44 / 8%);
+}
+
+.mobile-app :is(.main-area, .content-wrap, .victim-view, .guardian-view) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-inline: 0;
+}
+
+.mobile-app .main-area {
+  margin-left: 0;
+}
+
+.mobile-app .content-wrap {
+  padding: 22px 16px calc(100px + env(safe-area-inset-bottom));
+}
+
+.mobile-app .topbar {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  min-height: 58px;
+  height: auto;
+  justify-content: flex-start;
+  padding: 10px 14px;
+  border-bottom: 0;
+  background: #fff;
+  box-shadow: none;
+}
+
+.mobile-app .topbar-spacer {
+  display: none;
+}
+
+.mobile-app .topbar-brand {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.mobile-app .topbar-brand .crumb,
+.mobile-app .top-actions {
+  display: none;
+}
+
+.mobile-app .topbar-brand {
+  gap: 9px;
+}
+
+.mobile-brand-name {
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+.mobile-notification {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--brand-blue);
+}
+
+.mobile-notification-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  padding-inline: 4px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #c94f50;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.mobile-app .topbar-brand .brand-mark {
+  width: 38px;
+  height: 38px;
+}
+
+.mobile-app .topbar-brand .brand-mark img {
+  width: auto;
+  height: 38px;
+}
+
+.mobile-app .victim-view,
+.mobile-app .guardian-view {
+  padding-bottom: 0;
+}
+
+.mobile-app .guardian-desktop-nav {
+  display: none;
+}
+
+.mobile-app .toast {
+  position: fixed;
+  right: auto;
+  left: 50%;
+  width: min(365px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
+  transform: translateX(-50%);
+}
+
+.mobile-app :is(.modal, [role="dialog"]) {
+  max-width: min(365px, calc(100vw - 24px));
+}
+
+.login-shell.mobile-app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  box-shadow: 0 0 36px rgb(24 55 44 / 8%);
+}
+
+.login-shell.mobile-app .login-story {
+  min-height: 205px;
+  flex: none;
+  padding: 20px 22px;
+}
+
+.login-shell.mobile-app .story-copy {
+  margin: 22px 0 0;
+}
+
+.login-shell.mobile-app .story-copy h1 {
+  font-size: 27px;
+}
+
+.login-shell.mobile-app .story-trust,
+.login-shell.mobile-app .login-top-note {
+  display: none;
+}
+
+.login-shell.mobile-app .login-content {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  padding: 24px 22px 72px;
+}
+
+.login-shell.mobile-app .login-footer {
+  right: 22px;
+  bottom: 18px;
+  left: 22px;
+}
+
+@media (min-width: 761px) {
+  .mobile-app .content-wrap {
+    max-width: 100%;
+    padding: 22px 16px calc(100px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 430px) {
+  .mobile-app {
+    box-shadow: none;
+  }
+}
+
+/* Keep labels readable and financial identifiers intact across every role. */
+.mobile-app,
+.ops-shell {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.mobile-app
+  :is(
+    .white-card,
+    .alert-card,
+    .summary-card,
+    .transaction-row,
+    .tx-main,
+    .tx-amount,
+    .alert-top,
+    .alert-amount,
+    .risk-explanation,
+    .guardian-actions,
+    .profile-settings-list,
+    .feed-row,
+    .privacy-card,
+    .field-label,
+    .quick-actions,
+    .section-row,
+    .page-heading,
+    .analysis-result,
+    .result-score,
+    .tactic-row,
+    .entity-line,
+    .safe-card,
+    .transfer-tip,
+    .profile-settings-list > a,
+    .profile-settings-list > button
+  ) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mobile-app
+  :is(
+    .tx-amount b,
+    .balance,
+    .alert-amount b,
+    .incident-tail b,
+    .summary-card > b,
+    .risk-score,
+    .count-pill,
+    .critical-tag,
+    .status-text
+  ) {
+  white-space: nowrap;
+  word-break: keep-all;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-app
+  :is(
+    .tx-main b,
+    .alert-amount > span,
+    .risk-explanation p,
+    .feed-row b,
+    .privacy-card p,
+    .profile-settings-list span,
+    .call-reminder,
+    .entity-line,
+    .tactic-row span,
+    .file-name,
+    .connection-tag
+  ) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mobile-app :is(button, a, .primary-btn, .secondary-btn) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.mobile-app :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mobile-app .upload-area b {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.mobile-app .page-heading > div,
+.mobile-app .section-row > div,
+.mobile-app .guardian-section-head > div,
+.mobile-app .risk-explanation > div,
+.mobile-app .result-score > div {
+  min-width: 0;
+}
+
+.ops-shell
+  :is(
+    .ops-kpi,
+    .ops-card,
+    .queue-panel,
+    .case-panel,
+    .incident-info,
+    .incident-tail,
+    .ops-chat-message,
+    .ops-chat-composer,
+    .ops-table-wrap
+  ) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ops-shell
+  :is(
+    .incident-info b,
+    .incident-reason,
+    .case-panel p,
+    .ops-chat-message p,
+    .threat-note,
+    .ops-table-wrap td
+  ) {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.ops-shell :is(.incident-tail b, .ops-risk-badge, .status-text) {
+  white-space: nowrap;
+  word-break: keep-all;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-shell :is(button, a, input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Shared mobile navigation for Victim and Guardian. */
+.workspace-mobile-nav {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  right: auto;
+  bottom: 0;
+  display: grid;
+  width: min(393px, 100vw);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 0;
+  margin: 0;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  border-top: 1px solid var(--line);
+  background: #fff;
+  box-shadow: 0 -5px 20px #1a39280d;
+}
+
+.workspace-mobile-nav :is(button, a) {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 3px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #79877f;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    transform 160ms ease;
+}
+
+.workspace-mobile-nav :is(button, a).current,
+.workspace-mobile-nav :is(button, a).is-active {
+  background: #eaf5ef;
+  color: #176c52;
+  box-shadow: inset 0 0 0 1px #d9ecdf;
+}
+
+.workspace-mobile-nav :is(button, a):active {
+  transform: scale(0.96);
+}
+
+.mobile-app .guardian-view .summary-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mobile-app .guardian-view .summary-card {
+  width: 100%;
+}
+
+.mobile-app .victim-view .quick-actions {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: row;
+  gap: 8px;
+}
+
+.mobile-app .victim-view .quick-actions button {
+  width: auto;
+  min-width: 0;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 10px 4px;
+  text-align: center;
+}
+
+.mobile-app .victim-view .quick-actions .quick-icon {
+  width: 36px;
+  height: 36px;
+}
+
+.mobile-app .victim-view .quick-actions b {
+  max-width: 100%;
+  font-size: 10px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.workspace-mobile-nav :is(button, a):focus-visible {
+  outline: 3px solid rgb(24 118 87 / 28%);
+  outline-offset: 1px;
+}
+
+.workspace-mobile-nav svg {
+  width: 21px;
+  height: 21px;
+  flex: none;
+}
+
+.workspace-nav-badge {
+  position: absolute;
+  top: 2px;
+  right: 7px;
+  min-width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  padding-inline: 3px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: var(--risk-critical);
+  color: #fff;
+  font-size: 9px;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-mobile-nav :is(button, a) {
+    transition: none;
+  }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-app :is(.victim-tabs button, .guardian-bottom-nav a) {
+    transition: none;
+  }
+}
+
+/* Shared Waterpeach palette: blue primary, pink accents, clean white surfaces. */
+:root {
+  --ink: #172b4d;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --green: #2563eb;
+  --green-hover: #1d4ed8;
+  --mint: #eff6ff;
+  --brand-blue: #2563eb;
+  --brand-blue-dark: #1d4ed8;
+  --brand-pink: #ec4899;
+  --brand-pink-soft: #fdf2f8;
+  --surface: #fff;
+  --canvas: #f5f7fb;
+  --shadow-card: 0 8px 28px rgb(23 43 77 / 7%);
+}
+
+body:has(.app-shell),
+body:has(.login-shell) {
+  background: #f5f7fb;
+}
+
+.app-shell :is(.primary-btn, .add-member, .login-submit),
+.login-shell .login-submit,
+.ops-shell .ops-primary-action {
+  background: var(--brand-blue);
+}
+
+.app-shell :is(.primary-btn, .add-member, .login-submit):hover,
+.login-shell .login-submit:hover,
+.ops-shell .ops-primary-action:hover {
+  background: var(--brand-blue-dark);
+}
+
+.app-shell :is(.bank-hero, .ops-ai-hero) {
+  background: linear-gradient(120deg, #1d4ed8 0%, #2563eb 62%, #60a5fa 100%);
+}
+
+.login-shell .login-story {
+  background: linear-gradient(145deg, #1e40af 0%, #2563eb 58%, #ec4899 125%);
+}
+
+.workspace-mobile-nav :is(button, a).current,
+.workspace-mobile-nav :is(button, a).is-active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  box-shadow: inset 0 0 0 1px #dbeafe;
+}
+
+.app-shell :is(.side-link.active, .guardian-desktop-nav .is-active) {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.app-shell :is(.side-link.active > span:nth-child(2), .guardian-desktop-nav .is-active) {
+  color: #1d4ed8;
+}
+
+.app-shell :is(.eyebrow, .text-btn, .link-btn, .quick-icon.lavender) {
+  color: #2563eb;
+}
+
+.app-shell :is(.quick-icon.peach, .brand-pink-accent) {
+  color: var(--brand-pink);
+}
+
+.app-shell .secondary-btn {
+  border-color: #fbcfe8;
+  background: var(--brand-pink-soft);
+  color: #be185d;
+}
+
+.app-shell :is(input, select, textarea):focus {
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 12%);
+}
+
+.ops-shell {
+  --ops-navy: #1e40af;
+  --ops-navy-soft: #2563eb;
+  --ops-line: #dbe4f0;
+  --ops-text: #172b4d;
+  --ops-muted: #64748b;
+}
+
+.ops-shell .ops-side-link.active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  box-shadow: inset 3px 0 var(--brand-pink);
+}
+
+.ops-shell :is(.ops-primary-action, .ops-button-primary) {
+  background: var(--brand-blue);
 }
