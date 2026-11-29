@@ -229,14 +229,23 @@ def fallback_scam_analysis(
     )
 
 
+def _normalize_question(raw_question: str | None) -> str:
+    norm = VietnameseTextNormalizer.normalize(raw_question or "")
+    for src, dst in (("xu li", "xu ly"), ("li do", "ly do"), ("qui trinh", "quy trinh")):
+        norm = norm.replace(src, dst)
+    return norm
+
+
 def fallback_ops_copilot(request: OpsCopilotRequest) -> LLMOpsCopilotOutput:
     """Deterministic fallback for Engine 3 (Ops Copilot) with adaptive persona script."""
     pronoun, _ = describe_persona_tone(request.persona_context)
 
-    question = (request.operator_question or "").casefold()
+    raw_question = (request.operator_question or "").strip()
+    question = _normalize_question(raw_question)
+    has_prior_turns = any(msg.role == "assistant" for msg in request.chat_history)
 
     def answer_for(question_answer: str) -> str:
-        return f"Về câu hỏi của bạn: {question_answer}" if question else question_answer
+        return f"Về câu hỏi của bạn: {question_answer}" if raw_question else question_answer
 
     if request.guardian_decision == GuardianDecision.APPROVE_SAFE:
         return LLMOpsCopilotOutput(
@@ -268,21 +277,74 @@ def fallback_ops_copilot(request: OpsCopilotRequest) -> LLMOpsCopilotOutput:
 
     is_flagged = request.guardian_decision == GuardianDecision.FLAG_SCAM
     case_summary = (
-            f"{request.victim_name} thực hiện chuyển {request.amount:,}đ tới {request.recipient_name} "
-            f"({request.recipient_account}) với nội dung '{request.transfer_note}'. "
-            + (
-                "Người giám hộ đã bấm CHẶN KHẨN CẤP nghi ngờ lừa đảo."
-                if is_flagged
-                else f"Điểm rủi ro AI đạt {request.ai_risk_score}/100 ({request.scam_category})."
-            )
+        f"{request.victim_name} thực hiện chuyển {request.amount:,}đ tới {request.recipient_name} "
+        f"({request.recipient_account}) với nội dung '{request.transfer_note}'. "
+        + (
+            "Người giám hộ đã bấm CHẶN KHẨN CẤP nghi ngờ lừa đảo."
+            if is_flagged
+            else f"Điểm rủi ro AI đạt {request.ai_risk_score}/100 ({request.scam_category})."
         )
-    if any(term in question for term in ("người nhận", "tài khoản", "account", "recipient")):
+    )
+    verification_questions = [
+        f"{pronoun} có đang nói chuyện điện thoại với người lạ trong lúc bấm chuyển khoản không?",
+        f"Người yêu cầu chuyển tiền có dặn {pronoun} giữ bí mật hoặc không được hỏi người thân không?",
+        f"{pronoun} đã từng gặp mặt trực tiếp người nhận '{request.recipient_name}' ngoài đời chưa?",
+    ]
+    call_script = (
+        f"Chào {pronoun} {request.victim_name}, cháu là nhân viên Bộ phận Bảo vệ Tài sản Khách hàng. "
+        f"Giao dịch {request.amount:,}đ của {pronoun} đang được hệ thống và người thân tạm giữ an toàn. "
+        f"{pronoun} yên tâm mình không bị mất tiền, mình cùng kiểm tra lại danh tính người nhận trong 1 phút nhé."
+    )
+
+    if any(
+        term in question
+        for term in (
+            "cach nao khac",
+            "phuong an khac",
+            "giai phap khac",
+            "lua chon khac",
+            "ngoai ra",
+            "con cach",
+            "alternative",
+        )
+    ):
+        prefix = "Dựa trên trao đổi trước đó, ngoài hướng mặc định bạn có 3 lựa chọn thay thế: " if has_prior_turns else "Ngoài hướng xử lý mặc định, bạn có 3 lựa chọn thay thế: "
+        operator_answer = answer_for(
+            prefix
+            + f"(1) Tiếp tục tạm giữ và gọi xác minh trực tiếp với {request.victim_name} theo 3 câu hỏi gợi ý; "
+            "(2) Liên hệ người thân trong Vòng tròn tin cậy để đối chiếu bối cảnh giao dịch; "
+            "(3) Nếu xác định hợp lệ thì chọn giải ngân (release_transaction), hoặc xuất báo cáo tra soát (export_report) để lưu hồ sơ."
+        )
+    elif any(
+        term in question
+        for term in (
+            "goi dien",
+            "kich ban",
+            "tran an",
+            "noi gi",
+            "call script",
+            "hoi gi",
+            "cau hoi",
+            "xac minh the nao",
+        )
+    ):
+        operator_answer = answer_for(
+            f"Bạn có thể mở đầu cuộc gọi như sau: \"{call_script}\" "
+            f"Sau đó hỏi lần lượt: 1) {verification_questions[0]} 2) {verification_questions[1]}"
+        )
+    elif any(
+        term in question
+        for term in ("nguoi nhan", "tai khoan", "stk", "blacklist", "danh sach den", "account", "recipient")
+    ):
         operator_answer = answer_for(
             f"Người nhận là {request.recipient_name}, tài khoản {request.recipient_account}. "
-            f"Có {request.matched_reports_count} báo cáo trùng khớp trong mạng lưới. "
-            "Hãy xác minh chủ tài khoản qua kênh ngân hàng độc lập."
+            f"Hiện ghi nhận {request.matched_reports_count} báo cáo trùng khớp trong mạng lưới. "
+            "Hãy đối chiếu tên chủ tài khoản nhận và kiểm tra xem có liên quan đến tin nhắn/cuộc gọi lạ trước khi gỡ tạm giữ hoặc đưa vào danh sách đen."
         )
-    elif any(term in question for term in ("xử lý", "tiếp theo", "nên làm", "action", "next step")):
+    elif any(
+        term in question
+        for term in ("xu ly", "tiep theo", "nen lam", "lam sao", "huong xu ly", "action", "next step")
+    ):
         suggested_action = (
             "chặn giao dịch và xác nhận gian lận"
             if is_flagged or request.ai_risk_score >= 75
@@ -292,7 +354,7 @@ def fallback_ops_copilot(request: OpsCopilotRequest) -> LLMOpsCopilotOutput:
             f"Bước phù hợp là {suggested_action}. {case_summary} "
             "Ghi nhận căn cứ trước khi thực hiện thao tác trên hệ thống."
         )
-    elif any(term in question for term in ("điểm", "rủi ro", "risk", "vì sao", "dấu hiệu")):
+    elif any(term in question for term in ("diem", "rui ro", "risk", "vi sao", "tai sao", "dau hieu")):
         if request.ai_risk_score >= 85:
             operator_answer = answer_for(
                 f"Điểm rủi ro {request.ai_risk_score}/100 thuộc mức nghiêm trọng. {case_summary} "
@@ -332,19 +394,11 @@ def fallback_ops_copilot(request: OpsCopilotRequest) -> LLMOpsCopilotOutput:
             victim_psychological_state=(
                 "Có dấu hiệu lo âu hoặc bị thao túng tâm lý, cần trấn an nhẹ nhàng trước khi xác minh."
             ),
-            call_script=(
-                f"Chào {pronoun} {request.victim_name}, cháu là nhân viên Bộ phận Bảo vệ Tài sản Khách hàng. "
-                f"Giao dịch {request.amount:,}đ của {pronoun} đang được hệ thống và người thân tạm giữ an toàn. "
-                f"{pronoun} yên tâm mình không bị mất tiền, mình cùng kiểm tra lại danh tính người nhận trong 1 phút nhé."
-            ),
+            call_script=call_script,
             guidance_sms=(
                 "Cảnh báo an toàn: Ngân hàng & Cơ quan chức năng KHÔNG bao giờ yêu cầu chuyển tiền "
                 "vào tài khoản cá nhân để xác minh hồ sơ hoặc làm nhiệm vụ nhận thưởng."
             ),
-            verification_questions=[
-                f"{pronoun} có đang nói chuyện điện thoại với người lạ trong lúc bấm chuyển khoản không?",
-                f"Người yêu cầu chuyển tiền có dặn {pronoun} giữ bí mật hoặc không được hỏi người thân không?",
-                f"{pronoun} đã từng gặp mặt trực tiếp người nhận '{request.recipient_name}' ngoài đời chưa?",
-            ],
+            verification_questions=verification_questions,
         ),
     )

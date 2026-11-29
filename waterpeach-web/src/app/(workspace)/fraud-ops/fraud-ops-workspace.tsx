@@ -69,6 +69,7 @@ type CopilotMessage = {
   role: "assistant" | "user";
   content: string;
   detail?: string;
+  usedFallback?: boolean;
   error?: boolean;
 };
 
@@ -214,6 +215,13 @@ export function FraudOpsWorkspace({
     const question = copilotQuestion.trim();
     if (!selected || !question || copilotLoading) return;
     const txId = selected.id;
+    const historyPayload = currentChat
+      .filter((message) => !message.error)
+      .slice(-10)
+      .map((message) => ({
+        role: message.role,
+        content: message.content,
+      }));
     setCopilotMessages((messages) => [
       ...messages,
       {
@@ -246,6 +254,7 @@ export function FraudOpsWorkspace({
               ? incidentBrief.case_summary
               : selected.reason,
           operator_question: question,
+          chat_history: historyPayload,
         }),
       });
       setCopilotMessages((messages) => [
@@ -256,6 +265,7 @@ export function FraudOpsWorkspace({
           role: "assistant",
           content: result.operator_answer || result.case_summary,
           detail: `Hướng xử lý: ${actionText(result.recommended_action)} · Độ tin cậy ${Math.round(result.confidence_score * 100)}%`,
+          usedFallback: result.used_fallback,
         },
       ]);
     } catch (error) {
@@ -821,7 +831,13 @@ export function FraudOpsWorkspace({
                     </span>
                   )}
                   <div className="ops-chat-bubble">
-                    {message.role === "assistant" && <b>Trợ lý Waterpeach</b>}
+                    {message.role === "assistant" && (
+                      <b>
+                        {message.usedFallback
+                          ? "Trợ lý Waterpeach · Chế độ dự phòng"
+                          : "Trợ lý Waterpeach"}
+                      </b>
+                    )}
                     <p>{message.content}</p>
                     {message.detail && <small>{message.detail}</small>}
                   </div>

@@ -1,5 +1,7 @@
 import os
+import sys
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
@@ -47,6 +49,13 @@ class Settings(BaseSettings):
 
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-4-hydrogen"
+    GEMINI_FALLBACK_MODELS: list[str] = [
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-2.5-flash",
+        "gemini-3.6-flash",
+        "gemini-4-hydrogen",
+    ]
     AI_TIMEOUT_SECONDS: float = 8.0
     AI_MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024
     AI_RATE_LIMIT_PER_MIN: int = 30
@@ -69,6 +78,11 @@ class Settings(BaseSettings):
         """True when DATABASE_URL targets the Supabase transaction pooler (port 6543)."""
         return urlsplit(self.DATABASE_URL).port == SUPABASE_TRANSACTION_POOLER_PORT
 
+    def gemini_model_candidates(self) -> list[str]:
+        """Return deduplicated, non-empty primary + fallback Gemini model names in priority order."""
+        candidates = [self.GEMINI_MODEL, *self.GEMINI_FALLBACK_MODELS]
+        return list(dict.fromkeys(m.strip() for m in candidates if m and m.strip()))
+
     @model_validator(mode="after")
     def _validate_cloud(self) -> Self:
         if not self.is_cloud:
@@ -87,7 +101,18 @@ class Settings(BaseSettings):
         return self
 
 
+def _default_env_file() -> str:
+    explicit = os.getenv("ENV_FILE")
+    if explicit:
+        return explicit
+    if Path(".env").is_file():
+        return ".env"
+    if "pytest" not in sys.modules and Path("../.env").is_file():
+        return "../.env"
+    return ".env"
+
+
 @lru_cache
 def get_settings() -> Settings:
     """Return cached Settings instance (env file chosen by ``ENV_FILE``, default ``.env``)."""
-    return Settings(_env_file=os.getenv("ENV_FILE", ".env"))  # type: ignore[call-arg]
+    return Settings(_env_file=_default_env_file())  # type: ignore[call-arg]

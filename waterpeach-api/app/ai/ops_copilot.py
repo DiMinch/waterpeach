@@ -30,6 +30,13 @@ async def generate_ops_copilot_brief(
     client = ai_client or get_gemini_client()
     priority_badge = compute_priority_badge(request)
 
+    recent_history = request.chat_history[-10:]
+    history_lines = "\n".join(
+        f"{'Nhân viên' if msg.role == 'user' else 'Trợ lý'}: {msg.content}"
+        for msg in recent_history
+    )
+    history_digest = client.compute_hash(history_lines) if history_lines else "none"
+
     llm_input = (
         f"Mã giao dịch: {request.tx_id}\n"
         f"Khách hàng: {request.victim_name} | Số tiền: {request.amount:,} VNĐ\n"
@@ -40,11 +47,16 @@ async def generate_ops_copilot_brief(
         f"Số báo cáo trùng khớp trên mạng lưới: {request.matched_reports_count}\n"
         f"Nội dung chuyển khoản: {PromptInjectionGuard.wrap_untrusted(request.transfer_note)}\n"
         f"Tóm tắt bằng chứng đa phương thức: {PromptInjectionGuard.wrap_untrusted(request.scam_summary or '')}\n"
-        f"Câu hỏi nhân viên: {PromptInjectionGuard.wrap_untrusted(request.operator_question or 'Không có câu hỏi bổ sung.')}"
+        + (
+            f"Lịch sử hội thoại trước đó:\n{PromptInjectionGuard.wrap_untrusted(history_lines)}\n"
+            if history_lines
+            else ""
+        )
+        + f"Câu hỏi hiện tại của nhân viên: {PromptInjectionGuard.wrap_untrusted(request.operator_question or 'Không có câu hỏi bổ sung.')}"
     )
 
     cache_key = (
-        f"ops:{client.compute_hash(f'{request.tx_id}:{request.guardian_decision}:{request.ai_risk_score}:{request.persona_context.victim_age_group}:{request.operator_question or ''}')}"
+        f"ops:{client.compute_hash(f'{request.tx_id}:{request.guardian_decision}:{request.ai_risk_score}:{request.persona_context.victim_age_group}:{history_digest}:{request.operator_question or ''}')}"
     )
 
     llm_output = await client.generate_structured(

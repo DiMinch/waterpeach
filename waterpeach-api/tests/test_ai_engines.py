@@ -619,3 +619,154 @@ async def test_mocked_gemini_paths_for_scam_and_ops() -> None:
     )
     assert res_ops.used_fallback is False
     assert res_ops.case_summary == "Tóm tắt từ Gemini"
+
+
+async def test_gemini_client_multi_model_fallback_and_logging(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """When primary model fails, client logs warning, cools down failed model, and tries fallback."""
+    client = GeminiAIClient()
+    fake_tx = LLMTxSemanticOutput(
+        semantic_risk_score=35,
+        scam_category="POLICE_IMPERSONATION",
+        is_coercive_authority_jargon=True,
+        is_casual_peer_note=False,
+        reasoning_for_victim="Bác hãy kiểm tra kỹ.",
+        reasoning_for_guardian="Phát hiện dấu hiệu bất thường.",
+    )
+    ok_interaction = SimpleNamespace(output_text=fake_tx.model_dump_json())
+
+    calls: list[dict[str, object]] = []
+
+    async def fake_create(**kwargs: object) -> object:
+        calls.append(kwargs)
+        if kwargs["model"] == "gemini-4-hydrogen":
+            raise RuntimeError("503 UNAVAILABLE api_key=secret123")
+        if kwargs["model"] == "gemini-2.5-flash":
+            assert kwargs.get("api_version") == "v1beta"
+        return ok_interaction
+
+    mock_sdk = MagicMock()
+    mock_sdk.aio.interactions.create = AsyncMock(side_effect=fake_create)
+    fake_settings = get_settings().model_copy(
+        update={
+            "GEMINI_API_KEY": "secret123",
+            "GEMINI_MODEL": "gemini-4-hydrogen",
+            "GEMINI_FALLBACK_MODELS": ["gemini-3.5-flash-lite", "gemini-2.5-flash"],
+        }
+    )
+
+    with (
+        caplog.at_level("WARNING"),
+        patch.object(client, "_get_client", return_value=mock_sdk),
+        patch("app.ai.client.get_settings", return_value=fake_settings),
+    ):
+        res = await client.generate_structured(
+            system_instruction="sys",
+            input_content="in",
+            schema_cls=LLMTxSemanticOutput,
+        )
+        assert res is not None and res.semantic_risk_score == 35
+        assert [c["model"] for c in calls] == ["gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+        assert "gemini-4-hydrogen" in caplog.text
+        assert "secret123" not in caplog.text
+
+        # Degraded primary model is moved to the back on subsequent call
+        ordered = client._ordered_models(fake_settings)
+        assert ordered[0] == "gemini-3.5-flash-lite"
+        assert ordered[-1] == "gemini-4-hydrogen"
+
+
+async def test_gemini_client_all_models_fail_logs_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = GeminiAIClient()
+    mock_sdk = MagicMock()
+    mock_sdk.aio.interactions.create = AsyncMock(side_effect=TimeoutError())
+    fake_settings = get_settings().model_copy(
+        update={
+            "GEMINI_API_KEY": "key",
+            "GEMINI_MODEL": "gemini-4-hydrogen",
+            "GEMINI_FALLBACK_MODELS": ["gemini-3.5-flash-lite"],
+        }
+    )
+    with (
+        caplog.at_level("WARNING"),
+        patch.object(client, "_get_client", return_value=mock_sdk),
+        patch("app.ai.client.get_settings", return_value=fake_settings),
+    ):
+        res = await client.generate_structured(
+            system_instruction="sys",
+            input_content="in",
+            schema_cls=LLMTxSemanticOutput,
+        )
+        assert res is None
+        assert "All Gemini models failed" in caplog.text
+
+
+async def test_ops_copilot_fallback_distinct_answers_and_chat_history() -> None:
+    """Fallback handles spelling variants ('xử lí') and alternative/script intents distinctly."""
+    base_kwargs = {
+        "tx_id": "tx_chat_01",
+        "victim_name": "Bác Minh",
+        "amount": 10_000_000,
+        "recipient_name": "Người nhận mới",
+        "recipient_account": "1234567876543",
+        "ai_risk_score": 75,
+    }
+    b1 = await generate_ops_copilot_brief(
+        OpsCopilotRequest(**base_kwargs, operator_question="nên xử lí sao")
+    )
+    b2 = await generate_ops_copilot_brief(
+        OpsCopilotRequest(
+            **base_kwargs,
+            operator_question="có cách nào khác không",
+            chat_history=[
+                {"role": "user", "content": "nên xử lí sao"},
+                {"role": "assistant", "content": b1.operator_answer},
+            ],
+        )
+    )
+    b3 = await generate_ops_copilot_brief(
+        OpsCopilotRequest(**base_kwargs, operator_question="kịch bản gọi điện cho bác thì nói gì")
+    )
+
+    assert b1.used_fallback is True
+    assert b2.used_fallback is True
+    assert b1.operator_answer != b2.operator_answer
+    assert "chặn giao dịch" in b1.operator_answer
+    assert "lựa chọn thay thế" in b2.operator_answer
+    assert "mở đầu cuộc gọi" in b3.operator_answer
+
+    # Multi-turn chat_history is passed into LLM input and differentiates cache_key
+    fake_client = MagicMock(spec=GeminiAIClient)
+    fake_client.compute_hash = GeminiAIClient.compute_hash
+    fake_client.generate_structured = AsyncMock(
+        return_value=LLMOpsCopilotOutput(
+            case_summary="Tóm tắt",
+            recommended_action="hold_and_call_customer",
+            confidence_score=0.9,
+            operator_answer="Bạn có thể gọi xác minh trước.",
+            deescalation_copilot={
+                "victim_psychological_state": "Lo âu",
+                "call_script": "Chào bác...",
+                "guidance_sms": "Cảnh báo...",
+                "verification_questions": ["Q1", "Q2", "Q3"],
+            },
+        )
+    )
+    await generate_ops_copilot_brief(
+        OpsCopilotRequest(
+            **base_kwargs,
+            operator_question="có cách nào khác không",
+            chat_history=[
+                {"role": "user", "content": "nên xử lí sao"},
+                {"role": "assistant", "content": "Nên tạm giữ."},
+            ],
+        ),
+        ai_client=fake_client,
+    )
+    call_kwargs = fake_client.generate_structured.call_args.kwargs
+    assert "Lịch sử hội thoại trước đó:" in call_kwargs["input_content"]
+    assert "Nên tạm giữ." in call_kwargs["input_content"]
+    assert get_settings().gemini_model_candidates()[0] == get_settings().GEMINI_MODEL
