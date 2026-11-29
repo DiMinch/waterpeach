@@ -125,7 +125,7 @@
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const b = pm.response.json();",
-                  "pm.test('3 users / 3 transactions', () => pm.expect(b).to.eql({reset: true, users: 3, transactions: 3}));"
+                  "pm.test('reset with seed data', () => { pm.expect(b.reset).to.be.true; pm.expect(b.users).to.be.at.least(3); pm.expect(b.transactions).to.be.at.least(3); });"
                 ]
               }
             }

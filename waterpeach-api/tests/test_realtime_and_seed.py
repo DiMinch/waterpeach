@@ -15,6 +15,7 @@ from app.models import User
 from app.schemas.common import UserRole, to_vn_time
 from app.services import demo_service, transaction_service
 from app.services.realtime import EventBus, EventType, get_event_bus
+from app.services.seed_loader import load_seed_file
 
 
 def test_event_bus_filters_by_role_and_drops_oldest_when_full() -> None:
@@ -103,7 +104,8 @@ async def test_seed_cli_seeds_once_then_resets(
     assert out == [
         "Seeded demo data",
         "Demo data already present (use --reset to wipe)",
-        "Reset demo data: 3 users, 3 transactions",
+        f"Reset demo data: {len(load_seed_file()['users'])} users, "
+        f"{len(load_seed_file()['transactions'])} transactions",
     ]
     async with session_factory() as db:
         assert await db.get(User, demo_service.VICTIM_ID) is not None
