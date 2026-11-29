@@ -1,9 +1,9 @@
 # Backend E2E scenario run: sqlite-no-redis
 
-- Started: 2026-11-29T13:27:08+07:00
+- Started: 2026-11-29T22:32:52+07:00
 - Target: `http://127.0.0.1:8765` (guardian socket: `ws://127.0.0.1:8765/api/v1/ws/events`)
 - Result: **74/74 checks passed**
-- HTTP calls: 45; slowest 44 ms
+- HTTP calls: 45; slowest 75 ms
 - Realtime events captured: 13 (all roles), 12 (guardian socket)
 
 ## AI engines: used fallback?
@@ -28,7 +28,7 @@
 
 | | Check | Detail |
 |---|---|---|
-| ✅ | reset returns 3 users / 3 transactions |  |
+| ✅ | reset returns seed counts |  |
 | ✅ | victim balance back to seed 85,000,000 |  |
 | ✅ | DEMO_DATA_RESET broadcast |  |
 
@@ -163,6 +163,7 @@ Scenario 1 risk analysis:
   "detected_signals": [
     "FIRST_TIME_PAYEE",
     "THRESHOLD_EXCEEDED",
+    "SENSITIVE_NIGHT_HOURS",
     "IN_ACTIVE_CALL",
     "COPY_PASTED_ACCOUNT",
     "ENTITY_CONTEXT_MISMATCH",
@@ -186,13 +187,13 @@ Scenario 3 scam report summary:
 
 | Method | Path | Status | ms |
 |---|---|---|---|
-| GET | `/health` | 200 | 44 |
-| POST | `/api/v1/guardian/transactions/tx_1e5d90ea/decision` | 200 | 31 |
-| POST | `/api/v1/demo/reset` | 200 | 28 |
-| POST | `/api/v1/ops/incidents/tx_1e5d90ea/action` | 200 | 28 |
-| POST | `/api/v1/demo/scenario/1` | 200 | 24 |
-| POST | `/api/v1/guardian/transactions/tx_0ecdabb6/decision` | 200 | 23 |
-| DELETE | `/api/v1/family/members/lnk_fe9e0fef` | 200 | 22 |
-| POST | `/api/v1/transactions/transfer` | 201 | 22 |
-| POST | `/api/v1/demo/scenario/2` | 200 | 22 |
-| GET | `/api/v1/ops/incidents/tx_1e5d90ea/brief` | 200 | 22 |
+| POST | `/api/v1/demo/reset` | 200 | 75 |
+| GET | `/health` | 200 | 52 |
+| POST | `/api/v1/demo/reset` | 200 | 29 |
+| POST | `/api/v1/guardian/transactions/tx_acb3a2f3/decision` | 200 | 25 |
+| POST | `/api/v1/ops/incidents/tx_345014a2/action` | 200 | 24 |
+| POST | `/api/v1/demo/scenario/1` | 200 | 22 |
+| POST | `/api/v1/guardian/transactions/tx_345014a2/decision` | 200 | 22 |
+| POST | `/api/v1/transactions/transfer` | 201 | 21 |
+| POST | `/api/v1/demo/scenario/3` | 200 | 20 |
+| GET | `/api/v1/guardian/alerts` | 200 | 20 |

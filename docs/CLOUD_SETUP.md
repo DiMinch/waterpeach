@@ -203,10 +203,11 @@ Dùng khi cần chạy migration/seed lên Supabase từ máy mình:
 
 ```bash
 cd waterpeach-api
-ENV_FILE=.env.cloud uv run alembic upgrade head      # tạo/cập nhật bảng trên Supabase
-ENV_FILE=.env.cloud uv run python -m app.seed         # nạp dữ liệu demo nếu DB trống
-ENV_FILE=.env.cloud uv run python -m app.seed --reset # xóa và nạp lại dữ liệu demo
+uv run python scripts/seed_db.py --env-file .env.cloud          # migrate + nạp dữ liệu demo nếu DB trống
+uv run python scripts/seed_db.py --env-file .env.cloud --reset  # migrate + xóa và nạp lại dữ liệu demo
 ```
+
+Không muốn để chuỗi kết nối trong file thì set `DATABASE_URL` / `DIRECT_URL` tạm trong terminal rồi chạy `scripts/seed_db.py --reset`. Script bắt gõ lại host trước khi ghi vào DB không phải local. Chi tiết và ví dụ PowerShell: [`waterpeach-api/app/seed_data/README.md`](../waterpeach-api/app/seed_data/README.md).
 
 Trong lúc demo có thể reset dữ liệu bằng `POST /api/v1/demo/reset`.
 

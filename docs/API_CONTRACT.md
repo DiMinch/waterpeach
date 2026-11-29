@@ -566,7 +566,7 @@ Tra cứu pháp nhân & enrich ngữ cảnh bên ngoài cho `recipient_name`, `t
 
 ### 9.1. Demo Endpoints
 - `POST /api/v1/demo/scenario/{scenario_id}` (`1`, `2`, hoặc `3`): Kích hoạt nhanh 1 trong 3 kịch bản mẫu từ Proposal.
-- `POST /api/v1/demo/reset`: Khôi phục dữ liệu sạch về trạng thái demo ban đầu (xóa giao dịch phát sinh, nạp lại seed users: Bác Minh `usr_minh_01`, Anh Nam `usr_nam_02`, Chị Linh `usr_linh_03`). Response `{ "reset": true, "users": 3, "transactions": 3 }`.
+- `POST /api/v1/demo/reset`: Khôi phục dữ liệu sạch về trạng thái demo ban đầu (xóa dữ liệu phát sinh, nạp lại `waterpeach-api/app/seed_data/demo_seed.json`: Bác Minh `usr_minh_01`, Anh Nam `usr_nam_02`, Chị Linh `usr_linh_03` cùng 2 gia đình phụ và lịch sử vụ việc cho Fraud Ops). Response `{ "reset": true, "users": 7, "transactions": 10 }` (số đếm theo file seed).
 - Response của `scenario`: `{ "scenario_id", "title", "next_step", "transaction": TransactionDetail | null, "scam_report": ScamCheckResponse | null }` (kịch bản 1, 2 trả `transaction`; kịch bản 3 trả `scam_report`).
 
 ### 9.2. Realtime Event Payload (`ws://localhost:8000/api/v1/ws/events`)
