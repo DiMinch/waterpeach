@@ -16,7 +16,9 @@ def get_redis() -> Redis | None:
     if not url:
         return None
     if _client is None:
-        _client = Redis.from_url(url, decode_responses=True)
+        _client = Redis.from_url(
+            url, decode_responses=True, socket_connect_timeout=2, socket_timeout=2
+        )
     return _client
 
 

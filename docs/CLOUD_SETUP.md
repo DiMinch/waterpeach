@@ -83,6 +83,7 @@ ENV_FILE=.env.cloud uv run python -c "from app.core.config import get_settings a
 
 - Dùng Redis: tạo database tại <https://console.upstash.com>, region `ap-southeast-1`, copy URL dạng `rediss://default:<password>@<host>:6379` → `REDIS_URL`.
 - Không dùng Redis: để `REDIS_URL=` rỗng. `/health/ready` sẽ báo `"redis": "skipped"`.
+- Redis dùng cho: cache trạng thái blacklist (khóa `wp:bl:*`, TTL 60 giây, xóa khi ghi và khi reset demo) và kênh realtime `wp:events` để nhiều instance cùng thấy sự kiện. Redis lỗi thì API tự quay về đọc DB và phát sự kiện trong tiến trình.
 
 ## 4. Gemini và B2B key
 
@@ -143,7 +144,7 @@ gcloud run deploy waterpeach-api \
 ```
 
 - `--min-instances 1`: tránh cold start khi giám khảo mở demo.
-- `--max-instances 1`: sự kiện realtime (WebSocket/SSE) chỉ phát trong một tiến trình; nhiều instance thì màn hình này có thể không thấy sự kiện của màn hình kia.
+- `--max-instances 1`: bắt buộc khi không dùng Redis, vì khi đó sự kiện realtime (WebSocket/SSE) chỉ phát trong một tiến trình. Có `REDIS_URL` thì có thể tăng số instance (sự kiện đi qua kênh `wp:events`); với demo vẫn nên giữ 1 cho đơn giản.
 - `--timeout 3600`: giữ kết nối WebSocket `/api/v1/ws/events` lâu nhất có thể.
 - Container đọc biến `PORT` do Cloud Run cấp (Dockerfile mặc định 8000 khi chạy local).
 - Mỗi lần khởi động, container chạy `alembic upgrade head` qua `DIRECT_URL` rồi nạp dữ liệu demo nếu DB còn trống

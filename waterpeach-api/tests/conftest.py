@@ -12,11 +12,21 @@ from sqlalchemy.pool import StaticPool
 
 from app.ai.client import get_gemini_client
 from app.core.config import get_settings
+from app.db import redis as redis_module
 from app.db.session import get_db_session
 from app.main import app
 from app.models import Base
 from app.services import demo_service, transaction_service
 from app.services.realtime import get_event_bus
+
+
+@pytest.fixture(autouse=True)
+def no_redis(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Tests run without Redis unless they inject a fake client explicitly."""
+    monkeypatch.setattr(get_settings(), "REDIS_URL", "")
+    redis_module._client = None
+    yield
+    redis_module._client = None
 
 
 @pytest.fixture
