@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="waterpeach - Demo Scenarios" tests="27" time="0.368">
+  <testsuite name="00. Health &amp; Reset / Health" id="3fd522ec-fa42-4a3d-a86f-4c976078234b" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.049">
+    <testcase name="HTTP 200" time="0.049" classname="00HealthAmpResetHealth"/>
+    <testcase name="status ok" time="0.049" classname="00HealthAmpResetHealth"/>
+  </testsuite>
+  <testsuite name="00. Health &amp; Reset / Readiness (DB + Redis)" id="081ff2df-0867-4542-b1e4-2c00969f0ceb" timestamp="2026-11-29T07:06:07.555Z" tests="3" failures="0" errors="0" time="0.010">
+    <testcase name="HTTP 200" time="0.010" classname="00HealthAmpResetReadinessDbRedis"/>
+    <testcase name="database ok" time="0.010" classname="00HealthAmpResetReadinessDbRedis"/>
+    <testcase name="redis not failing" time="0.010" classname="00HealthAmpResetReadinessDbRedis"/>
+  </testsuite>
+  <testsuite name="00. Health &amp; Reset / Reset demo data" id="c5f7b991-3664-401e-9e5c-421f8521c118" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.022">
+    <testcase name="HTTP 200" time="0.022" classname="00HealthAmpResetResetDemoData"/>
+    <testcase name="3 users / 3 transactions" time="0.022" classname="00HealthAmpResetResetDemoData"/>
+  </testsuite>
+  <testsuite name="00. Health &amp; Reset / Bác Minh profile (seed balance)" id="de41e19d-4b16-4634-9c00-b23712a54dd4" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.011">
+    <testcase name="HTTP 200" time="0.011" classname="00HealthAmpResetBacMinhProfileSeedBalance"/>
+    <testcase name="Balance = 85,000,000" time="0.011" classname="00HealthAmpResetBacMinhProfileSeedBalance"/>
+  </testsuite>
+  <testsuite name="01. Kịch bản 1 - Giả danh Công an (chặn) / 1.1 Chạy kịch bản 1 (chuyển 25tr)" id="64195162-4c6d-427e-9fa4-33b2e9f1bb40" timestamp="2026-11-29T07:06:07.555Z" tests="4" failures="0" errors="0" time="0.019">
+    <testcase name="HTTP 200" time="0.019" classname="01KchBn1GiDanhCongAnChn11ChyKchBn1Chuyn25Tr"/>
+    <testcase name="cooling_off" time="0.019" classname="01KchBn1GiDanhCongAnChn11ChyKchBn1Chuyn25Tr"/>
+    <testcase name="risk HIGH/CRITICAL" time="0.019" classname="01KchBn1GiDanhCongAnChn11ChyKchBn1Chuyn25Tr"/>
+    <testcase name="guardian notified" time="0.019" classname="01KchBn1GiDanhCongAnChn11ChyKchBn1Chuyn25Tr"/>
+  </testsuite>
+  <testsuite name="01. Kịch bản 1 - Giả danh Công an (chặn) / 1.2 Số dư bị tạm giữ 25tr" id="36a5a7f3-6eb8-4e47-964e-632fadfc52ed" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.009">
+    <testcase name="HTTP 200" time="0.009" classname="01KchBn1GiDanhCongAnChn12SDBTmGi25Tr"/>
+    <testcase name="Balance = 60,000,000" time="0.009" classname="01KchBn1GiDanhCongAnChn12SDBTmGi25Tr"/>
+  </testsuite>
+  <testsuite name="01. Kịch bản 1 - Giả danh Công an (chặn) / 1.3 Anh Nam xem cảnh báo (Privacy-First)" id="071d56d5-77e1-4f8d-8b16-1fa0b86a4da6" timestamp="2026-11-29T07:06:07.555Z" tests="4" failures="0" errors="0" time="0.010">
+    <testcase name="HTTP 200" time="0.010" classname="01KchBn1GiDanhCongAnChn13AnhNamXemCnhBaoPrivacyFirst"/>
+    <testcase name="alert for tx1" time="0.010" classname="01KchBn1GiDanhCongAnChn13AnhNamXemCnhBaoPrivacyFirst"/>
+    <testcase name="no balance field" time="0.010" classname="01KchBn1GiDanhCongAnChn13AnhNamXemCnhBaoPrivacyFirst"/>
+    <testcase name="no completed tx" time="0.010" classname="01KchBn1GiDanhCongAnChn13AnhNamXemCnhBaoPrivacyFirst"/>
+  </testsuite>
+  <testsuite name="01. Kịch bản 1 - Giả danh Công an (chặn) / 1.4 Anh Nam bấm Đỏ (flag_scam)" id="8b331b23-40d4-4159-b7f1-872c9f7197c8" timestamp="2026-11-29T07:06:07.555Z" tests="3" failures="0" errors="0" time="0.018">
+    <testcase name="HTTP 200" time="0.018" classname="01KchBn1GiDanhCongAnChn14AnhNamBmDFlagScam"/>
+    <testcase name="blocked" time="0.018" classname="01KchBn1GiDanhCongAnChn14AnhNamBmDFlagScam"/>
+    <testcase name="ops still pending" time="0.018" classname="01KchBn1GiDanhCongAnChn14AnhNamBmDFlagScam"/>
+  </testsuite>
+  <testsuite name="01. Kịch bản 1 - Giả danh Công an (chặn) / 1.5 Hoàn tiền tạm giữ" id="849aa51c-07b5-42c1-8339-4d6aa71d874d" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.009">
+    <testcase name="HTTP 200" time="0.009" classname="01KchBn1GiDanhCongAnChn15HoanTinTmGi"/>
+    <testcase name="Balance = 85,000,000" time="0.009" classname="01KchBn1GiDanhCongAnChn15HoanTinTmGi"/>
+  </testsuite>
+  <testsuite name="01. Kịch bản 1 - Giả danh Công an (chặn) / 1.6 Chị Linh xem hàng đợi" id="cd39cf1d-0178-47ac-8d5e-6654c53c44e8" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.007">
+    <testcase name="HTTP 200" time="0.007" classname="01KchBn1GiDanhCongAnChn16ChLinhXemHangDi"/>
+    <testcase name="incident in queue" time="0.007" classname="01KchBn1GiDanhCongAnChn16ChLinhXemHangDi"/>
+  </testsuite>
+  <testsuite name="01. Kịch bản 1 - Giả danh Công an (chặn) / 1.7 AI Case Brief + Copilot" id="231bf71b-aef0-44bc-9da4-25832c17230b" timestamp="2026-11-29T07:06:07.555Z" tests="4" failures="0" errors="0" time="0.012">
+    <testcase name="HTTP 200" time="0.012" classname="01KchBn1GiDanhCongAnChn17AiCaseBriefCopilot"/>
+    <testcase name="case summary" time="0.012" classname="01KchBn1GiDanhCongAnChn17AiCaseBriefCopilot"/>
+    <testcase name="call script" time="0.012" classname="01KchBn1GiDanhCongAnChn17AiCaseBriefCopilot"/>
+    <testcase name="verification questions" time="0.012" classname="01KchBn1GiDanhCongAnChn17AiCaseBriefCopilot"/>
+  </testsuite>
+  <testsuite name="01. Kịch bản 1 - Giả danh Công an (chặn) / 1.8 Chị Linh xác nhận lừa đảo + Blacklist" id="652ee99e-ecb0-4dd8-b90a-123ec53c484c" timestamp="2026-11-29T07:06:07.555Z" tests="4" failures="0" errors="0" time="0.022">
+    <testcase name="HTTP 200" time="0.022" classname="01KchBn1GiDanhCongAnChn18ChLinhXacNhnLaDoBlacklist"/>
+    <testcase name="confirmed_fraud" time="0.022" classname="01KchBn1GiDanhCongAnChn18ChLinhXacNhnLaDoBlacklist"/>
+    <testcase name="recipient blacklisted" time="0.022" classname="01KchBn1GiDanhCongAnChn18ChLinhXacNhnLaDoBlacklist"/>
+    <testcase name="incident report" time="0.022" classname="01KchBn1GiDanhCongAnChn18ChLinhXacNhnLaDoBlacklist"/>
+  </testsuite>
+  <testsuite name="01. Kịch bản 1 - Giả danh Công an (chặn) / 1.9 Tra cứu STK lừa đảo → cảnh báo" id="03a5c24e-9247-47b4-8f20-e7aed75db56c" timestamp="2026-11-29T07:06:07.555Z" tests="3" failures="0" errors="0" time="0.010">
+    <testcase name="HTTP 200" time="0.010" classname="01KchBn1GiDanhCongAnChn19TraCuStkLaDoCnhBao"/>
+    <testcase name="confirmed_blacklisted" time="0.010" classname="01KchBn1GiDanhCongAnChn19TraCuStkLaDoCnhBao"/>
+    <testcase name="warning banner" time="0.010" classname="01KchBn1GiDanhCongAnChn19TraCuStkLaDoCnhBao"/>
+  </testsuite>
+  <testsuite name="01. Kịch bản 1 - Giả danh Công an (chặn) / 1.10 Chuyển lại vào STK đó → chặn ngay" id="f0d22c5b-4daa-433d-8df9-459137b74e18" timestamp="2026-11-29T07:06:07.555Z" tests="3" failures="0" errors="0" time="0.011">
+    <testcase name="HTTP 201" time="0.011" classname="01KchBn1GiDanhCongAnChn110ChuynLiVaoStkDoChnNgay"/>
+    <testcase name="blocked" time="0.011" classname="01KchBn1GiDanhCongAnChn110ChuynLiVaoStkDoChnNgay"/>
+    <testcase name="blacklist_hit" time="0.011" classname="01KchBn1GiDanhCongAnChn110ChuynLiVaoStkDoChnNgay"/>
+  </testsuite>
+  <testsuite name="01. Kịch bản 1 - Giả danh Công an (chặn) / 1.11 Không bị trừ tiền" id="0b94b9b6-252a-4047-bf28-226347cbf301" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.007">
+    <testcase name="HTTP 200" time="0.007" classname="01KchBn1GiDanhCongAnChn111KhongBTrTin"/>
+    <testcase name="Balance = 85,000,000" time="0.007" classname="01KchBn1GiDanhCongAnChn111KhongBTrTin"/>
+  </testsuite>
+  <testsuite name="02. Kịch bản 2 - Mua xe hợp lệ (giảm cảnh báo giả) / 2.1 Chạy kịch bản 2 (chuyển 18tr)" id="a9158ca9-d4bb-4c2d-a718-f3a63cd1ad55" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.015">
+    <testcase name="HTTP 200" time="0.015" classname="02KchBn2MuaXeHpLGimCnhBaoGi21ChyKchBn2Chuyn18Tr"/>
+    <testcase name="cooling_off" time="0.015" classname="02KchBn2MuaXeHpLGimCnhBaoGi21ChyKchBn2Chuyn18Tr"/>
+  </testsuite>
+  <testsuite name="02. Kịch bản 2 - Mua xe hợp lệ (giảm cảnh báo giả) / 2.2 Anh Nam bấm Xanh (approve_safe)" id="0617c4ad-39b4-4329-8e90-1a1b019705b7" timestamp="2026-11-29T07:06:07.555Z" tests="3" failures="0" errors="0" time="0.015">
+    <testcase name="HTTP 200" time="0.015" classname="02KchBn2MuaXeHpLGimCnhBaoGi22AnhNamBmXanhApproveSafe"/>
+    <testcase name="released" time="0.015" classname="02KchBn2MuaXeHpLGimCnhBaoGi22AnhNamBmXanhApproveSafe"/>
+    <testcase name="auto-closed as false_positive" time="0.015" classname="02KchBn2MuaXeHpLGimCnhBaoGi22AnhNamBmXanhApproveSafe"/>
+  </testsuite>
+  <testsuite name="02. Kịch bản 2 - Mua xe hợp lệ (giảm cảnh báo giả) / 2.3 Thống kê Fraud Ops" id="cc0f390e-07ef-40a9-a051-218c04fd529e" timestamp="2026-11-29T07:06:07.555Z" tests="3" failures="0" errors="0" time="0.006">
+    <testcase name="HTTP 200" time="0.006" classname="02KchBn2MuaXeHpLGimCnhBaoGi23ThngKeFraudOps"/>
+    <testcase name="auto_resolved_count >= 1" time="0.006" classname="02KchBn2MuaXeHpLGimCnhBaoGi23ThngKeFraudOps"/>
+    <testcase name="false_positive_reduction_pct > 0" time="0.006" classname="02KchBn2MuaXeHpLGimCnhBaoGi23ThngKeFraudOps"/>
+  </testsuite>
+  <testsuite name="02. Kịch bản 2 - Mua xe hợp lệ (giảm cảnh báo giả) / 2.4 Tiền đã chuyển cho người bán" id="ccc51687-284d-45fe-984d-8eea50e6c632" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.007">
+    <testcase name="HTTP 200" time="0.007" classname="02KchBn2MuaXeHpLGimCnhBaoGi24TinDaChuynChoNgiBan"/>
+    <testcase name="Balance = 67,000,000" time="0.007" classname="02KchBn2MuaXeHpLGimCnhBaoGi24TinDaChuynChoNgiBan"/>
+  </testsuite>
+  <testsuite name="02. Kịch bản 2 - Mua xe hợp lệ (giảm cảnh báo giả) / 2.5 Quyết định lại → 409" id="409b8e3d-66ea-473d-a43e-9a57d77f5949" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.010">
+    <testcase name="HTTP 409" time="0.010" classname="02KchBn2MuaXeHpLGimCnhBaoGi25QuytDnhLi409"/>
+    <testcase name="TX_NOT_PENDING" time="0.010" classname="02KchBn2MuaXeHpLGimCnhBaoGi25QuytDnhLi409"/>
+  </testsuite>
+  <testsuite name="03. Kịch bản 3 - Quét tin nhắn shipper/thuế / 3.1 Chạy kịch bản 3" id="98febb18-8603-49e9-bb8b-505f4db9018d" timestamp="2026-11-29T07:06:07.555Z" tests="5" failures="0" errors="0" time="0.017">
+    <testcase name="HTTP 200" time="0.017" classname="03KchBn3QuetTinNhnShipperThu31ChyKchBn3"/>
+    <testcase name="not SAFE" time="0.017" classname="03KchBn3QuetTinNhnShipperThu31ChyKchBn3"/>
+    <testcase name="risk_score >= 70" time="0.017" classname="03KchBn3QuetTinNhnShipperThu31ChyKchBn3"/>
+    <testcase name="entities blacklisted" time="0.017" classname="03KchBn3QuetTinNhnShipperThu31ChyKchBn3"/>
+    <testcase name="shared to family" time="0.017" classname="03KchBn3QuetTinNhnShipperThu31ChyKchBn3"/>
+  </testsuite>
+  <testsuite name="03. Kịch bản 3 - Quét tin nhắn shipper/thuế / 3.2 Bảng tin an toàn của Anh Nam" id="92a40f2c-fbb5-4569-be86-9a10e960c871" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.011">
+    <testcase name="HTTP 200" time="0.011" classname="03KchBn3QuetTinNhnShipperThu32BngTinAnToanCaAnhNam"/>
+    <testcase name="feed has the report" time="0.011" classname="03KchBn3QuetTinNhnShipperThu32BngTinAnToanCaAnhNam"/>
+  </testsuite>
+  <testsuite name="03. Kịch bản 3 - Quét tin nhắn shipper/thuế / 3.3 Threat Blacklist (suspected)" id="fed87d68-db97-4d13-877a-a3b164916714" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.007">
+    <testcase name="HTTP 200" time="0.007" classname="03KchBn3QuetTinNhnShipperThu33ThreatBlacklistSuspected"/>
+    <testcase name="phone 0987654321 suspected" time="0.007" classname="03KchBn3QuetTinNhnShipperThu33ThreatBlacklistSuspected"/>
+  </testsuite>
+  <testsuite name="03. Kịch bản 3 - Quét tin nhắn shipper/thuế / 3.4 Tự quét một tin nhắn (multipart)" id="34400fa9-e48d-4e3e-87b0-7b62a57b1e08" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.019">
+    <testcase name="HTTP 200" time="0.019" classname="03KchBn3QuetTinNhnShipperThu34TQuetMtTinNhnMultipart"/>
+    <testcase name="benign text not SCAM" time="0.019" classname="03KchBn3QuetTinNhnShipperThu34TQuetMtTinNhnMultipart"/>
+  </testsuite>
+  <testsuite name="04. B2B Partner Risk API / 4.1 Thiếu X-API-Key → 401" id="d80872ee-bf3f-4f80-b550-6e19772d1f9e" timestamp="2026-11-29T07:06:07.555Z" tests="1" failures="0" errors="0" time="0.004">
+    <testcase name="HTTP 401" time="0.004" classname="04B2BPartnerRiskApi41ThiuXApiKey401"/>
+  </testsuite>
+  <testsuite name="04. B2B Partner Risk API / 4.2 Đánh giá rủi ro (STK đã blacklist)" id="134fd710-94d6-444c-9a86-54c33f866663" timestamp="2026-11-29T07:06:07.555Z" tests="3" failures="0" errors="0" time="0.014">
+    <testcase name="HTTP 200" time="0.014" classname="04B2BPartnerRiskApi42DanhGiaRiRoStkDaBlacklist"/>
+    <testcase name="partner ref echoed" time="0.014" classname="04B2BPartnerRiskApi42DanhGiaRiRoStkDaBlacklist"/>
+    <testcase name="blocked by blacklist" time="0.014" classname="04B2BPartnerRiskApi42DanhGiaRiRoStkDaBlacklist"/>
+  </testsuite>
+  <testsuite name="99. Cleanup / Reset demo data" id="b0310d2f-db06-4865-88e6-a2cad5f43290" timestamp="2026-11-29T07:06:07.555Z" tests="2" failures="0" errors="0" time="0.017">
+    <testcase name="HTTP 200" time="0.017" classname="99CleanupResetDemoData"/>
+    <testcase name="reset" time="0.017" classname="99CleanupResetDemoData"/>
+  </testsuite>
+</testsuites>

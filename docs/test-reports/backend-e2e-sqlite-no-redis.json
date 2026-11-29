@@ -1,0 +1,1353 @@
+{
+  "base_url": "http://127.0.0.1:8765",
+  "label": "sqlite-no-redis",
+  "started_at": "2026-11-29T13:27:08+07:00",
+  "checks": [
+    {
+      "section": "0. Health",
+      "name": "GET /health -> 200 ok",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "0. Health",
+      "name": "GET /health/ready -> database ok",
+      "passed": true,
+      "detail": "{'status': 'ok', 'env': 'local', 'checks': {'database': 'ok', 'redis': 'skipped'}}"
+    },
+    {
+      "section": "1. Demo reset",
+      "name": "reset returns 3 users / 3 transactions",
+      "passed": true,
+      "detail": "{'reset': True, 'users': 3, 'transactions': 3}"
+    },
+    {
+      "section": "1. Demo reset",
+      "name": "victim balance back to seed 85,000,000",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "1. Demo reset",
+      "name": "DEMO_DATA_RESET broadcast",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "transfer enters cooling_off",
+      "passed": true,
+      "detail": "cooling_off"
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "risk level HIGH/CRITICAL",
+      "passed": true,
+      "detail": "CRITICAL"
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "guardian notified",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "cooling-off expiry set",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "funds held from balance",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "TX_COOLING_OFF_TRIGGERED broadcast",
+      "passed": true,
+      "detail": "['TX_COOLING_OFF_TRIGGERED']"
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "no Ops escalation yet (guardian decides first)",
+      "passed": true,
+      "detail": "['TX_COOLING_OFF_TRIGGERED']"
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "Anh Nam sees the alert",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "Privacy-First: no 'balance' in guardian alerts",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "Privacy-First: no normal completed tx in guardian alerts",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "flag_scam -> blocked",
+      "passed": true,
+      "detail": "{'tx_id': 'tx_1e5d90ea', 'status': 'blocked', 'guardian_decision': 'flag_scam', 'ops_decision': 'pending', 'cooling_off_expires_at': '2026-11-29T13:42:08+07:00', 'suggested_verification_questions': []}"
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "held funds refunded",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "GUARDIAN_DECISION_MADE broadcast",
+      "passed": true,
+      "detail": "['GUARDIAN_DECISION_MADE', 'OPS_INCIDENT_ESCALATED']"
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "flag_scam escalates to Ops (OPS_INCIDENT_ESCALATED)",
+      "passed": true,
+      "detail": "['GUARDIAN_DECISION_MADE', 'OPS_INCIDENT_ESCALATED']"
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "Chị Linh's queue has the incident",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "AI Case Brief has summary",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "De-escalation Copilot has call script + questions",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "ops action -> confirmed_fraud",
+      "passed": true,
+      "detail": "{'tx_id': 'tx_1e5d90ea', 'sender_id': 'usr_minh_01', 'sender_name': 'Bác Minh', 'recipient_name': 'NGUYEN VAN A', 'recipient_account': '190388889999', 'recipient_bank': 'Techcombank', 'amount': 25000000, 'transfer_note': 'Nop tien tam giu xac minh ho so', 'status': 'blocked', 'cooling_off_expires_at"
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "recipient confirmed_blacklisted",
+      "passed": true,
+      "detail": "{'id': 'bl_d4adac32', 'entity_type': 'bank_account', 'entity_value': '190388889999', 'report_count': 1, 'scam_pattern': 'POLICE_OR_AUTHORITY_IMPERSONATION', 'status': 'confirmed_blacklisted', 'created_at': '2026-11-29T13:27:09+07:00', 'updated_at': '2026-11-29T13:27:09+07:00'}"
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "incident report generated",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "OPS_CONTAINMENT_EXECUTED broadcast",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "export_report keeps status blocked",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "non-Ops action -> 403 ROLE_NOT_ALLOWED",
+      "passed": true,
+      "detail": "403"
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "repeat transfer to blacklisted account blocked instantly",
+      "passed": true,
+      "detail": "{'status': 'blocked', 'blacklist_hit': True}"
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "blocked transfer debits nothing",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "2. Scenario 1 - police impersonation scam (block)",
+      "name": "blacklist block escalates to Ops",
+      "passed": true,
+      "detail": "['OPS_INCIDENT_ESCALATED']"
+    },
+    {
+      "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
+      "name": "large new-recipient transfer enters cooling_off",
+      "passed": true,
+      "detail": "cooling_off"
+    },
+    {
+      "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
+      "name": "approve_safe -> released",
+      "passed": true,
+      "detail": "{'tx_id': 'tx_4dcdc5ac', 'status': 'released', 'guardian_decision': 'approve_safe', 'ops_decision': 'false_positive', 'cooling_off_expires_at': '2026-11-29T13:42:10+07:00', 'suggested_verification_questions': []}"
+    },
+    {
+      "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
+      "name": "Ops case auto-closed (false_positive)",
+      "passed": true,
+      "detail": "{'tx_id': 'tx_4dcdc5ac', 'status': 'released', 'guardian_decision': 'approve_safe', 'ops_decision': 'false_positive', 'cooling_off_expires_at': '2026-11-29T13:42:10+07:00', 'suggested_verification_questions': []}"
+    },
+    {
+      "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
+      "name": "money settled to recipient",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
+      "name": "auto_resolved_count increased",
+      "passed": true,
+      "detail": "{'before': {'critical_queue_count': 1, 'auto_resolved_count': 0, 'false_positive_reduction_pct': 0.0}, 'after': {'critical_queue_count': 1, 'auto_resolved_count': 1, 'false_positive_reduction_pct': 33.3}}"
+    },
+    {
+      "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
+      "name": "false_positive_reduction_pct > 0",
+      "passed": true,
+      "detail": "{'critical_queue_count': 1, 'auto_resolved_count': 1, 'false_positive_reduction_pct': 33.3}"
+    },
+    {
+      "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
+      "name": "GUARDIAN_DECISION_MADE broadcast",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
+      "name": "decision on released tx -> 409 TX_NOT_PENDING",
+      "passed": true,
+      "detail": "{\"detail\":\"Transaction is not waiting for a guardian decision\",\"error_code\":\"TX_NOT_PENDING\"}"
+    },
+    {
+      "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
+      "name": "Ops cancel on released tx -> 409 TX_ALREADY_RESOLVED",
+      "passed": true,
+      "detail": "{\"detail\":\"Transaction was already released\",\"error_code\":\"TX_ALREADY_RESOLVED\"}"
+    },
+    {
+      "section": "4. Scenario 3 - shipper/tax SMS scam check",
+      "name": "verdict is scam/suspicious",
+      "passed": true,
+      "detail": "HIGH_RISK_SCAM"
+    },
+    {
+      "section": "4. Scenario 3 - shipper/tax SMS scam check",
+      "name": "risk_score >= 70",
+      "passed": true,
+      "detail": "100"
+    },
+    {
+      "section": "4. Scenario 3 - shipper/tax SMS scam check",
+      "name": "entities extracted (url/phone/account)",
+      "passed": true,
+      "detail": "{'bank_accounts': ['190388889999'], 'phones': ['0987654321'], 'urls': ['http://thue-xacminh-vn.xyz']}"
+    },
+    {
+      "section": "4. Scenario 3 - shipper/tax SMS scam check",
+      "name": "entities pushed to blacklist",
+      "passed": true,
+      "detail": "3"
+    },
+    {
+      "section": "4. Scenario 3 - shipper/tax SMS scam check",
+      "name": "shared to family",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "4. Scenario 3 - shipper/tax SMS scam check",
+      "name": "FAMILY_SCAM_ALERT_SHARED broadcast",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "4. Scenario 3 - shipper/tax SMS scam check",
+      "name": "Anh Nam's safety feed shows the report",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "4. Scenario 3 - shipper/tax SMS scam check",
+      "name": "phone 0987654321 is suspected in blacklist",
+      "passed": true,
+      "detail": "['0987654321', 'http://thue-xacminh-vn.xyz']"
+    },
+    {
+      "section": "4. Scenario 3 - shipper/tax SMS scam check",
+      "name": "benign message not flagged as scam",
+      "passed": true,
+      "detail": "SAFE"
+    },
+    {
+      "section": "4. Scenario 3 - shipper/tax SMS scam check",
+      "name": "empty scam check -> 400",
+      "passed": true,
+      "detail": "400"
+    },
+    {
+      "section": "5. Hold-verify, low-risk transfer and Privacy-First",
+      "name": "new 12M transfer enters cooling_off",
+      "passed": true,
+      "detail": "cooling_off"
+    },
+    {
+      "section": "5. Hold-verify, low-risk transfer and Privacy-First",
+      "name": "hold_verify keeps cooling_off",
+      "passed": true,
+      "detail": "{'tx_id': 'tx_0ecdabb6', 'status': 'cooling_off', 'guardian_decision': 'hold_verify', 'ops_decision': 'pending', 'cooling_off_expires_at': '2026-11-29T14:12:11+07:00', 'suggested_verification_questions': ['Bác có đang nói chuyện điện thoại với người lạ trong lúc bấm chuyển khoản không?', 'Người yêu "
+    },
+    {
+      "section": "5. Hold-verify, low-risk transfer and Privacy-First",
+      "name": "hold_verify extends expiry",
+      "passed": true,
+      "detail": "('2026-11-29T13:42:11+07:00', '2026-11-29T14:12:11+07:00')"
+    },
+    {
+      "section": "5. Hold-verify, low-risk transfer and Privacy-First",
+      "name": "hold_verify returns verification questions",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "5. Hold-verify, low-risk transfer and Privacy-First",
+      "name": "small familiar transfer completes immediately",
+      "passed": true,
+      "detail": "completed"
+    },
+    {
+      "section": "5. Hold-verify, low-risk transfer and Privacy-First",
+      "name": "completed transfer hidden from guardian",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "5. Hold-verify, low-risk transfer and Privacy-First",
+      "name": "non-guardian decision rejected (403)",
+      "passed": true,
+      "detail": "403"
+    },
+    {
+      "section": "5. Hold-verify, low-risk transfer and Privacy-First",
+      "name": "insufficient balance -> 400",
+      "passed": true,
+      "detail": "{'status_code': 400, 'detail': 'Insufficient balance', 'error_code': 'INSUFFICIENT_BALANCE'}"
+    },
+    {
+      "section": "6. Account lookup and Trusted Circle",
+      "name": "lookup flags blacklisted account",
+      "passed": true,
+      "detail": "{'account_number': '190388889999', 'bank_name': 'Techcombank', 'account_holder_name': 'NGUYEN VAN A', 'is_familiar_recipient': False, 'blacklist_status': 'confirmed_blacklisted', 'warning_banner': 'Tài khoản này đã bị xác nhận lừa đảo. Giao dịch tới tài khoản này sẽ bị chặn.'}"
+    },
+    {
+      "section": "6. Account lookup and Trusted Circle",
+      "name": "lookup shows warning banner",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "6. Account lookup and Trusted Circle",
+      "name": "trusted circle lists Anh Nam",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "6. Account lookup and Trusted Circle",
+      "name": "add member -> 201",
+      "passed": true,
+      "detail": "{\"link_id\":\"lnk_fe9e0fef\",\"guardian_id\":\"usr_22788207\",\"guardian_name\":\"Chị Hoa\",\"guardian_phone\":\"0912345678\",\"relationship\":\"Con gái\",\"privacy_mode\":\"alert_only\",\"status\":\"active\"}"
+    },
+    {
+      "section": "6. Account lookup and Trusted Circle",
+      "name": "duplicate member -> 409",
+      "passed": true,
+      "detail": "409"
+    },
+    {
+      "section": "6. Account lookup and Trusted Circle",
+      "name": "remove member -> 200",
+      "passed": true,
+      "detail": "{\"deleted\":true,\"link_id\":\"lnk_fe9e0fef\"}"
+    },
+    {
+      "section": "6. Account lookup and Trusted Circle",
+      "name": "settings updated",
+      "passed": true,
+      "detail": "{'protection_threshold': 3000000, 'sensitive_hours_enabled': False, 'auto_trigger_high_risk': True}"
+    },
+    {
+      "section": "7. B2B Partner Risk API",
+      "name": "no X-API-Key -> 401",
+      "passed": true,
+      "detail": "401"
+    },
+    {
+      "section": "7. B2B Partner Risk API",
+      "name": "wrong X-API-Key -> 401",
+      "passed": true,
+      "detail": "401"
+    },
+    {
+      "section": "7. B2B Partner Risk API",
+      "name": "valid key -> 200",
+      "passed": true,
+      "detail": "{\"tx_id\":\"tx_30fb5c50\",\"partner_tx_ref\":\"PARTNER-0001\",\"status\":\"blocked\",\"cooling_off_seconds\":0,\"blacklist_hit\":true,\"ai_analysis\":{\"risk_score\":100,\"risk_level\":\"CRITICAL\",\"scam_category\":\"GENERAL_TRANSFER\",\"reasoning_for_victim\":\"Bác đang thực hiện chuyển khoản 9,000,000đ. Nếu có dấu hiệu vượt n"
+    },
+    {
+      "section": "7. B2B Partner Risk API",
+      "name": "partner ref echoed",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "7. B2B Partner Risk API",
+      "name": "blacklisted recipient -> blocked + blacklist_hit",
+      "passed": true,
+      "detail": "{'tx_id': 'tx_30fb5c50', 'partner_tx_ref': 'PARTNER-0001', 'status': 'blocked', 'cooling_off_seconds': 0, 'blacklist_hit': True, 'ai_analysis': {'risk_score': 100, 'risk_level': 'CRITICAL', 'scam_category': 'GENERAL_TRANSFER', 'reasoning_for_victim': 'Bác đang thực hiện chuyển khoản 9,000,000đ. Nếu "
+    },
+    {
+      "section": "8. AI direct endpoints",
+      "name": "POST /ai/verify-entity -> 200",
+      "passed": true,
+      "detail": "{\"recipient_entity_type\":\"UNKNOWN\",\"tax_lookup\":null,\"url_risk\":{\"url\":\"http://thue-xacminh-vn.xyz\",\"risk_score\":95,\"is_suspicious\":true,\"triggered_features\":[\"SUSPICIOUS_TLD\",\"BRAND_IMPERSONATION_KEY"
+    },
+    {
+      "section": "9. Realtime role filtering",
+      "name": "all 6 contract events observed",
+      "passed": true,
+      "detail": "['DEMO_DATA_RESET', 'FAMILY_SCAM_ALERT_SHARED', 'GUARDIAN_DECISION_MADE', 'OPS_CONTAINMENT_EXECUTED', 'OPS_INCIDENT_ESCALATED', 'TX_COOLING_OFF_TRIGGERED']"
+    },
+    {
+      "section": "9. Realtime role filtering",
+      "name": "guardian socket only got guardian-targeted events",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "section": "9. Realtime role filtering",
+      "name": "guardian socket missed fraud_ops-only events",
+      "passed": true,
+      "detail": "(11, 12)"
+    }
+  ],
+  "calls": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "status": 200,
+      "ms": 43.659300000399526
+    },
+    {
+      "method": "GET",
+      "path": "/health/ready",
+      "status": 200,
+      "ms": 4.2088000000148895
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/demo/reset",
+      "status": 200,
+      "ms": 28.458700000555837
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/users/usr_minh_01/profile",
+      "status": 200,
+      "ms": 7.646800000657095
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/demo/scenario/1",
+      "status": 200,
+      "ms": 24.223299999903247
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/users/usr_minh_01/profile",
+      "status": 200,
+      "ms": 4.989899999600311
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/guardian/alerts",
+      "status": 200,
+      "ms": 16.413899999861314
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/guardian/transactions/tx_1e5d90ea/decision",
+      "status": 200,
+      "ms": 31.020700000226498
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/users/usr_minh_01/profile",
+      "status": 200,
+      "ms": 7.695199999943725
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ops/incidents",
+      "status": 200,
+      "ms": 11.67890000033367
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ops/incidents/tx_1e5d90ea/brief",
+      "status": 200,
+      "ms": 21.67289999943023
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ops/incidents/tx_1e5d90ea/action",
+      "status": 200,
+      "ms": 27.85189999940485
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ops/incidents/tx_1e5d90ea/action",
+      "status": 200,
+      "ms": 17.28949999960605
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ops/incidents/tx_1e5d90ea/action",
+      "status": 403,
+      "ms": 5.9401999997135135
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/transactions/transfer",
+      "status": 201,
+      "ms": 21.96789999925386
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/users/usr_minh_01/profile",
+      "status": 200,
+      "ms": 7.1934999996301485
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ops/incidents",
+      "status": 200,
+      "ms": 10.744300000624207
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/demo/scenario/2",
+      "status": 200,
+      "ms": 21.717000000535336
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/guardian/transactions/tx_4dcdc5ac/decision",
+      "status": 200,
+      "ms": 21.655399999872316
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/users/usr_minh_01/profile",
+      "status": 200,
+      "ms": 6.773799999791663
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ops/incidents",
+      "status": 200,
+      "ms": 4.235599999447004
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/guardian/transactions/tx_4dcdc5ac/decision",
+      "status": 409,
+      "ms": 9.401100000104634
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ops/incidents/tx_4dcdc5ac/action",
+      "status": 409,
+      "ms": 7.2457000005670125
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/demo/scenario/3",
+      "status": 200,
+      "ms": 19.010600000001432
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/family/safety-feed",
+      "status": 200,
+      "ms": 16.75100000011298
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ops/blacklist",
+      "status": 200,
+      "ms": 5.986299999676703
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/scam-check/analyze",
+      "status": 200,
+      "ms": 16.151300000274205
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/scam-check/analyze",
+      "status": 400,
+      "ms": 7.548499999757041
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/transactions/transfer",
+      "status": 201,
+      "ms": 15.974500000083935
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/guardian/transactions/tx_0ecdabb6/decision",
+      "status": 200,
+      "ms": 23.06479999970179
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/transactions/transfer",
+      "status": 201,
+      "ms": 20.250100000339444
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/guardian/alerts",
+      "status": 200,
+      "ms": 9.27270000011049
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/guardian/transactions/tx_0ecdabb6/decision",
+      "status": 403,
+      "ms": 5.440599999928963
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/transactions/transfer",
+      "status": 400,
+      "ms": 5.790600000182167
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/transactions/lookup-account",
+      "status": 200,
+      "ms": 6.575800000064191
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/family/trusted-circle",
+      "status": 200,
+      "ms": 6.9825000000491855
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/family/members",
+      "status": 201,
+      "ms": 14.821899999333255
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/family/members",
+      "status": 409,
+      "ms": 9.148699999968812
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/family/members/lnk_fe9e0fef",
+      "status": 200,
+      "ms": 21.978800000397314
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/family/settings",
+      "status": 200,
+      "ms": 10.136899999451998
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/risk/evaluate",
+      "status": 401,
+      "ms": 2.8604999997696723
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/risk/evaluate",
+      "status": 401,
+      "ms": 1.533499999823107
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/risk/evaluate",
+      "status": 200,
+      "ms": 13.762900000074296
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ai/verify-entity",
+      "status": 200,
+      "ms": 2.7694000000337837
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/demo/reset",
+      "status": 200,
+      "ms": 21.233399999800895
+    }
+  ],
+  "events_all": [
+    {
+      "event": "DEMO_DATA_RESET",
+      "timestamp": "2026-11-29T13:27:08+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "users": 3,
+        "transactions": 3
+      }
+    },
+    {
+      "event": "TX_COOLING_OFF_TRIGGERED",
+      "timestamp": "2026-11-29T13:27:08+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_1e5d90ea",
+        "status": "cooling_off",
+        "risk_level": "CRITICAL",
+        "victim_id": "usr_minh_01",
+        "amount": 25000000,
+        "guardian_decision": "pending",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "GUARDIAN_DECISION_MADE",
+      "timestamp": "2026-11-29T13:27:09+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_1e5d90ea",
+        "status": "blocked",
+        "risk_level": "CRITICAL",
+        "victim_id": "usr_minh_01",
+        "amount": 25000000,
+        "guardian_decision": "flag_scam",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "OPS_INCIDENT_ESCALATED",
+      "timestamp": "2026-11-29T13:27:09+07:00",
+      "target_roles": [
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_1e5d90ea",
+        "status": "blocked",
+        "risk_level": "CRITICAL",
+        "victim_id": "usr_minh_01",
+        "amount": 25000000,
+        "guardian_decision": "flag_scam",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "OPS_CONTAINMENT_EXECUTED",
+      "timestamp": "2026-11-29T13:27:09+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_1e5d90ea",
+        "status": "blocked",
+        "risk_level": "CRITICAL",
+        "victim_id": "usr_minh_01",
+        "amount": 25000000,
+        "guardian_decision": "flag_scam",
+        "ops_decision": "confirmed_fraud",
+        "action": "blacklist_recipient"
+      }
+    },
+    {
+      "event": "OPS_INCIDENT_ESCALATED",
+      "timestamp": "2026-11-29T13:27:10+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_e8a83c0a",
+        "status": "blocked",
+        "risk_level": "CRITICAL",
+        "victim_id": "usr_minh_01",
+        "amount": 5000000,
+        "guardian_decision": "pending",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "TX_COOLING_OFF_TRIGGERED",
+      "timestamp": "2026-11-29T13:27:10+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_4dcdc5ac",
+        "status": "cooling_off",
+        "risk_level": "HIGH",
+        "victim_id": "usr_minh_01",
+        "amount": 18000000,
+        "guardian_decision": "pending",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "GUARDIAN_DECISION_MADE",
+      "timestamp": "2026-11-29T13:27:10+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_4dcdc5ac",
+        "status": "released",
+        "risk_level": "HIGH",
+        "victim_id": "usr_minh_01",
+        "amount": 18000000,
+        "guardian_decision": "approve_safe",
+        "ops_decision": "false_positive"
+      }
+    },
+    {
+      "event": "FAMILY_SCAM_ALERT_SHARED",
+      "timestamp": "2026-11-29T13:27:11+07:00",
+      "target_roles": [
+        "victim",
+        "guardian"
+      ],
+      "payload": {
+        "report_id": "rep_1485acbb",
+        "submitted_by": "usr_minh_01",
+        "submitted_by_name": "Bác Minh",
+        "verdict": "HIGH_RISK_SCAM",
+        "risk_score": 100,
+        "summary": "Phát hiện dấu hiệu thao túng tâm lý hoặc tài liệu chỉnh sửa đáng ngờ."
+      }
+    },
+    {
+      "event": "TX_COOLING_OFF_TRIGGERED",
+      "timestamp": "2026-11-29T13:27:11+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_0ecdabb6",
+        "status": "cooling_off",
+        "risk_level": "HIGH",
+        "victim_id": "usr_minh_01",
+        "amount": 12000000,
+        "guardian_decision": "pending",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "GUARDIAN_DECISION_MADE",
+      "timestamp": "2026-11-29T13:27:11+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_0ecdabb6",
+        "status": "cooling_off",
+        "risk_level": "HIGH",
+        "victim_id": "usr_minh_01",
+        "amount": 12000000,
+        "guardian_decision": "hold_verify",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "OPS_INCIDENT_ESCALATED",
+      "timestamp": "2026-11-29T13:27:11+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_30fb5c50",
+        "status": "blocked",
+        "risk_level": "CRITICAL",
+        "victim_id": "usr_minh_01",
+        "amount": 9000000,
+        "guardian_decision": "pending",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "DEMO_DATA_RESET",
+      "timestamp": "2026-11-29T13:27:12+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "users": 3,
+        "transactions": 3
+      }
+    }
+  ],
+  "events_guardian": [
+    {
+      "event": "DEMO_DATA_RESET",
+      "timestamp": "2026-11-29T13:27:08+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "users": 3,
+        "transactions": 3
+      }
+    },
+    {
+      "event": "TX_COOLING_OFF_TRIGGERED",
+      "timestamp": "2026-11-29T13:27:08+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_1e5d90ea",
+        "status": "cooling_off",
+        "risk_level": "CRITICAL",
+        "victim_id": "usr_minh_01",
+        "amount": 25000000,
+        "guardian_decision": "pending",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "GUARDIAN_DECISION_MADE",
+      "timestamp": "2026-11-29T13:27:09+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_1e5d90ea",
+        "status": "blocked",
+        "risk_level": "CRITICAL",
+        "victim_id": "usr_minh_01",
+        "amount": 25000000,
+        "guardian_decision": "flag_scam",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "OPS_CONTAINMENT_EXECUTED",
+      "timestamp": "2026-11-29T13:27:09+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_1e5d90ea",
+        "status": "blocked",
+        "risk_level": "CRITICAL",
+        "victim_id": "usr_minh_01",
+        "amount": 25000000,
+        "guardian_decision": "flag_scam",
+        "ops_decision": "confirmed_fraud",
+        "action": "blacklist_recipient"
+      }
+    },
+    {
+      "event": "OPS_INCIDENT_ESCALATED",
+      "timestamp": "2026-11-29T13:27:10+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_e8a83c0a",
+        "status": "blocked",
+        "risk_level": "CRITICAL",
+        "victim_id": "usr_minh_01",
+        "amount": 5000000,
+        "guardian_decision": "pending",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "TX_COOLING_OFF_TRIGGERED",
+      "timestamp": "2026-11-29T13:27:10+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_4dcdc5ac",
+        "status": "cooling_off",
+        "risk_level": "HIGH",
+        "victim_id": "usr_minh_01",
+        "amount": 18000000,
+        "guardian_decision": "pending",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "GUARDIAN_DECISION_MADE",
+      "timestamp": "2026-11-29T13:27:10+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_4dcdc5ac",
+        "status": "released",
+        "risk_level": "HIGH",
+        "victim_id": "usr_minh_01",
+        "amount": 18000000,
+        "guardian_decision": "approve_safe",
+        "ops_decision": "false_positive"
+      }
+    },
+    {
+      "event": "FAMILY_SCAM_ALERT_SHARED",
+      "timestamp": "2026-11-29T13:27:11+07:00",
+      "target_roles": [
+        "victim",
+        "guardian"
+      ],
+      "payload": {
+        "report_id": "rep_1485acbb",
+        "submitted_by": "usr_minh_01",
+        "submitted_by_name": "Bác Minh",
+        "verdict": "HIGH_RISK_SCAM",
+        "risk_score": 100,
+        "summary": "Phát hiện dấu hiệu thao túng tâm lý hoặc tài liệu chỉnh sửa đáng ngờ."
+      }
+    },
+    {
+      "event": "TX_COOLING_OFF_TRIGGERED",
+      "timestamp": "2026-11-29T13:27:11+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_0ecdabb6",
+        "status": "cooling_off",
+        "risk_level": "HIGH",
+        "victim_id": "usr_minh_01",
+        "amount": 12000000,
+        "guardian_decision": "pending",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "GUARDIAN_DECISION_MADE",
+      "timestamp": "2026-11-29T13:27:11+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_0ecdabb6",
+        "status": "cooling_off",
+        "risk_level": "HIGH",
+        "victim_id": "usr_minh_01",
+        "amount": 12000000,
+        "guardian_decision": "hold_verify",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "OPS_INCIDENT_ESCALATED",
+      "timestamp": "2026-11-29T13:27:11+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "tx_id": "tx_30fb5c50",
+        "status": "blocked",
+        "risk_level": "CRITICAL",
+        "victim_id": "usr_minh_01",
+        "amount": 9000000,
+        "guardian_decision": "pending",
+        "ops_decision": "pending"
+      }
+    },
+    {
+      "event": "DEMO_DATA_RESET",
+      "timestamp": "2026-11-29T13:27:12+07:00",
+      "target_roles": [
+        "victim",
+        "guardian",
+        "fraud_ops"
+      ],
+      "payload": {
+        "users": 3,
+        "transactions": 3
+      }
+    }
+  ],
+  "ai_fallback": {
+    "risk_engine (scenario 1)": true,
+    "ops_copilot (brief)": true,
+    "scam_analyzer (scenario 3)": true,
+    "entity_verifier": null
+  },
+  "samples": {
+    "guardian_socket": "ws://127.0.0.1:8765/api/v1/ws/events",
+    "ready": {
+      "status": "ok",
+      "env": "local",
+      "checks": {
+        "database": "ok",
+        "redis": "skipped"
+      }
+    },
+    "scenario1_transaction": {
+      "tx_id": "tx_1e5d90ea",
+      "sender_id": "usr_minh_01",
+      "sender_name": "Bác Minh",
+      "recipient_name": "NGUYEN VAN A",
+      "recipient_account": "190388889999",
+      "recipient_bank": "Techcombank",
+      "amount": 25000000,
+      "transfer_note": "Nop tien tam giu xac minh ho so",
+      "status": "cooling_off",
+      "cooling_off_expires_at": "2026-11-29T13:42:08+07:00",
+      "ai_risk_score": 100,
+      "ai_analysis": {
+        "risk_score": 100,
+        "risk_level": "CRITICAL",
+        "scam_category": "POLICE_OR_AUTHORITY_IMPERSONATION",
+        "reasoning_for_victim": "Bác ơi, nội dung chuyển khoản này có dấu hiệu giống kịch bản giả danh cơ quan chức năng yêu cầu nộp tiền xác minh. Hệ thống tạm giữ để gia đình cùng kiểm tra giúp nhé.",
+        "reasoning_for_guardian": "Phát hiện nội dung chuyển khoản chứa cụm từ nhạy cảm (tam giu, xac minh ho so) thường gặp trong kịch bản giả danh cơ quan công quyền.",
+        "detected_signals": [
+          "FIRST_TIME_PAYEE",
+          "THRESHOLD_EXCEEDED",
+          "IN_ACTIVE_CALL",
+          "COPY_PASTED_ACCOUNT",
+          "ENTITY_CONTEXT_MISMATCH",
+          "ACTIVE_CALL_COERCION_SIGNATURE"
+        ],
+        "used_fallback": true
+      },
+      "guardian_decision": "pending",
+      "ops_decision": "pending",
+      "blacklist_hit": false,
+      "guardian_notified": true,
+      "created_at": "2026-11-29T13:27:08+07:00"
+    },
+    "guardian_alerts": [
+      {
+        "tx_id": "tx_1e5d90ea",
+        "victim_id": "usr_minh_01",
+        "victim_name": "Bác Minh",
+        "relationship": "Con trai",
+        "amount": 25000000,
+        "recipient_name": "NGUYEN VAN A",
+        "recipient_account": "190388889999",
+        "recipient_bank": "Techcombank",
+        "is_new_recipient": true,
+        "status": "cooling_off",
+        "cooling_off_expires_at": "2026-11-29T13:42:08+07:00",
+        "ai_risk_score": 100,
+        "risk_level": "CRITICAL",
+        "reasoning_for_guardian": "Phát hiện nội dung chuyển khoản chứa cụm từ nhạy cảm (tam giu, xac minh ho so) thường gặp trong kịch bản giả danh cơ quan công quyền.",
+        "guardian_decision": "pending",
+        "created_at": "2026-11-29T13:27:08+07:00"
+      }
+    ],
+    "scenario1_brief": {
+      "tx_id": "tx_1e5d90ea",
+      "priority_badge": "CRITICAL_GUARDIAN_FLAGGED",
+      "case_summary": "Bác Minh thực hiện chuyển 25,000,000đ tới NGUYEN VAN A (190388889999) với nội dung 'Nop tien tam giu xac minh ho so'. Người giám hộ đã bấm CHẶN KHẨN CẤP nghi ngờ lừa đảo.",
+      "recommended_action": "confirm_fraud_and_blacklist",
+      "confidence_score": 0.96,
+      "network_threat_intel": {
+        "matched_reports_count": 0,
+        "matched_entities": [],
+        "cross_family_alert": false,
+        "blacklist_status": "none"
+      },
+      "deescalation_copilot": {
+        "victim_psychological_state": "Có dấu hiệu lo âu hoặc bị thao túng tâm lý, cần trấn an nhẹ nhàng trước khi xác minh.",
+        "call_script": "Chào Bác Bác Minh, cháu là nhân viên Bộ phận Bảo vệ Tài sản Khách hàng. Giao dịch 25,000,000đ của Bác đang được hệ thống và người thân tạm giữ an toàn. Bác yên tâm mình không bị mất tiền, mình cùng kiểm tra lại danh tính người nhận trong 1 phút nhé.",
+        "guidance_sms": "Cảnh báo an toàn: Ngân hàng & Cơ quan chức năng KHÔNG bao giờ yêu cầu chuyển tiền vào tài khoản cá nhân để xác minh hồ sơ hoặc làm nhiệm vụ nhận thưởng.",
+        "verification_questions": [
+          "Bác có đang nói chuyện điện thoại với người lạ trong lúc bấm chuyển khoản không?",
+          "Người yêu cầu chuyển tiền có dặn Bác giữ bí mật hoặc không được hỏi người thân không?",
+          "Bác đã từng gặp mặt trực tiếp người nhận 'NGUYEN VAN A' ngoài đời chưa?"
+        ]
+      },
+      "used_fallback": true
+    },
+    "scenario2_transaction": {
+      "tx_id": "tx_4dcdc5ac",
+      "sender_id": "usr_minh_01",
+      "sender_name": "Bác Minh",
+      "recipient_name": "CUA HANG XE MAY HONDA PHAT TIEN",
+      "recipient_account": "0071000123456",
+      "recipient_bank": "Agribank",
+      "amount": 18000000,
+      "transfer_note": "Thanh toan mua xe may Vision",
+      "status": "cooling_off",
+      "cooling_off_expires_at": "2026-11-29T13:42:10+07:00",
+      "ai_risk_score": 70,
+      "ai_analysis": {
+        "risk_score": 70,
+        "risk_level": "HIGH",
+        "scam_category": "MERCHANT_PURCHASE",
+        "reasoning_for_victim": "Bác đang thực hiện giao dịch thanh toán mua sắm giá trị lớn. Hệ thống gửi thông báo để người thân xác nhận nhanh.",
+        "reasoning_for_guardian": "Giao dịch thanh toán tới đơn vị 'CUA HANG XE MAY HONDA PHAT TIEN' số tiền 18,000,000đ.",
+        "detected_signals": [
+          "FIRST_TIME_PAYEE",
+          "THRESHOLD_EXCEEDED",
+          "RAPID_BURST_VELOCITY"
+        ],
+        "used_fallback": true
+      },
+      "guardian_decision": "pending",
+      "ops_decision": "pending",
+      "blacklist_hit": false,
+      "guardian_notified": true,
+      "created_at": "2026-11-29T13:27:10+07:00"
+    },
+    "ops_stats": {
+      "critical_queue_count": 1,
+      "auto_resolved_count": 1,
+      "false_positive_reduction_pct": 33.3
+    },
+    "scenario3_report": {
+      "report_id": "rep_1485acbb",
+      "verdict": "HIGH_RISK_SCAM",
+      "risk_score": 100,
+      "scam_category": "IMPERSONATION_OR_PHISHING_SCAM",
+      "summary": "Phát hiện dấu hiệu thao túng tâm lý hoặc tài liệu chỉnh sửa đáng ngờ.",
+      "tactics_detected": [
+        {
+          "tactic": "AUTHORITY",
+          "evidence": "Mạo danh cơ quan công an, thuế, tòa án hoặc tổ chức có thẩm quyền."
+        },
+        {
+          "tactic": "URGENCY",
+          "evidence": "Thúc ép xử lý gấp trong thời gian ngắn để gây áp lực tâm lý."
+        }
+      ],
+      "extracted_entities": {
+        "bank_accounts": [
+          "190388889999"
+        ],
+        "phones": [
+          "0987654321"
+        ],
+        "urls": [
+          "http://thue-xacminh-vn.xyz"
+        ]
+      },
+      "forensic_analysis": null,
+      "advice_for_family": "Bác và gia đình tuyệt đối không chuyển tiền hay bấm vào đường link lạ từ tin nhắn này.",
+      "blacklisted_entities_count": 3,
+      "shared_to_family": true,
+      "used_fallback": true,
+      "created_at": "2026-11-29T13:27:11+07:00"
+    },
+    "benign_scam_check": {
+      "verdict": "SAFE",
+      "risk_score": 15,
+      "used_fallback": true
+    },
+    "b2b_evaluate": {
+      "tx_id": "tx_30fb5c50",
+      "partner_tx_ref": "PARTNER-0001",
+      "status": "blocked",
+      "cooling_off_seconds": 0,
+      "blacklist_hit": true,
+      "ai_analysis": {
+        "risk_score": 100,
+        "risk_level": "CRITICAL",
+        "scam_category": "GENERAL_TRANSFER",
+        "reasoning_for_victim": "Bác đang thực hiện chuyển khoản 9,000,000đ. Nếu có dấu hiệu vượt ngưỡng bảo vệ, hệ thống sẽ nhờ người thân xác nhận giúp.",
+        "reasoning_for_guardian": "Giao dịch chuyển 9,000,000đ tới NGUYEN VAN A.",
+        "detected_signals": [
+          "CONFIRMED_BLACKLIST_HIT",
+          "FIRST_TIME_PAYEE",
+          "THRESHOLD_EXCEEDED",
+          "RAPID_BURST_VELOCITY"
+        ],
+        "used_fallback": true
+      },
+      "guardian_notified": false
+    },
+    "event_counts": {
+      "DEMO_DATA_RESET": 1,
+      "FAMILY_SCAM_ALERT_SHARED": 1,
+      "GUARDIAN_DECISION_MADE": 3,
+      "OPS_CONTAINMENT_EXECUTED": 1,
+      "OPS_INCIDENT_ESCALATED": 3,
+      "TX_COOLING_OFF_TRIGGERED": 3
+    }
+  }
+}

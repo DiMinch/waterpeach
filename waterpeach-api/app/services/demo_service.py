@@ -11,7 +11,7 @@ from app.core.errors import not_found
 from app.models import FamilyLink, ScamReport, ThreatBlacklist, Transaction, User, utcnow
 from app.schemas.banking import TransferRequest
 from app.schemas.ops import DemoResetResponse, DemoScenarioResponse
-from app.services import scam_check_service, transaction_service
+from app.services import blacklist_service, scam_check_service, transaction_service
 from app.services.realtime import EventType, get_event_bus
 
 VICTIM_ID = "usr_minh_01"
@@ -113,6 +113,7 @@ async def reset(db: AsyncSession) -> DemoResetResponse:
         )
     )
     await db.commit()
+    await blacklist_service.clear_cache()
     get_velocity_tracker().clear()
     get_gemini_client().reset_state()
 

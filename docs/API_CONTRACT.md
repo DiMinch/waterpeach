@@ -572,7 +572,7 @@ Tra cứu pháp nhân & enrich ngữ cảnh bên ngoài cho `recipient_name`, `t
 ### 9.2. Realtime Event Payload (`ws://localhost:8000/api/v1/ws/events`)
 - Lọc theo vai trò: `?role=victim|guardian|fraud_ops` (bỏ trống = nhận tất cả). SSE dự phòng: `GET /api/v1/events/stream?role=...`, mỗi sự kiện gửi dạng `event: <EVENT>` + `data: <envelope JSON>`, keep-alive mỗi 15 giây.
 - Payload giao dịch: `{ tx_id, status, risk_level, victim_id, amount, guardian_decision, ops_decision }` (+ `action` cho `OPS_CONTAINMENT_EXECUTED`). `FAMILY_SCAM_ALERT_SHARED`: `{ report_id, submitted_by, submitted_by_name, verdict, risk_score, summary }`. `DEMO_DATA_RESET`: `{ users, transactions }`.
-- Sự kiện chỉ phát trong một tiến trình API: chạy 1 instance (Cloud Run `--max-instances 1`).
+- Có Redis (`REDIS_URL`): sự kiện đi qua kênh pub/sub `wp:events`, mọi instance API đều nhận nên có thể chạy nhiều instance. Không có Redis hoặc Redis mất kết nối: sự kiện chỉ phát trong tiến trình hiện tại, khi đó chạy 1 instance (Cloud Run `--max-instances 1`).
 
 Mọi sự kiện real-time phát tới 3 phân hệ tuân theo cấu trúc envelope:
 ```json

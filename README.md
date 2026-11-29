@@ -251,6 +251,21 @@ pnpm install
 pnpm dev
 ```
 
+#### 4. Kiểm thử kịch bản backend end-to-end
+Script `waterpeach-api/scripts/e2e_scenarios.py` chạy 3 kịch bản mẫu qua cả 3 vai trò (HTTP + WebSocket) trên API đang chạy, rồi ghi kết quả vào `docs/test-reports/`:
+```bash
+# Với Docker Compose (Postgres + Redis) đang chạy ở cổng 8000
+cd waterpeach-api
+uv run python scripts/e2e_scenarios.py --base-url http://127.0.0.1:8000 --label docker
+
+# Không có Docker: API trên SQLite tạm, không Redis
+uv run python scripts/e2e_server.py --port 8765        # terminal 1
+uv run python scripts/e2e_scenarios.py --base-url http://127.0.0.1:8765 --label sqlite   # terminal 2
+```
+Muốn bấm tay từng bước (QA, quay video, demo B2B): import collection Postman trong [`docs/postman/`](docs/postman/README.md).
+
+Thêm `--guardian-ws http://127.0.0.1:8001` để socket của người giám hộ nối vào một instance API thứ hai (kiểm tra phát sự kiện qua Redis). Script trả mã lỗi khác 0 nếu có kiểm tra thất bại.
+
 ### Cách 3: Cloud (Supabase + Cloud Run + Vercel)
 
 Làm theo **[docs/CLOUD_SETUP.md](docs/CLOUD_SETUP.md)**. Không commit `.env.cloud` hay bất kỳ secret nào.
