@@ -7,7 +7,7 @@ export async function request<T>(
   init?: RequestInit,
 ): Promise<T> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 12000);
+  const timer = window.setTimeout(() => controller.abort(), 25000);
   try {
     const response = await fetch(`${endpoint}${path}`, {
       ...init,

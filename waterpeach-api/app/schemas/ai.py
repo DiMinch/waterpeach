@@ -1,4 +1,5 @@
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -199,6 +200,13 @@ class ScamAnalysisResult(BaseModel):
     used_fallback: bool = False
 
 
+class CopilotChatMessage(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=2000)
+
+
 class OpsCopilotRequest(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -216,6 +224,7 @@ class OpsCopilotRequest(BaseModel):
     persona_context: PersonaContext = Field(default_factory=PersonaContext)
     scam_summary: str | None = None
     operator_question: str | None = Field(default=None, max_length=1000)
+    chat_history: list[CopilotChatMessage] = Field(default_factory=list, max_length=20)
 
 
 class DeescalationCopilot(BaseModel):

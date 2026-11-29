@@ -322,6 +322,11 @@ export interface IncidentBrief {
   used_fallback: boolean;
 }
 
+export interface CopilotChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export interface OpsCopilotRequest {
   tx_id: string;
   victim_name: string;
@@ -336,6 +341,7 @@ export interface OpsCopilotRequest {
   matched_reports_count: number;
   scam_summary?: string | null;
   operator_question?: string | null;
+  chat_history?: CopilotChatMessage[];
 }
 
 export interface OpsCopilotBrief {
