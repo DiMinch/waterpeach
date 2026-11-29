@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 
@@ -17,6 +17,12 @@ const quicksand = localFont({
 export const metadata: Metadata = {
   title: "waterpeach - Bảo vệ tài chính gia đình",
   description: "Mạng lưới bảo vệ tài chính gia đình và Fraud Ops Workspace.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

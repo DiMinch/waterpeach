@@ -1,0 +1,562 @@
+﻿"use client";
+
+import { useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { fmt, riskLabel, statusText, tacticLabel } from "../workspace-utils";
+import { WorkspaceMobileNav } from "../mobile-nav";
+import type { Persisted, ScamResult } from "../workspace-types";
+import {
+  House,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
+  Clock3,
+  FileSearch,
+  LockKeyhole,
+  KeyRound,
+  LogOut,
+  Plus,
+  Send as SendIcon,
+  Send,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  FileText,
+  Sparkles,
+  Users,
+  UserCircle2,
+  Wallet,
+  X,
+} from "lucide-react";
+type VictimProps = {
+  data: Persisted;
+  amount: string;
+  setAmount: (v: string) => void;
+  account: string;
+  setAccount: (v: string) => void;
+  bank: string;
+  setBank: (v: string) => void;
+  note: string;
+  setNote: (v: string) => void;
+  busy: boolean;
+  submitTransfer: (e: React.FormEvent<HTMLFormElement>) => void;
+  threshold: number;
+  setThreshold: (value: number) => void;
+  protect: boolean;
+  setProtect: (v: boolean) => void;
+  scamText: string;
+  setScamText: (v: string) => void;
+  scamFile: File | null;
+  setScamFile: (v: File | null) => void;
+  scamResult: ScamResult | null;
+  analyzeScam: (e: React.FormEvent<HTMLFormElement>) => void;
+  shareScam: () => void;
+  addGuardian: () => void;
+  toast: (v: string) => void;
+  logout: () => void;
+};
+
+export function VictimPanel(p: VictimProps) {
+  const [screen, setScreen] = useState<
+    "home" | "transfer" | "circle" | "security" | "profile"
+  >("home");
+  const [showScam, setShowScam] = useState(false);
+  const [search, setSearch] = useState("");
+  return (
+    <div className="victim-view">
+      <WorkspaceMobileNav
+        label="Điều hướng cá nhân"
+        activeId={screen === "security" ? "profile" : screen}
+        onSelect={(id) => setScreen(id as typeof screen)}
+        items={[
+          { id: "home", label: "Tổng quan", icon: House },
+          { id: "transfer", label: "Chuyển tiền", icon: SendIcon },
+          { id: "circle", label: "Người thân", icon: Users },
+          { id: "profile", label: "Hồ sơ", icon: UserCircle2 },
+        ]}
+      />
+      {/* Hồ sơ người dùng, tùy chọn bảo mật và đăng xuất. */}
+      {screen === "profile" && (
+        <section className="profile-page" aria-labelledby="profile-title">
+          <div className="section-row">
+            <div>
+              <span className="eyebrow">TÀI KHOẢN</span>
+              <h2 id="profile-title">Hồ sơ của bác</h2>
+              <p>Thông tin tài khoản và phiên đăng nhập</p>
+            </div>
+          </div>
+          <div className="profile-settings-list">
+            <button onClick={() => p.toast("Thông tin hồ sơ của Bác Minh.")}>
+              <UserCircle2 />
+              <span>
+                Hồ sơ của tôi<small>Thông tin cá nhân và tài khoản</small>
+              </span>
+              <ChevronRight />
+            </button>
+            <button onClick={() => setScreen("security")}>
+              <ShieldCheck />
+              <span>
+                Bảo mật<small>Cài đặt bảo vệ và hạn mức</small>
+              </span>
+              <ChevronRight />
+            </button>
+            <button
+              onClick={() =>
+                p.toast("Tính năng đổi mật khẩu hiện chưa khả dụng.")
+              }
+            >
+              <KeyRound />
+              <span>
+                Thay đổi mật khẩu<small>Cập nhật mật khẩu đăng nhập</small>
+              </span>
+              <ChevronRight />
+            </button>
+            <button
+              onClick={() =>
+                p.toast("Chính sách quyền riêng tư của waterpeach.")
+              }
+            >
+              <FileText />
+              <span>
+                Chính sách<small>Quyền riêng tư và điều khoản</small>
+              </span>
+              <ChevronRight />
+            </button>
+            <Link href="/login" onClick={p.logout}>
+              <LogOut />
+              <span>Đăng xuất</span>
+              <ChevronRight />
+            </Link>
+          </div>
+        </section>
+      )}
+      {/* Trang tổng quan: số dư, hoạt động gần đây và lối tắt an toàn. */}
+      {screen === "home" && (
+        <>
+          <div className="bank-hero">
+            <div className="bank-hero-top">
+              <span>
+                <span className="bank-logo">wp</span> Ví an toàn{" "}
+                <ChevronDown size={14} />
+              </span>
+              <span>
+                •••• 0628 <Wallet size={16} />
+              </span>
+            </div>
+            <div className="balance-label">SỐ DƯ KHẢ DỤNG</div>
+            <div className="balance">{fmt(p.data.balance)}</div>
+            <div className="bank-hero-bottom">
+              <span>
+                <ShieldCheck size={15} /> Được bảo vệ bởi waterpeach
+              </span>
+              <span>
+                Vietcombank <span className="bank-symbol">◉</span>
+              </span>
+            </div>
+            <div className="hero-orb orb-one" />
+            <div className="hero-orb orb-two" />
+          </div>
+          <div className="quick-actions">
+            <button onClick={() => setScreen("transfer")}>
+              <span className="quick-icon mint">
+                <ArrowUpRight />
+              </span>
+              <b>Chuyển tiền</b>
+            </button>
+            <button
+              onClick={() =>
+                p.toast(
+                  "Tính năng thanh toán hóa đơn sẽ được kết nối với ngân hàng.",
+                )
+              }
+            >
+              <span className="quick-icon lavender">
+                <FileSearch />
+              </span>
+              <b>Thanh toán</b>
+            </button>
+            <button onClick={() => setShowScam(!showScam)}>
+              <span className="quick-icon peach">
+                <ShieldAlert />
+              </span>
+              <b>Kiểm tra lừa đảo</b>
+            </button>
+            <button onClick={() => setScreen("circle")}>
+              <span className="quick-icon blue">
+                <Users />
+              </span>
+              <b>Người thân</b>
+            </button>
+          </div>
+          {showScam && <ScamCard {...p} close={() => setShowScam(false)} />}
+          <div className="section-row">
+            <div>
+              <h2>Giao dịch gần đây</h2>
+              <p>Lịch sử giao dịch của riêng bác</p>
+            </div>
+            <button
+              className="text-btn"
+              onClick={() => setSearch(search ? "" : "show")}
+            >
+              {search ? "Đóng tìm kiếm" : "Xem tất cả"}
+            </button>
+          </div>
+          {search && (
+            <input
+              className="search-input history-search"
+              placeholder="Tìm người nhận hoặc mã giao dịch"
+              value={search === "show" ? "" : search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          )}
+          <div className="transaction-list">
+            {p.data.transactions
+              .filter(
+                (tx) =>
+                  search === "show" ||
+                  !search ||
+                  `${tx.recipient} ${tx.id}`
+                    .toLowerCase()
+                    .includes(search.toLowerCase()),
+              )
+              .map((tx) => (
+                <div className="transaction-row" key={tx.id}>
+                  <div
+                    className={`tx-icon ${tx.status === "cooling_off" || tx.status === "blocked" ? "tx-warn" : "tx-safe"}`}
+                  >
+                    {tx.status === "completed" || tx.status === "released" ? (
+                      <ArrowUpRight size={17} />
+                    ) : (
+                      <Clock3 size={17} />
+                    )}
+                  </div>
+                  <div className="tx-main">
+                    <b>{tx.recipient}</b>
+                    <small>
+                      {tx.created} · {tx.id}
+                    </small>
+                  </div>
+                  <div className="tx-amount">
+                    <b>-{fmt(tx.amount)}</b>
+                    <small className={`status-text ${tx.status}`}>
+                      {statusText(tx.status)}
+                    </small>
+                  </div>
+                </div>
+              ))}
+          </div>
+          <div className="safe-card">
+            <span className="safe-icon">
+              <ShieldCheck size={20} />
+            </span>
+            <div>
+              <b>Gia đình luôn bên bác</b>
+              <p>
+                {p.data.guardians.length} người thân đang trong Vòng tròn tin
+                cậy
+              </p>
+            </div>
+            <button
+              onClick={() => setScreen("circle")}
+              aria-label="Xem người thân"
+            >
+              <ChevronDown size={17} />
+            </button>
+          </div>
+        </>
+      )}
+      {/* Màn hình tạo giao dịch chuyển tiền. */}
+      {screen === "transfer" && <TransferCard {...p} />}
+      {/* Danh sách người thân tin cậy và thao tác liên kết người thân. */}
+      {screen === "circle" && (
+        <div className="white-card circle-page">
+          <div className="section-row">
+            <div>
+              <h2>Vòng tròn tin cậy</h2>
+              <p>Chỉ nhận cảnh báo giao dịch cần kiểm tra</p>
+            </div>
+            <span className="count-pill">{p.data.guardians.length} / 3</span>
+          </div>
+          {p.data.guardians.map((person, i) => (
+            <div className="member-row" key={person}>
+              <span className={`member-avatar m${i}`}>
+                {person.split(" ")[0].slice(0, 1)}
+              </span>
+              <div>
+                <b>{person}</b>
+                <small>Đã liên kết · Chỉ xem cảnh báo</small>
+              </div>
+              <button
+                className="remove-btn"
+                onClick={() => {
+                  const next = {
+                    ...p.data,
+                    guardians: p.data.guardians.filter(
+                      (item) => item !== person,
+                    ),
+                  };
+                  localStorage.setItem("waterpeach-demo", JSON.stringify(next));
+                  window.location.reload();
+                }}
+              >
+                Gỡ
+              </button>
+            </div>
+          ))}
+          <button className="add-member" onClick={p.addGuardian}>
+            <Plus size={17} /> Mời người thân{" "}
+            <small>Liên kết an toàn qua số điện thoại</small>
+          </button>
+          <div className="privacy-box">
+            <LockKeyhole size={17} />
+            <span>
+              <b>Quyền riêng tư của bác</b>
+              <small>
+                Người thân không xem được số dư hay giao dịch thường ngày.
+              </small>
+            </span>
+          </div>
+        </div>
+      )}
+      {/* Cài đặt bảo vệ giao dịch và ngưỡng cảnh báo. */}
+      {screen === "security" && (
+        <div className="white-card security-page">
+          <div className="section-row">
+            <div>
+              <h2>Cài đặt bảo vệ</h2>
+              <p>Bác có thể thay đổi bất cứ lúc nào</p>
+            </div>
+            <ShieldCheck color="#2b9273" />
+          </div>
+          <div className="setting-row">
+            <span>
+              <b>Chế độ bảo vệ gia đình</b>
+              <small>Tạm giữ khoản chuyển có dấu hiệu bất thường</small>
+            </span>
+            <button
+              className={`switch ${p.protect ? "on" : ""}`}
+              onClick={() => p.setProtect(!p.protect)}
+            >
+              <i />
+            </button>
+          </div>
+          <label className="setting-row threshold-setting">
+            <span>
+              <b>Hạn mức cần người thân xác minh</b>
+              <small>Khoản tiền cao hơn sẽ được kiểm tra thêm</small>
+            </span>
+            <select
+              value={p.threshold}
+              onChange={(e) => p.setThreshold(Number(e.target.value))}
+            >
+              <option value="3000000">3 triệu đồng</option>
+              <option value="5000000">5 triệu đồng</option>
+              <option value="10000000">10 triệu đồng</option>
+              <option value="20000000">20 triệu đồng</option>
+            </select>
+          </label>
+          <div className="setting-row">
+            <span>
+              <b>Giờ cần chú ý</b>
+              <small>Thông báo người thân khi giao dịch đêm khuya</small>
+            </span>
+            <span className="setting-enabled">Đang bật</span>
+          </div>
+          <div className="privacy-box">
+            <LockKeyhole size={17} />
+            <span>
+              <b>Bác luôn là người quyết định</b>
+              <small>
+                Gia đình chỉ nhận thông báo để hỗ trợ bác, không thể tự ý xem
+                tài khoản.
+              </small>
+            </span>
+          </div>
+        </div>
+      )}
+      <div className="victim-footer">
+        <span>◉</span> An toàn hơn khi có gia đình bên cạnh
+      </div>
+    </div>
+  );
+}
+// Thẻ biểu mẫu chuyển tiền và kết quả kiểm tra giao dịch.
+function TransferCard(p: VictimProps) {
+  return (
+    <div className="white-card transfer-card">
+      <div className="section-row">
+        <div>
+          <h2>Chuyển tiền an toàn</h2>
+          <p>Waterpeach sẽ cùng bác kiểm tra trước khi chuyển</p>
+        </div>
+        <span className="secure-pill">
+          <ShieldCheck size={14} /> Bảo vệ bật
+        </span>
+      </div>
+      <form onSubmit={p.submitTransfer}>
+        <label className="field-label">
+          Tài khoản người nhận
+          <input
+            required
+            value={p.account}
+            onChange={(e) => p.setAccount(e.target.value)}
+            placeholder="Nhập số tài khoản"
+            inputMode="numeric"
+          />
+          <small>Nhập số tài khoản ngân hàng nhận</small>
+        </label>
+        <label className="field-label">
+          Ngân hàng nhận
+          <select
+            required
+            value={p.bank}
+            onChange={(event) => p.setBank(event.target.value)}
+          >
+            <option value="" disabled>
+              Chọn ngân hàng
+            </option>
+            <option>Vietcombank</option>
+            <option>Techcombank</option>
+            <option>MB Bank</option>
+            <option>Ngân hàng khác</option>
+          </select>
+        </label>
+        <label className="field-label">
+          Số tiền
+          <input
+            required
+            value={p.amount}
+            onChange={(e) => p.setAmount(e.target.value.replace(/[^\d]/g, ""))}
+            placeholder="0 ₫"
+            inputMode="numeric"
+          />
+          <small>
+            {p.amount ? fmt(Number(p.amount)) : "Tối thiểu 10.000 ₫"}
+          </small>
+        </label>
+        <label className="field-label">
+          Nội dung chuyển khoản
+          <textarea
+            value={p.note}
+            onChange={(e) => p.setNote(e.target.value)}
+            placeholder="Bác chuyển tiền cho việc gì?"
+            rows={2}
+          />
+        </label>
+        <div className="transfer-tip">
+          <Shield size={17} />
+          <span>
+            <b>Bác cứ bình tĩnh, chúng tôi sẽ kiểm tra giúp.</b>
+            <small>
+              Nếu thấy bất thường, giao dịch sẽ tạm giữ để người thân xác minh.
+            </small>
+          </span>
+        </div>
+        <button className="primary-btn" disabled={p.busy}>
+          {p.busy ? <span className="spinner" /> : <ShieldCheck size={18} />}{" "}
+          {p.busy ? "Đang kiểm tra giao dịch…" : "Kiểm tra & tiếp tục"}
+        </button>
+      </form>
+    </div>
+  );
+}
+// Thẻ kiểm tra nội dung đáng ngờ bằng văn bản hoặc tệp đính kèm.
+function ScamCard(p: VictimProps & { close: () => void }) {
+  return (
+    <div className="white-card scam-card">
+      <div className="section-row">
+        <div>
+          <span className="eyebrow">KIỂM TRA CÙNG AI</span>
+          <h2>Tin nhắn này có an toàn không?</h2>
+        </div>
+        <button className="icon-btn light-icon" onClick={p.close}>
+          <X size={18} />
+        </button>
+      </div>
+      <p className="muted">Gửi ảnh chụp hoặc dán tin nhắn bác đang lo lắng.</p>
+      <form onSubmit={p.analyzeScam}>
+        <label className="upload-area">
+          <input
+            type="file"
+            accept="image/*,audio/*"
+            onChange={(e) => p.setScamFile(e.target.files?.[0] ?? null)}
+          />
+          <span className="upload-symbol">
+            <Plus />
+          </span>
+          <b>{p.scamFile ? p.scamFile.name : "Chọn ảnh hoặc bản ghi âm"}</b>
+          <small>Ảnh chụp màn hình, SMS hoặc Zalo</small>
+          {p.scamFile?.type.startsWith("image/") && (
+            <Image
+              unoptimized
+              className="file-preview"
+              src={URL.createObjectURL(p.scamFile)}
+              alt="Xem trước ảnh tải lên"
+              width={160}
+              height={120}
+            />
+          )}
+        </label>
+        <textarea
+          className="scam-textarea"
+          rows={3}
+          value={p.scamText}
+          onChange={(e) => p.setScamText(e.target.value)}
+          placeholder="Dán nội dung tin nhắn đáng ngờ vào đây…"
+        />
+        <button className="primary-btn" disabled={p.busy}>
+          {p.busy ? <span className="spinner" /> : <Sparkles size={17} />}{" "}
+          {p.busy ? "Đang phân tích…" : "Kiểm tra tin nhắn"}
+        </button>
+      </form>
+      {p.scamResult && (
+        <div className="analysis-result">
+          <div className="result-score">
+            <span
+              className={
+                p.scamResult.risk_score > 60 ? "risk-high" : "risk-low"
+              }
+            >
+              <ShieldAlert size={19} />
+            </span>
+            <div>
+              <b>
+                {p.scamResult.risk_score}/100 ·{" "}
+                {p.scamResult.risk_score > 60
+                  ? "Cần cảnh giác"
+                  : "Ít dấu hiệu rủi ro"}
+              </b>
+              <small>{riskLabel(p.scamResult.scam_category)}</small>
+            </div>
+          </div>
+          <p>{p.scamResult.summary}</p>
+          {p.scamResult.tactics_detected.map((t) => (
+            <div className="tactic-row" key={t.tactic}>
+              <b>{tacticLabel(t.tactic)}</b>
+              <span>{t.evidence}</span>
+            </div>
+          ))}
+          {Object.entries(p.scamResult.extracted_entities).map(
+            ([kind, values]) =>
+              values.length > 0 && (
+                <div className="entity-line" key={kind}>
+                  <b>
+                    {kind === "bank_accounts"
+                      ? "Tài khoản"
+                      : kind === "phones"
+                        ? "Số điện thoại"
+                        : "Đường dẫn"}
+                  </b>{" "}
+                  {values.join(" · ")}
+                </div>
+              ),
+          )}
+          <button className="secondary-btn full-btn" onClick={p.shareScam}>
+            <Send size={15} /> Gửi cảnh báo cho gia đình
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

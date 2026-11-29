@@ -1,26 +1,67 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, Bell, Check, ChevronDown, ChevronRight, FileSearch, FileText, KeyRound, LockKeyhole, LogOut, Menu, MessageCircle, Search, ShieldAlert, ShieldCheck, Sparkles, UserCircle2, X } from "lucide-react";
+import {
+  Activity,
+  Bell,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  FileSearch,
+  FileText,
+  KeyRound,
+  LockKeyhole,
+  LogOut,
+  Menu,
+  MessageCircle,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  UserCircle2,
+  X,
+} from "lucide-react";
 import { request } from "@/lib/api-client";
-import type { BlacklistListResponse, IncidentBrief, OpsCopilotBrief } from "@/types/api";
-import type { Persisted, Tx } from "@/app/workspace";
+import type {
+  BlacklistListResponse,
+  IncidentBrief,
+  OpsCopilotBrief,
+} from "@/types/api";
+import type { Persisted, Tx } from "@/app/(workspace)/workspace-types";
 
-const fmt = (n: number) => new Intl.NumberFormat("vi-VN").format(n) + "₫";
-const statusText = (status: Tx["status"]) => status === "cooling_off" ? "Đang chờ xác minh" : status === "blocked" ? "Đã chặn" : status === "released" ? "Đã mở khóa" : "Hoàn tất";
-const actionText = (action: string) => action === "confirm_fraud_and_blacklist" ? "Xác nhận gian lận và chặn tài khoản" : action === "auto_resolve_false_positive" ? "Xác nhận giao dịch an toàn" : action === "hold_and_call_customer" ? "Tiếp tục tạm giữ và gọi xác minh khách hàng" : action;
-const scamPatternText = (pattern: string) => ({
-  INVESTMENT_SCAM: "Lừa đảo đầu tư",
-  TASK_OR_INVESTMENT_SCAM: "Lừa đảo nhiệm vụ hoặc đầu tư",
-  POLICE_OR_AUTHORITY_IMPERSONATION: "Giả danh công an hoặc cơ quan chức năng",
-  POLICE_IMPERSONATION: "Giả danh công an",
-  FAKE_POLICE: "Giả danh công an",
-  FAKE_DELIVERY_OR_UTILITY_SCAM: "Giả danh giao hàng hoặc dịch vụ tiện ích",
-  MANUAL_REPORT: "Báo cáo thủ công",
-  OPS_CONFIRMED_FRAUD: "Gian lận đã được xác nhận",
-} as Record<string, string>)[pattern] ?? "Chưa phân loại";
+const fmt = (n: number) => `${new Intl.NumberFormat("vi-VN").format(n)} ₫`;
+const statusText = (status: Tx["status"]) =>
+  status === "cooling_off"
+    ? "Đang chờ xác minh"
+    : status === "blocked"
+      ? "Đã chặn"
+      : status === "released"
+        ? "Đã mở khóa"
+        : "Hoàn tất";
+const actionText = (action: string) =>
+  action === "confirm_fraud_and_blacklist"
+    ? "Xác nhận gian lận và chặn tài khoản"
+    : action === "auto_resolve_false_positive"
+      ? "Xác nhận giao dịch an toàn"
+      : action === "hold_and_call_customer"
+        ? "Tiếp tục tạm giữ và gọi xác minh khách hàng"
+        : "Tiếp tục xem xét vụ việc";
+const scamPatternText = (pattern: string) =>
+  (
+    ({
+      INVESTMENT_SCAM: "Lừa đảo đầu tư",
+      TASK_OR_INVESTMENT_SCAM: "Lừa đảo nhiệm vụ hoặc đầu tư",
+      POLICE_OR_AUTHORITY_IMPERSONATION:
+        "Giả danh công an hoặc cơ quan chức năng",
+      POLICE_IMPERSONATION: "Giả danh công an",
+      FAKE_POLICE: "Giả danh công an",
+      FAKE_DELIVERY_OR_UTILITY_SCAM: "Giả danh giao hàng hoặc dịch vụ tiện ích",
+      MANUAL_REPORT: "Báo cáo thủ công",
+      OPS_CONFIRMED_FRAUD: "Gian lận đã được xác nhận",
+    }) as Record<string, string>
+  )[pattern] ?? "Chưa phân loại";
 
 type CopilotMessage = {
   id: string;
@@ -33,6 +74,7 @@ type CopilotMessage = {
 
 export function FraudOpsWorkspace({
   data,
+  apiConnected,
   incidents,
   filter,
   setFilter,
@@ -46,6 +88,7 @@ export function FraudOpsWorkspace({
   onError,
 }: {
   data: Persisted;
+  apiConnected: boolean;
   incidents: Tx[];
   filter: string;
   setFilter: (v: string) => void;
@@ -64,8 +107,17 @@ export function FraudOpsWorkspace({
   const pathname = usePathname();
   const router = useRouter();
   const routeSection = pathname.split("/").filter(Boolean).at(-1) ?? "";
-  const sections = ["overview", "queue", "threats", "scams", "copilot", "reports"];
-  const activePage = sections.includes(routeSection) ? routeSection : "overview";
+  const sections = [
+    "overview",
+    "queue",
+    "threats",
+    "scams",
+    "copilot",
+    "reports",
+  ];
+  const activePage = sections.includes(routeSection)
+    ? routeSection
+    : "overview";
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [copilotQuestion, setCopilotQuestion] = useState("");
@@ -73,38 +125,88 @@ export function FraudOpsWorkspace({
   const chatLogRef = useRef<HTMLDivElement>(null);
   const [riskFilter, setRiskFilter] = useState("all");
   const [resolved, setResolved] = useState<string[]>([]);
-  const [incidentBrief, setIncidentBrief] = useState<IncidentBrief | null>(null);
-  const [blacklist, setBlacklist] = useState<BlacklistListResponse["entries"]>([]);
+  const [incidentBrief, setIncidentBrief] = useState<IncidentBrief | null>(
+    null,
+  );
+  const [blacklist, setBlacklist] = useState<BlacklistListResponse["entries"]>(
+    [],
+  );
   const [copilotLoading, setCopilotLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const count = data.transactions.length;
   const [script, setScript] = useState(
     "Chào bác Minh, cháu là Linh từ bộ phận Bảo vệ Khách hàng. Giao dịch của bác đang được tạm giữ để bảo vệ tài sản. Bác vui lòng ngắt cuộc gọi hiện tại và gọi cho người thân bằng số đã lưu để xác minh nhé.",
   );
-  const filtered = incidents.filter((tx) => !resolved.includes(tx.id) && (riskFilter === "all" || (riskFilter === "critical" ? tx.score >= 85 : riskFilter === "high" ? tx.score >= 60 && tx.score < 85 : riskFilter === "medium" ? tx.score >= 35 && tx.score < 60 : tx.score < 35)));
-  const currentChat = copilotMessages.filter((message) => message.txId === selected?.id);
+  const filtered = incidents.filter(
+    (tx) =>
+      !resolved.includes(tx.id) &&
+      (riskFilter === "all" ||
+        (riskFilter === "critical"
+          ? tx.score >= 85
+          : riskFilter === "high"
+            ? tx.score >= 60 && tx.score < 85
+            : riskFilter === "medium"
+              ? tx.score >= 35 && tx.score < 60
+              : tx.score < 35)),
+  );
+  const currentChat = copilotMessages.filter(
+    (message) => message.txId === selected?.id,
+  );
   function navigateTo(section: string) {
-    router.push(section === "overview" ? "/fraud-ops" : `/fraud-ops/${section}`);
+    router.push(
+      section === "overview" ? "/fraud-ops" : `/fraud-ops/${section}`,
+    );
     setSidebarOpen(false);
   }
   useEffect(() => {
-    if (activePage !== "queue" || !selected?.id || !incidents.some((tx) => tx.id === selected.id)) return;
+    if (
+      !apiConnected ||
+      activePage !== "queue" ||
+      !selected?.id ||
+      !incidents.some((tx) => tx.id === selected.id)
+    )
+      return;
     let cancelled = false;
-    request<IncidentBrief>(`/ops/incidents/${encodeURIComponent(selected.id)}/brief`)
-      .then((brief) => { if (!cancelled) setIncidentBrief(brief); })
-      .catch((error: unknown) => { if (!cancelled) onError(error instanceof Error ? `Không tải được phân tích vụ việc: ${error.message}` : "Không tải được phân tích vụ việc."); });
-    return () => { cancelled = true; };
-  }, [activePage, incidents, selected?.id, onError]);
+    request<IncidentBrief>(
+      `/ops/incidents/${encodeURIComponent(selected.id)}/brief`,
+    )
+      .then((brief) => {
+        if (!cancelled) setIncidentBrief(brief);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled)
+          onError(
+            error instanceof Error
+              ? `Không tải được phân tích vụ việc: ${error.message}`
+              : "Không tải được phân tích vụ việc.",
+          );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePage, apiConnected, incidents, selected?.id, onError]);
   useEffect(() => {
     if (activePage !== "threats" && activePage !== "overview") return;
     let cancelled = false;
     request<BlacklistListResponse>("/ops/blacklist")
-      .then((result) => { if (!cancelled) setBlacklist(result.entries); })
-      .catch((error: unknown) => { if (!cancelled) onError(error instanceof Error ? `Không tải được danh sách cảnh báo: ${error.message}` : "Không tải được danh sách cảnh báo."); });
-    return () => { cancelled = true; };
+      .then((result) => {
+        if (!cancelled) setBlacklist(result.entries);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled)
+          onError(
+            error instanceof Error
+              ? `Không tải được danh sách cảnh báo: ${error.message}`
+              : "Không tải được danh sách cảnh báo.",
+          );
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activePage, onError]);
   useEffect(() => {
-    if (chatLogRef.current) chatLogRef.current.scrollTop = chatLogRef.current.scrollHeight;
+    if (chatLogRef.current)
+      chatLogRef.current.scrollTop = chatLogRef.current.scrollHeight;
   }, [currentChat, copilotLoading]);
 
   async function askCopilot(event: React.FormEvent<HTMLFormElement>) {
@@ -112,9 +214,15 @@ export function FraudOpsWorkspace({
     const question = copilotQuestion.trim();
     if (!selected || !question || copilotLoading) return;
     const txId = selected.id;
-    setCopilotMessages((messages) => [...messages, {
-      id: crypto.randomUUID(), txId, role: "user", content: question,
-    }]);
+    setCopilotMessages((messages) => [
+      ...messages,
+      {
+        id: crypto.randomUUID(),
+        txId,
+        role: "user",
+        content: question,
+      },
+    ]);
     setCopilotQuestion("");
     setCopilotLoading(true);
     try {
@@ -131,385 +239,1165 @@ export function FraudOpsWorkspace({
           ai_risk_score: selected.score,
           scam_category: "SUSPICIOUS_TRANSFER",
           guardian_decision: selected.decision,
-          matched_reports_count: incidentBrief?.network_threat_intel.matched_reports_count ?? 0,
-          scam_summary: incidentBrief?.tx_id === selected.id ? incidentBrief.case_summary : selected.reason,
+          matched_reports_count:
+            incidentBrief?.network_threat_intel.matched_reports_count ?? 0,
+          scam_summary:
+            incidentBrief?.tx_id === selected.id
+              ? incidentBrief.case_summary
+              : selected.reason,
           operator_question: question,
         }),
       });
-      setCopilotMessages((messages) => [...messages, {
-        id: crypto.randomUUID(),
-        txId,
-        role: "assistant",
-        content: result.operator_answer || result.case_summary,
-        detail: `Hướng xử lý: ${actionText(result.recommended_action)} · Độ tin cậy ${Math.round(result.confidence_score * 100)}%${result.used_fallback ? " · Phản hồi dự phòng" : ""}`,
-      }]);
+      setCopilotMessages((messages) => [
+        ...messages,
+        {
+          id: crypto.randomUUID(),
+          txId,
+          role: "assistant",
+          content: result.operator_answer || result.case_summary,
+          detail: `Hướng xử lý: ${actionText(result.recommended_action)} · Độ tin cậy ${Math.round(result.confidence_score * 100)}%`,
+        },
+      ]);
     } catch (error) {
-      setCopilotMessages((messages) => [...messages, {
-        id: crypto.randomUUID(),
-        txId,
-        role: "assistant",
-        content: "Chưa thể nhận phản hồi. Hãy kiểm tra kết nối máy chủ rồi thử lại.",
-        error: true,
-      }]);
-      onError(error instanceof Error ? `Trợ lý AI chưa phản hồi: ${error.message}` : "Trợ lý AI chưa phản hồi.");
+      setCopilotMessages((messages) => [
+        ...messages,
+        {
+          id: crypto.randomUUID(),
+          txId,
+          role: "assistant",
+          content:
+            "Chưa thể nhận phản hồi. Hãy kiểm tra kết nối máy chủ rồi thử lại.",
+          error: true,
+        },
+      ]);
+      onError(
+        error instanceof Error
+          ? `Trợ lý AI chưa phản hồi: ${error.message}`
+          : "Trợ lý AI chưa phản hồi.",
+      );
     } finally {
       setCopilotLoading(false);
     }
   }
   return (
     <div className="ops-view">
-      <aside className={`ops-sidebar ${sidebarOpen ? "open" : ""}`} aria-label="Điều hướng Fraud Ops">
-        <div className="ops-sidebar-brand"><span className="ops-brand-mark">w</span><span>waterpeach<small>VẬN HÀNH RỦI RO</small></span></div>
+      {/* Menu bên: chuyển giữa tổng quan, hàng đợi, tình báo, báo cáo và trợ lý. */}
+      <aside
+        className={`ops-sidebar ${sidebarOpen ? "open" : ""}`}
+        aria-label="Điều hướng Fraud Ops"
+      >
+        <div className="ops-sidebar-brand">
+          <span className="ops-brand-mark">w</span>
+          <span>
+            waterpeach<small>VẬN HÀNH RỦI RO</small>
+          </span>
+        </div>
         <span className="ops-nav-caption">KHÔNG GIAN LÀM VIỆC</span>
-        {[ ["overview","Tổng quan",Activity],["queue","Hàng đợi vụ việc",FileSearch],["threats","Tình báo gian lận",ShieldAlert],["scams","Báo cáo lừa đảo",FileText],["copilot","Trợ lý AI",Sparkles],["reports","Báo cáo xử lý",Check] ].map(([key,label,Icon]) => {
+        {[
+          ["overview", "Tổng quan", Activity],
+          ["queue", "Hàng đợi vụ việc", FileSearch],
+          ["threats", "Tình báo gian lận", ShieldAlert],
+          ["scams", "Báo cáo lừa đảo", FileText],
+          ["copilot", "Trợ lý AI", Sparkles],
+          ["reports", "Báo cáo xử lý", Check],
+        ].map(([key, label, Icon]) => {
           const ItemIcon = Icon as typeof Activity;
-          return <button key={key as string} className={`ops-side-link ${activePage === key ? "active" : ""}`} aria-current={activePage === key ? "page" : undefined} onClick={() => navigateTo(key as string)}><ItemIcon size={19}/><span>{label as string}</span>{key === "queue" && filtered.length > 0 && <b>{filtered.length}</b>}</button>;
+          return (
+            <button
+              key={key as string}
+              className={`ops-side-link ${activePage === key ? "active" : ""}`}
+              aria-current={activePage === key ? "page" : undefined}
+              onClick={() => navigateTo(key as string)}
+            >
+              <ItemIcon size={19} />
+              <span>{label as string}</span>
+              {key === "queue" && filtered.length > 0 && (
+                <b>{filtered.length}</b>
+              )}
+            </button>
+          );
         })}
-        <div className="ops-sidebar-bottom"><div className="ops-system-status"><i/>Hệ thống đang hoạt động</div><button className="ops-side-link" onClick={() => setProfileOpen(!profileOpen)}><UserCircle2 size={19}/><span>Chị Linh · Vận hành</span><ChevronRight size={16}/></button></div>
+        <div className="ops-sidebar-bottom">
+          <div className="ops-system-status">
+            <i />
+            Hệ thống đang hoạt động
+          </div>
+          <button
+            className="ops-side-link"
+            onClick={() => setProfileOpen(!profileOpen)}
+          >
+            <UserCircle2 size={19} />
+            <span>Chị Linh · Vận hành</span>
+            <ChevronRight size={16} />
+          </button>
+        </div>
       </aside>
-      <div className="ops-admin-header"><button aria-label="Mở điều hướng" className="ops-mobile-menu" onClick={()=>setSidebarOpen(!sidebarOpen)}><Menu/></button><div><span>Vận hành</span><ChevronRight size={15}/><b>{activePage === "overview" ? "Tổng quan" : activePage === "queue" ? "Hàng đợi vụ việc" : activePage === "threats" ? "Tình báo gian lận" : activePage === "scams" ? "Báo cáo lừa đảo" : activePage === "copilot" ? "Trợ lý AI" : "Báo cáo xử lý"}</b></div><label><Search size={17}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm vụ việc, tài khoản…"/></label><span className="ops-ai-status"><i/>Hệ thống AI sẵn sàng</span><button aria-label="Mở hàng đợi vụ việc" title="Mở hàng đợi vụ việc" className="ops-notification" onClick={()=>navigateTo("queue")}><Bell size={19}/></button><span className="ops-admin-avatar">CL</span></div>
-      {activePage === "overview" && <section className="ops-overview" aria-label="Tổng quan vận hành gian lận">
-        <div className="ops-page-heading"><div><h2>Tổng quan</h2></div><button onClick={() => navigateTo("queue")} className="ops-primary-action">Xem hàng đợi vụ việc <ChevronRight size={17}/></button></div>
-        <div className="ops-kpi-grid">{[["Tổng số vụ việc", incidents.length, FileSearch],["Rủi ro nghiêm trọng", incidents.filter(tx=>tx.score>=85).length, ShieldAlert],["Chờ xem xét", incidents.filter(tx=>tx.status==="cooling_off").length, Activity],["Đã xác nhận gian lận", incidents.filter(tx=>tx.decision==="flag_scam").length, ShieldCheck],["Giao dịch đã chặn", data.transactions.filter(tx=>tx.status==="blocked").length, LockKeyhole]].map(([label,value,Icon])=>{const KpiIcon=Icon as typeof Activity;return <article className="ops-kpi" key={label as string}><span className="ops-kpi-icon"><KpiIcon size={19}/></span><span className="ops-kpi-label">{label as string}</span><b>{value as number}</b></article>})}</div>
-        <div className="ops-overview-grid"><section className="ops-card risk-overview"><div className="ops-card-heading"><div><h3>Phân bố rủi ro</h3></div><span>Hàng đợi hiện tại</span></div>{[["Nghiêm trọng",incidents.filter(tx=>tx.score>=85).length,"critical"],["Cao",incidents.filter(tx=>tx.score>=60&&tx.score<85).length,"high"],["Trung bình",incidents.filter(tx=>tx.score>=35&&tx.score<60).length,"medium"],["Thấp",incidents.filter(tx=>tx.score<35).length,"low"]].map(([name,total,kind])=><div className="ops-risk-row" key={name as string}><span>{name as string}</span><div><i className={`risk-bar ${kind}`} style={{width:`${incidents.length?Math.max(4,Number(total)/incidents.length*100):0}%`}}/></div><b>{total as number}</b></div>)}</section><section className="ops-card ai-summary"><div className="ops-card-heading"><div><h3><Sparkles size={17}/> Tóm tắt AI</h3></div></div><p>{incidents.length ? `${incidents.filter(tx=>tx.score>=85).length} vụ việc có mức rủi ro cao hoặc nghiêm trọng đang chờ xử lý. Hãy xem xét vụ việc rủi ro cao nhất và xác minh thông tin người nhận.` : "Hiện không có vụ việc nào cần xem xét."}</p><button onClick={()=>navigateTo("copilot")}>Mở trợ lý AI <ChevronRight size={16}/></button></section></div>
-        <section className="ops-card ops-recent"><div className="ops-card-heading"><div><h3>Vụ việc gần đây</h3></div><button onClick={()=>navigateTo("queue")}>Xem tất cả <ChevronRight size={16}/></button></div><div className="ops-table-wrap"><table><thead><tr><th>VỤ VIỆC</th><th>KHÁCH HÀNG</th><th>NỘI DUNG</th><th>ĐIỂM RỦI RO</th><th>TRẠNG THÁI</th><th>THỜI GIAN</th><th/></tr></thead><tbody>{incidents.slice(0,5).map(tx=><tr key={tx.id} tabIndex={0} aria-label={`Mở vụ việc ${tx.id}`} onClick={()=>{choose(tx.id);navigateTo("queue")}} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();choose(tx.id);navigateTo("queue")}}}><td><b>{tx.id}</b></td><td>Bác Minh</td><td>{tx.note || "Giao dịch đáng ngờ"}</td><td><span className={`ops-risk-badge ${tx.score>=85?"critical":tx.score>=60?"high":tx.score>=35?"medium":"low"}`}>{tx.score}</span></td><td>{statusText(tx.status)}</td><td>{tx.created}</td><td><ChevronRight size={17}/></td></tr>)}</tbody></table>{incidents.length===0&&<div className="ops-empty-state">Chưa có vụ việc để hiển thị.</div>}</div></section>
-        <section className="ops-card ops-threat-activity"><div className="ops-card-heading"><div><h3>Đối tượng bị cảnh báo</h3></div><button onClick={()=>navigateTo("threats")}>Xem tất cả <ChevronRight size={16}/></button></div>{blacklist.length ? blacklist.slice(0,4).map(entry=><div className="ops-threat-entity" key={entry.id}><ShieldAlert size={17}/><b>{entry.entity_value}</b><span>{entry.status==="confirmed_blacklisted"?"Đã xác nhận":"Đang xác minh"}</span></div>):<p>Chưa có dữ liệu cảnh báo.</p>}</section>
-      </section>}
-      {activePage === "threats" && <section className="ops-card ops-page-table"><div className="ops-page-heading"><div><h2>Tình báo gian lận</h2></div></div><div className="ops-table-wrap"><table><thead><tr><th>ĐỐI TƯỢNG</th><th>LOẠI</th><th>SỐ BÁO CÁO</th><th>KIỂU LỪA ĐẢO</th><th>TRẠNG THÁI</th></tr></thead><tbody>{blacklist.filter(entry=>`${entry.entity_value} ${entry.scam_pattern}`.toLowerCase().includes(query.toLowerCase())).map(entry=><tr key={entry.id}><td><b>{entry.entity_value}</b></td><td>{entry.entity_type==="url"?"Đường dẫn":entry.entity_type==="phone"?"Số điện thoại":"Tài khoản ngân hàng"}</td><td>{entry.report_count}</td><td>{scamPatternText(entry.scam_pattern)}</td><td><span className="ops-threat-status">{entry.status==="confirmed_blacklisted"?"Đã xác nhận": "Đang xác minh"}</span></td></tr>)}</tbody></table>{blacklist.length===0&&<div className="ops-empty-state">Chưa có dữ liệu cảnh báo từ máy chủ.</div>}</div></section>}
-      {activePage === "scams" && <section className="ops-card ops-page-table"><div className="ops-page-heading"><div><h2>Báo cáo lừa đảo</h2></div></div><div className="ops-table-wrap"><table><thead><tr><th>MÃ VỤ VIỆC</th><th>NGƯỜI BÁO</th><th>NỘI DUNG</th><th>RỦI RO</th><th>TRẠNG THÁI</th><th>THỜI GIAN</th></tr></thead><tbody>{incidents.filter(tx=>`${tx.id} ${tx.note} ${tx.recipient}`.toLowerCase().includes(query.toLowerCase())).map(tx=><tr key={tx.id}><td><b>{tx.id}</b></td><td>Bác Minh · Gia đình</td><td>{tx.note||"Giao dịch đáng ngờ"}</td><td><span className={`ops-risk-badge ${tx.score>=85?"critical":tx.score>=60?"high":"medium"}`}>{tx.score}</span></td><td>{statusText(tx.status)}</td><td>{tx.created}</td></tr>)}</tbody></table>{incidents.length===0&&<div className="ops-empty-state">Chưa có báo cáo lừa đảo.</div>}</div></section>}
+      {/* Lớp phủ để đóng menu bên khi chạm ra ngoài trên màn hình nhỏ. */}
+      {sidebarOpen && (
+        <button
+          type="button"
+          className="ops-sidebar-backdrop"
+          aria-label="Đóng điều hướng"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+      {/* Thanh công cụ đầu trang: menu, tìm kiếm, trạng thái hệ thống và thông báo. */}
+      <div className="ops-admin-header">
+        <button
+          aria-label="Mở điều hướng"
+          aria-expanded={sidebarOpen}
+          className="ops-mobile-menu"
+          onClick={() => setSidebarOpen(!sidebarOpen)}
+        >
+          <Menu />
+        </button>
+        <div>
+          <span>Vận hành</span>
+          <ChevronRight size={15} />
+          <b>
+            {activePage === "overview"
+              ? "Tổng quan"
+              : activePage === "queue"
+                ? "Hàng đợi vụ việc"
+                : activePage === "threats"
+                  ? "Tình báo gian lận"
+                  : activePage === "scams"
+                    ? "Báo cáo lừa đảo"
+                    : activePage === "copilot"
+                      ? "Trợ lý AI"
+                      : "Báo cáo xử lý"}
+          </b>
+        </div>
+        <label>
+          <Search size={17} />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Tìm vụ việc, tài khoản…"
+          />
+        </label>
+        <span className="ops-ai-status">
+          <i />
+          Hệ thống AI sẵn sàng
+        </span>
+        <button
+          aria-label="Mở hàng đợi vụ việc"
+          title="Mở hàng đợi vụ việc"
+          className="ops-notification"
+          onClick={() => navigateTo("queue")}
+        >
+          <Bell size={19} />
+        </button>
+        <span className="ops-admin-avatar">CL</span>
+      </div>
+      {/* Tổng quan: chỉ số vận hành, phân bố rủi ro, tóm tắt AI và vụ việc gần đây. */}
+      {activePage === "overview" && (
+        <section
+          className="ops-overview"
+          aria-label="Tổng quan vận hành gian lận"
+        >
+          <div className="ops-page-heading">
+            <div>
+              <h2>Tổng quan</h2>
+            </div>
+            <button
+              onClick={() => navigateTo("queue")}
+              className="ops-primary-action"
+            >
+              Xem hàng đợi vụ việc <ChevronRight size={17} />
+            </button>
+          </div>
+          <div className="ops-kpi-grid">
+            {[
+              ["Tổng số vụ việc", incidents.length, FileSearch],
+              [
+                "Rủi ro nghiêm trọng",
+                incidents.filter((tx) => tx.score >= 85).length,
+                ShieldAlert,
+              ],
+              [
+                "Chờ xem xét",
+                incidents.filter((tx) => tx.status === "cooling_off").length,
+                Activity,
+              ],
+              [
+                "Đã xác nhận gian lận",
+                incidents.filter((tx) => tx.decision === "flag_scam").length,
+                ShieldCheck,
+              ],
+              [
+                "Giao dịch đã chặn",
+                data.transactions.filter((tx) => tx.status === "blocked")
+                  .length,
+                LockKeyhole,
+              ],
+            ].map(([label, value, Icon]) => {
+              const KpiIcon = Icon as typeof Activity;
+              return (
+                <article className="ops-kpi" key={label as string}>
+                  <span className="ops-kpi-icon">
+                    <KpiIcon size={19} />
+                  </span>
+                  <span className="ops-kpi-label">{label as string}</span>
+                  <b>{value as number}</b>
+                </article>
+              );
+            })}
+          </div>
+          <div className="ops-overview-grid">
+            <section className="ops-card risk-overview">
+              <div className="ops-card-heading">
+                <div>
+                  <h3>Phân bố rủi ro</h3>
+                </div>
+                <span>Hàng đợi hiện tại</span>
+              </div>
+              {[
+                [
+                  "Nghiêm trọng",
+                  incidents.filter((tx) => tx.score >= 85).length,
+                  "critical",
+                ],
+                [
+                  "Cao",
+                  incidents.filter((tx) => tx.score >= 60 && tx.score < 85)
+                    .length,
+                  "high",
+                ],
+                [
+                  "Trung bình",
+                  incidents.filter((tx) => tx.score >= 35 && tx.score < 60)
+                    .length,
+                  "medium",
+                ],
+                ["Thấp", incidents.filter((tx) => tx.score < 35).length, "low"],
+              ].map(([name, total, kind]) => (
+                <div className="ops-risk-row" key={name as string}>
+                  <span>{name as string}</span>
+                  <div>
+                    <i
+                      className={`risk-bar ${kind}`}
+                      style={{
+                        width: `${incidents.length ? Math.max(4, (Number(total) / incidents.length) * 100) : 0}%`,
+                      }}
+                    />
+                  </div>
+                  <b>{total as number}</b>
+                </div>
+              ))}
+            </section>
+            <section className="ops-card ai-summary">
+              <div className="ops-card-heading">
+                <div>
+                  <h3>
+                    <Sparkles size={17} /> Tóm tắt AI
+                  </h3>
+                </div>
+              </div>
+              <p>
+                {incidents.length
+                  ? `${incidents.filter((tx) => tx.score >= 85).length} vụ việc có mức rủi ro cao hoặc nghiêm trọng đang chờ xử lý. Hãy xem xét vụ việc rủi ro cao nhất và xác minh thông tin người nhận.`
+                  : "Hiện không có vụ việc nào cần xem xét."}
+              </p>
+              <button onClick={() => navigateTo("copilot")}>
+                Mở trợ lý AI <ChevronRight size={16} />
+              </button>
+            </section>
+          </div>
+          <section className="ops-card ops-recent">
+            <div className="ops-card-heading">
+              <div>
+                <h3>Vụ việc gần đây</h3>
+              </div>
+              <button onClick={() => navigateTo("queue")}>
+                Xem tất cả <ChevronRight size={16} />
+              </button>
+            </div>
+            <div className="ops-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>VỤ VIỆC</th>
+                    <th>KHÁCH HÀNG</th>
+                    <th>NỘI DUNG</th>
+                    <th>ĐIỂM RỦI RO</th>
+                    <th>TRẠNG THÁI</th>
+                    <th>THỜI GIAN</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {incidents.slice(0, 5).map((tx) => (
+                    <tr
+                      key={tx.id}
+                      tabIndex={0}
+                      aria-label={`Mở vụ việc ${tx.id}`}
+                      onClick={() => {
+                        choose(tx.id);
+                        navigateTo("queue");
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          choose(tx.id);
+                          navigateTo("queue");
+                        }
+                      }}
+                    >
+                      <td>
+                        <b>{tx.id}</b>
+                      </td>
+                      <td>Bác Minh</td>
+                      <td>{tx.note || "Giao dịch đáng ngờ"}</td>
+                      <td>
+                        <span
+                          className={`ops-risk-badge ${tx.score >= 85 ? "critical" : tx.score >= 60 ? "high" : tx.score >= 35 ? "medium" : "low"}`}
+                        >
+                          {tx.score}
+                        </span>
+                      </td>
+                      <td>{statusText(tx.status)}</td>
+                      <td>{tx.created}</td>
+                      <td>
+                        <ChevronRight size={17} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {incidents.length === 0 && (
+                <div className="ops-empty-state">
+                  Chưa có vụ việc để hiển thị.
+                </div>
+              )}
+            </div>
+          </section>
+          <section className="ops-card ops-threat-activity">
+            <div className="ops-card-heading">
+              <div>
+                <h3>Đối tượng bị cảnh báo</h3>
+              </div>
+              <button onClick={() => navigateTo("threats")}>
+                Xem tất cả <ChevronRight size={16} />
+              </button>
+            </div>
+            {blacklist.length ? (
+              blacklist.slice(0, 4).map((entry) => (
+                <div className="ops-threat-entity" key={entry.id}>
+                  <ShieldAlert size={17} />
+                  <b>{entry.entity_value}</b>
+                  <span>
+                    {entry.status === "confirmed_blacklisted"
+                      ? "Đã xác nhận"
+                      : "Đang xác minh"}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <p>Chưa có dữ liệu cảnh báo.</p>
+            )}
+          </section>
+        </section>
+      )}
+      {/* Danh sách đối tượng và số báo cáo trong cơ sở dữ liệu tình báo. */}
+      {activePage === "threats" && (
+        <section className="ops-card ops-page-table">
+          <div className="ops-page-heading">
+            <div>
+              <h2>Tình báo gian lận</h2>
+            </div>
+          </div>
+          <div className="ops-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ĐỐI TƯỢNG</th>
+                  <th>LOẠI</th>
+                  <th>SỐ BÁO CÁO</th>
+                  <th>KIỂU LỪA ĐẢO</th>
+                  <th>TRẠNG THÁI</th>
+                </tr>
+              </thead>
+              <tbody>
+                {blacklist
+                  .filter((entry) =>
+                    `${entry.entity_value} ${entry.scam_pattern}`
+                      .toLowerCase()
+                      .includes(query.toLowerCase()),
+                  )
+                  .map((entry) => (
+                    <tr key={entry.id}>
+                      <td>
+                        <b>{entry.entity_value}</b>
+                      </td>
+                      <td>
+                        {entry.entity_type === "url"
+                          ? "Đường dẫn"
+                          : entry.entity_type === "phone"
+                            ? "Số điện thoại"
+                            : "Tài khoản ngân hàng"}
+                      </td>
+                      <td>{entry.report_count}</td>
+                      <td>{scamPatternText(entry.scam_pattern)}</td>
+                      <td>
+                        <span className="ops-threat-status">
+                          {entry.status === "confirmed_blacklisted"
+                            ? "Đã xác nhận"
+                            : "Đang xác minh"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+            {blacklist.length === 0 && (
+              <div className="ops-empty-state">
+                Chưa có dữ liệu cảnh báo từ máy chủ.
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+      {/* Danh sách báo cáo lừa đảo và trạng thái xử lý liên quan. */}
+      {activePage === "scams" && (
+        <section className="ops-card ops-page-table">
+          <div className="ops-page-heading">
+            <div>
+              <h2>Báo cáo lừa đảo</h2>
+            </div>
+          </div>
+          <div className="ops-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>MÃ VỤ VIỆC</th>
+                  <th>NGƯỜI BÁO</th>
+                  <th>NỘI DUNG</th>
+                  <th>RỦI RO</th>
+                  <th>TRẠNG THÁI</th>
+                  <th>THỜI GIAN</th>
+                </tr>
+              </thead>
+              <tbody>
+                {incidents
+                  .filter((tx) =>
+                    `${tx.id} ${tx.note} ${tx.recipient}`
+                      .toLowerCase()
+                      .includes(query.toLowerCase()),
+                  )
+                  .map((tx) => (
+                    <tr key={tx.id}>
+                      <td>
+                        <b>{tx.id}</b>
+                      </td>
+                      <td>Bác Minh · Gia đình</td>
+                      <td>{tx.note || "Giao dịch đáng ngờ"}</td>
+                      <td>
+                        <span
+                          className={`ops-risk-badge ${tx.score >= 85 ? "critical" : tx.score >= 60 ? "high" : "medium"}`}
+                        >
+                          {tx.score}
+                        </span>
+                      </td>
+                      <td>{statusText(tx.status)}</td>
+                      <td>{tx.created}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+            {incidents.length === 0 && (
+              <div className="ops-empty-state">Chưa có báo cáo lừa đảo.</div>
+            )}
+          </div>
+        </section>
+      )}
+      {/* Trợ lý AI: khung hội thoại bên trái, ngữ cảnh vụ việc bên phải. */}
       {activePage === "copilot" && (
         <section className="ops-copilot-layout">
           <div className="ops-card ops-copilot-chat">
             <div className="ops-chat-heading">
-              <span className="ops-chat-avatar"><Sparkles size={18} /></span>
-              <div><h2>Trợ lý vận hành AI</h2><span>Đang hỗ trợ vụ việc {selected?.id ?? "chưa chọn"}</span></div>
+              <span className="ops-chat-avatar">
+                <Sparkles size={18} />
+              </span>
+              <div>
+                <h2>Trợ lý vận hành AI</h2>
+                <span>Đang hỗ trợ vụ việc {selected?.id ?? "chưa chọn"}</span>
+              </div>
               <button
                 type="button"
                 className="ops-chat-new"
-                disabled={!selected || currentChat.length === 0 || copilotLoading}
+                disabled={
+                  !selected || currentChat.length === 0 || copilotLoading
+                }
                 onClick={() => {
-                  if (selected) setCopilotMessages((messages) => messages.filter((message) => message.txId !== selected.id));
+                  if (selected)
+                    setCopilotMessages((messages) =>
+                      messages.filter(
+                        (message) => message.txId !== selected.id,
+                      ),
+                    );
                 }}
               >
                 Cuộc trò chuyện mới
               </button>
-              <span className="ops-chat-online"><i /> Trực tuyến</span>
+              <span className="ops-chat-online">
+                <i /> Trực tuyến
+              </span>
             </div>
-            <div className="ops-chat-messages" ref={chatLogRef} aria-live="polite" aria-label="Lịch sử trò chuyện với trợ lý AI">
-              {!selected && <div className="ops-chat-empty"><Sparkles size={22} /><b>Chọn một vụ việc để bắt đầu</b><span>Trợ lý sẽ trả lời dựa trên hồ sơ và dữ liệu rủi ro của vụ việc.</span><button type="button" onClick={() => navigateTo("queue")}>Mở hàng đợi vụ việc</button></div>}
-              {selected && currentChat.length === 0 && <article className="ops-chat-message assistant"><span className="ops-chat-message-avatar"><Sparkles size={14} /></span><div><b>Trợ lý Waterpeach</b><p>Tôi đã nạp ngữ cảnh vụ việc {selected.id}. Bạn có thể hỏi về điểm rủi ro, dấu hiệu gian lận hoặc bước xử lý phù hợp.</p></div></article>}
-              {currentChat.map((message) => <article className={`ops-chat-message ${message.role}${message.error ? " error" : ""}`} key={message.id}>{message.role === "assistant" && <span className="ops-chat-message-avatar"><Sparkles size={14} /></span>}<div className="ops-chat-bubble">{message.role === "assistant" && <b>Trợ lý Waterpeach</b>}<p>{message.content}</p>{message.detail && <small>{message.detail}</small>}</div></article>)}
-              {copilotLoading && <article className="ops-chat-message assistant"><span className="ops-chat-message-avatar"><Sparkles size={14} /></span><div className="ops-chat-bubble"><b>Trợ lý Waterpeach</b><p className="ops-chat-typing">Đang phân tích vụ việc<span>…</span></p></div></article>}
+            <div
+              className="ops-chat-messages"
+              ref={chatLogRef}
+              aria-live="polite"
+              aria-label="Lịch sử trò chuyện với trợ lý AI"
+            >
+              {!selected && (
+                <div className="ops-chat-empty">
+                  <span className="ops-chat-empty-icon">
+                    <Sparkles size={24} />
+                  </span>
+                  <div className="ops-chat-empty-copy">
+                    <b>
+                      {incidents.length
+                        ? "Chọn vụ việc cần phân tích"
+                        : "Chưa có vụ việc cần xử lý"}
+                    </b>
+                    <span>
+                      {incidents.length
+                        ? "Chọn một hồ sơ trong hàng đợi để AI phân tích trên dữ liệu thực tế."
+                        : "Khi có cảnh báo mới, bạn có thể dùng trợ lý để rà soát rủi ro và xác định bước xử lý."}
+                    </span>
+                  </div>
+                  <div className="ops-chat-capabilities">
+                    <article>
+                      <ShieldAlert size={17} />
+                      <span>
+                        <b>Đánh giá rủi ro</b>
+                        <small>Giải thích điểm số và dấu hiệu đáng ngờ</small>
+                      </span>
+                    </article>
+                    <article>
+                      <FileSearch size={17} />
+                      <span>
+                        <b>Đối chiếu thông tin</b>
+                        <small>Tóm tắt giao dịch và cảnh báo liên quan</small>
+                      </span>
+                    </article>
+                    <article>
+                      <Check size={17} />
+                      <span>
+                        <b>Đề xuất bước tiếp theo</b>
+                        <small>Hỗ trợ nhân viên xử lý nhất quán</small>
+                      </span>
+                    </article>
+                  </div>
+                  <button type="button" onClick={() => navigateTo("queue")}>
+                    {incidents.length ? "Chọn vụ việc" : "Mở hàng đợi vụ việc"}
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              )}
+              {selected && currentChat.length === 0 && (
+                <article className="ops-chat-message assistant">
+                  <span className="ops-chat-message-avatar">
+                    <Sparkles size={14} />
+                  </span>
+                  <div>
+                    <b>Trợ lý Waterpeach</b>
+                    <p>
+                      Tôi đã nạp ngữ cảnh vụ việc {selected.id}. Bạn có thể hỏi
+                      về điểm rủi ro, dấu hiệu gian lận hoặc bước xử lý phù hợp.
+                    </p>
+                  </div>
+                </article>
+              )}
+              {currentChat.map((message) => (
+                <article
+                  className={`ops-chat-message ${message.role}${message.error ? " error" : ""}`}
+                  key={message.id}
+                >
+                  {message.role === "assistant" && (
+                    <span className="ops-chat-message-avatar">
+                      <Sparkles size={14} />
+                    </span>
+                  )}
+                  <div className="ops-chat-bubble">
+                    {message.role === "assistant" && <b>Trợ lý Waterpeach</b>}
+                    <p>{message.content}</p>
+                    {message.detail && <small>{message.detail}</small>}
+                  </div>
+                </article>
+              ))}
+              {copilotLoading && (
+                <article className="ops-chat-message assistant">
+                  <span className="ops-chat-message-avatar">
+                    <Sparkles size={14} />
+                  </span>
+                  <div className="ops-chat-bubble">
+                    <b>Trợ lý Waterpeach</b>
+                    <p className="ops-chat-typing">
+                      Đang phân tích vụ việc<span>…</span>
+                    </p>
+                  </div>
+                </article>
+              )}
             </div>
             <form className="ops-chat-composer" onSubmit={askCopilot}>
-              <textarea value={copilotQuestion} onChange={(event) => setCopilotQuestion(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={selected ? "Nhập câu hỏi về vụ việc…" : "Chọn vụ việc trước khi trò chuyện"} rows={2} disabled={!selected || copilotLoading} aria-label="Tin nhắn gửi trợ lý AI" />
-              <button className="ops-primary-action" type="submit" disabled={!selected || !copilotQuestion.trim() || copilotLoading} aria-label="Gửi tin nhắn">{copilotLoading ? "Đang gửi…" : "Gửi"}<ChevronRight size={16} /></button>
+              <textarea
+                value={copilotQuestion}
+                onChange={(event) => setCopilotQuestion(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
+                }}
+                placeholder={
+                  selected
+                    ? "Nhập câu hỏi về vụ việc…"
+                    : "Chọn vụ việc trước khi trò chuyện"
+                }
+                rows={2}
+                disabled={!selected || copilotLoading}
+                aria-label="Tin nhắn gửi trợ lý AI"
+              />
+              <button
+                className="ops-primary-action"
+                type="submit"
+                disabled={
+                  !selected || !copilotQuestion.trim() || copilotLoading
+                }
+                aria-label="Gửi tin nhắn"
+              >
+                {copilotLoading ? "Đang gửi…" : "Gửi"}
+                <ChevronRight size={16} />
+              </button>
               <small>Enter để gửi · Shift + Enter để xuống dòng</small>
             </form>
           </div>
           <aside className="ops-card ops-copilot-context">
             <h3>Ngữ cảnh vụ việc</h3>
-            {selected ? <><b>{selected.recipient}</b><p>{selected.id} · {fmt(selected.amount)}</p><p>{selected.reason}</p><span className={`ops-risk-badge ${selected.score >= 85 ? "critical" : selected.score >= 60 ? "high" : selected.score >= 35 ? "medium" : "low"}`}>Rủi ro {selected.score}/100</span><h3>Phản hồi gia đình</h3><p>{selected.decision === "flag_scam" ? "Đã báo có dấu hiệu lừa đảo" : selected.decision === "approve_safe" ? "Đã xác nhận an toàn" : selected.decision === "hold_verify" ? "Yêu cầu xác minh thêm" : "Đang chờ phản hồi"}</p></> : <p>Chưa có vụ việc được chọn.</p>}
+            {selected ? (
+              <>
+                <b>{selected.recipient}</b>
+                <p>
+                  {selected.id} · {fmt(selected.amount)}
+                </p>
+                <p>{selected.reason}</p>
+                <span
+                  className={`ops-risk-badge ${selected.score >= 85 ? "critical" : selected.score >= 60 ? "high" : selected.score >= 35 ? "medium" : "low"}`}
+                >
+                  Rủi ro {selected.score}/100
+                </span>
+                <h3>Phản hồi gia đình</h3>
+                <p>
+                  {selected.decision === "flag_scam"
+                    ? "Đã báo có dấu hiệu lừa đảo"
+                    : selected.decision === "approve_safe"
+                      ? "Đã xác nhận an toàn"
+                      : selected.decision === "hold_verify"
+                        ? "Yêu cầu xác minh thêm"
+                        : "Đang chờ phản hồi"}
+                </p>
+              </>
+            ) : (
+              <div className="ops-copilot-context-empty">
+                <p>
+                  Chọn hồ sơ trong hàng đợi để xem thông tin giao dịch, mức rủi
+                  ro và phản hồi gia đình tại đây.
+                </p>
+                <ol>
+                  <li>Chọn một vụ việc đang mở</li>
+                  <li>Đặt câu hỏi về dấu hiệu rủi ro</li>
+                  <li>Rà soát đề xuất trước khi thao tác</li>
+                </ol>
+                <button
+                  className="ops-context-link"
+                  onClick={() => navigateTo("queue")}
+                >
+                  Xem hàng đợi <ChevronRight size={15} />
+                </button>
+              </div>
+            )}
           </aside>
         </section>
-      )}      {activePage === "reports" && <section className="ops-reports"><div className="ops-page-heading"><div><h2>Báo cáo xử lý vụ việc</h2></div></div><div className="ops-kpi-grid reports-kpis">{[["Tổng số vụ việc",incidents.length],["Gian lận đã xác nhận",incidents.filter(tx=>tx.decision==="flag_scam").length],["Đã xác nhận an toàn",incidents.filter(tx=>tx.decision==="approve_safe").length],["Giao dịch đã chặn",data.transactions.filter(tx=>tx.status==="blocked").length]].map(([label,value])=><article className="ops-kpi" key={label as string}><span className="ops-kpi-label">{label as string}</span><b>{value as number}</b></article>)}</div><section className="ops-card"><div className="ops-card-heading"><div><h3>Phân bố điểm rủi ro</h3></div></div>{["Nghiêm trọng","Cao","Trung bình","Thấp"].map((risk,index)=>{const n=incidents.filter(tx=>index===0?tx.score>=85:index===1?tx.score>=60&&tx.score<85:index===2?tx.score>=35&&tx.score<60:tx.score<35).length;return <div className="ops-risk-row" key={risk}><span>{risk}</span><div><i className={`risk-bar ${["critical","high","medium","low"][index]}`} style={{width:`${incidents.length?Math.max(4,n/incidents.length*100):0}%`}}/></div><b>{n}</b></div>})}</section></section>}
-      {activePage === "queue" && <><div className="ops-stats">
-        <div>
-          <span className="stat-label">TỔNG VỤ VIỆC</span><b>{count}</b>
-        </div>
-        <div>
-          <span className="stat-label">ĐANG CHỜ</span><b>{incidents.filter(tx=>tx.status==="cooling_off").length}</b>
-        </div>
-        <div>
-          <span className="stat-label">NGHIÊM TRỌNG</span><b className="stat-red">{incidents.filter(tx=>tx.score>=85).length}</b>
-        </div>
-        <div>
-          <span className="stat-label">RỦI RO CAO</span><b>{incidents.filter(tx=>tx.score>=60&&tx.score<85).length}</b>
-        </div>
-        <div>
-          <span className="stat-label">ĐÃ XỬ LÝ</span><b className="stat-green">{incidents.filter(tx=>tx.status==="blocked"||tx.status==="released"||tx.status==="completed").length}</b>
-        </div>
-      </div>
-      <div className="ops-grid">
-        <section className="queue-panel" id="ops-queue">
-          <div className="queue-head">
+      )}
+      {/* Báo cáo xử lý: KPI và tổng hợp phân bố mức rủi ro. */}
+      {activePage === "reports" && (
+        <section className="ops-reports">
+          <div className="ops-page-heading">
             <div>
-              <h2>Hàng đợi ưu tiên</h2>
+              <h2>Báo cáo xử lý vụ việc</h2>
             </div>
-            <span className="queue-count">{filtered.length} VỤ VIỆC</span>
           </div>
-          <div className="queue-tools">
-            <div className="filter-tabs" aria-label="Lọc trạng thái vụ việc">
-              {[
-                ["all", "Tất cả"],
-                ["active", "Đang mở"],
-                ["closed", "Đã xử lý"],
-              ].map(([id, label]) => (
-                <button
-                  key={id}
-                  className={filter === id ? "selected" : ""}
-                  onClick={() => setFilter(id)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <select aria-label="Lọc theo mức rủi ro" value={riskFilter} onChange={event=>setRiskFilter(event.target.value)}><option value="all">Tất cả mức rủi ro</option><option value="critical">Nghiêm trọng</option><option value="high">Cao</option><option value="medium">Trung bình</option><option value="low">Thấp</option></select>
-            <label className="search-box">
-              <Search size={15} />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Tìm vụ việc…"
-              />
-            </label>
-          </div>
-          <div className="incident-list">
-            {filtered.map((tx) => (
-              <button
-                key={tx.id}
-                className={`incident-row ${selected?.id === tx.id ? "chosen" : ""}`}
-                onClick={() => choose(tx.id)}
-              >
-                <span
-                  className={`incident-severity ${tx.score > 85 ? "sev-critical" : tx.score > 60 ? "sev-high" : "sev-low"}`}
-                >
-                  {tx.score}
-                </span>
-                <span className="incident-info">
-                  <b>{tx.recipient}</b>
-                  <small>
-                    {tx.id} · Bác Minh · {tx.created}
-                  </small>
-                  <span className="incident-reason">
-                    {tx.note || "Chuyển khoản người nhận mới"}
-                  </span>
-                </span>
-                <span className="incident-tail">
-                  <b>{fmt(tx.amount)}</b>
-                  <small className={tx.status}>{statusText(tx.status)}</small>
-                  <ChevronDown size={14} />
-                </span>
-              </button>
-            ))}
-            {filtered.length === 0 && (
-              <div className="queue-empty">Không tìm thấy vụ việc phù hợp.</div>
-            )}
-          </div>
-          <div className="queue-footer">
-            <span>
-            <span className="live-dot" /> Dữ liệu vụ việc được tải trực tiếp từ máy chủ
-            </span>
-            <button onClick={() => setQuery("")}>Xóa bộ lọc</button>
-          </div>
-        </section>
-        <section className="case-panel" id="ops-case">
-          {selected ? <>
-          <div className="case-title">
-            <div>
-              <span className="case-label">
-                <Sparkles size={13} /> TÓM TẮT VỤ VIỆC BẰNG AI
-              </span>
-              <h2>{selected?.recipient ?? "Chưa chọn vụ việc"}</h2>
-              <p>
-                {selected?.id} · {selected?.created} · Bác Minh, 65 tuổi
-              </p>
-            </div>
-            <button
-              className="more-btn"
-              aria-label="Tùy chọn"
-              onClick={() => setTab(tab === "brief" ? "evidence" : "brief")}
-            >
-              <Menu size={18} />
-            </button>
-          </div>
-          <div className="case-tabs">
+          <div className="ops-kpi-grid reports-kpis">
             {[
-              ["brief", "Tổng hợp AI"],
-              ["timeline", "Diễn biến"],
-              ["evidence", "Tình báo gian lận"],
-            ].map(([id, label]) => (
-              <button
-                key={id}
-                className={tab === id ? "active" : ""}
-                onClick={() => setTab(id)}
-              >
-                {label}
-              </button>
+              ["Tổng số vụ việc", incidents.length],
+              [
+                "Gian lận đã xác nhận",
+                incidents.filter((tx) => tx.decision === "flag_scam").length,
+              ],
+              [
+                "Đã xác nhận an toàn",
+                incidents.filter((tx) => tx.decision === "approve_safe").length,
+              ],
+              [
+                "Giao dịch đã chặn",
+                data.transactions.filter((tx) => tx.status === "blocked")
+                  .length,
+              ],
+            ].map(([label, value]) => (
+              <article className="ops-kpi" key={label as string}>
+                <span className="ops-kpi-label">{label as string}</span>
+                <b>{value as number}</b>
+              </article>
             ))}
           </div>
-          {tab === "brief" && (
-            <>
-              <div className="score-banner">
-                <div className="score-ring">
-                  <b>{selected?.score ?? 0}</b>
-                  <small>/100</small>
-                </div>
-                <div>
-                  <span className="critical-tag">
-                    <i /> {selected?.score != null && selected.score >= 85 ? "RỦI RO NGHIÊM TRỌNG" : selected?.score != null && selected.score >= 60 ? "RỦI RO CAO" : selected?.score != null && selected.score >= 35 ? "RỦI RO TRUNG BÌNH" : "RỦI RO THẤP"}
-                  </span>
-                  <p>
-                    Độ tin cậy phân tích <b>{incidentBrief ? `${Math.round(incidentBrief.confidence_score * 100)}%` : "—"}</b>
-                  </p>
-                </div>
-                <span className="brief-ai">
-                  <Sparkles size={14} /> AI ĐÃ PHÂN TÍCH
-                </span>
+          <section className="ops-card">
+            <div className="ops-card-heading">
+              <div>
+                <h3>Phân bố điểm rủi ro</h3>
               </div>
-              <div className="brief-block">
-                <div className="block-heading">
-                <Sparkles size={15} /> TÓM TẮT VỤ VIỆC{" "}
-                  <span>DO AI TẠO</span>
-                </div>
-                <p>
-                  {incidentBrief && incidentBrief.tx_id === selected?.id ? incidentBrief.case_summary : selected?.reason || "Đang tải phân tích từ máy chủ…"}
-                </p>
-              </div>
-              <div className="case-facts">
-                <div>
-                  <small>SỐ TIỀN</small>
-                  <b>{fmt(selected?.amount ?? 0)}</b>
-                </div>
-                <div>
-                  <small>TÀI KHOẢN NHẬN</small>
-                  <b>{selected?.account ?? "—"}</b>
-                </div>
-                <div>
-                  <small>NGÂN HÀNG</small>
-                  <b>{selected?.bank ?? "—"}</b>
-                </div>
-                <div>
-                  <small>PHẢN HỒI GIA ĐÌNH</small>
-                  <b
-                    className={
-                      selected?.decision === "flag_scam" ? "text-danger" : ""
-                    }
-                  >
-                    {selected?.decision === "flag_scam"
-                      ? "ĐÃ BÁO LỪA ĐẢO"
-                      : selected?.decision === "approve_safe"
-                        ? "ĐÃ XÁC NHẬN AN TOÀN"
-                        : selected?.decision === "hold_verify"
-                          ? "YÊU CẦU XÁC MINH THÊM"
-                          : "ĐANG CHỜ"}
-                  </b>
-                </div>
-              </div>
-              <div className="copilot-block">
-                <div className="block-heading">
-                  <MessageCircle size={15} /> TRỢ LÝ HỖ TRỢ TRẤN AN{" "}
-                  <span>CHO KHÁCH HÀNG 65+</span>
-                </div>
-                <textarea
-                  value={script}
-                  onChange={(e) => setScript(e.target.value)}
-                  rows={3}
-                />
-                <div className="copilot-actions">
-                  <button
-                    className="copy-btn"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(script);
-                      setCopied(true);
-                      window.setTimeout(() => setCopied(false), 1500);
-                    }}
-                  >
-                    {copied ? <Check size={14} /> : <FileSearch size={14} />}{" "}
-                    {copied ? "Đã sao chép" : "Sao chép kịch bản"}
-                  </button>
-                  <button
-                    className="refresh-btn"
-                    onClick={() =>
-                      setScript(
-                        "Chào bác Minh, chúng cháu đang hỗ trợ bảo vệ giao dịch của bác. Bác hãy bình tĩnh, không cung cấp mã OTP và gọi cho anh Nam bằng số điện thoại đã lưu nhé.",
-                      )
-                    }
-                  >
-                    ↻ Tạo gợi ý khác
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-          {tab === "timeline" && (
-            <div className="timeline">
-              {[
-                [
-                  "10:42",
-                  "Hệ thống phát hiện giao dịch rủi ro",
-                  "AI chấm điểm 94/100 · RỦI RO NGHIÊM TRỌNG",
-                ],
-                [
-                  "10:42",
-                  "Giao dịch chuyển sang tạm giữ",
-                  "Cơ chế tạm giữ an toàn đã được kích hoạt",
-                ],
-                [
-                  "10:43",
-                  "Thông báo gửi tới Anh Nam",
-                  "Đang chờ xác minh từ gia đình",
-                ],
-                ["—", "Fraud Ops tiếp nhận vụ việc", "Chờ nhân viên xử lý"],
-              ].map(([time, title, detail]) => (
-                <div className="timeline-item" key={title}>
-                  <span>{time}</span>
-                  <i />
-                  <div>
-                    <b>{title}</b>
-                    <small>{detail}</small>
+            </div>
+            {["Nghiêm trọng", "Cao", "Trung bình", "Thấp"].map(
+              (risk, index) => {
+                const n = incidents.filter((tx) =>
+                  index === 0
+                    ? tx.score >= 85
+                    : index === 1
+                      ? tx.score >= 60 && tx.score < 85
+                      : index === 2
+                        ? tx.score >= 35 && tx.score < 60
+                        : tx.score < 35,
+                ).length;
+                return (
+                  <div className="ops-risk-row" key={risk}>
+                    <span>{risk}</span>
+                    <div>
+                      <i
+                        className={`risk-bar ${["critical", "high", "medium", "low"][index]}`}
+                        style={{
+                          width: `${incidents.length ? Math.max(4, (n / incidents.length) * 100) : 0}%`,
+                        }}
+                      />
+                    </div>
+                    <b>{n}</b>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-          {tab === "evidence" && (
-            <div className="threat-content">
-              <div className="threat-banner">
-                <ShieldAlert />
-                <div>
-                  <b>Tình báo gian lận</b>
-                  <small>{incidentBrief ? "Kết quả tra cứu từ máy chủ" : "Đang tải dữ liệu"}</small>
-                </div>
-              </div>
-              <div className="threat-row">
-                <span>STK NGÂN HÀNG</span>
-                <b>{selected?.account}</b>
-                <small>
-                  {incidentBrief?.network_threat_intel.blacklist_status === "confirmed_blacklisted"
-                    ? "ĐÃ XÁC NHẬN CẢNH BÁO"
-                    : incidentBrief?.network_threat_intel.blacklist_status === "suspected"
-                      ? "ĐANG ĐƯỢC XÁC MINH"
-                      : "Chưa có báo cáo trùng khớp"}
-                </small>
-              </div>
-              <div className="threat-row">
-                <span>PHƯƠNG THỨC</span>
-                <b>Giả danh cơ quan chức năng</b>
-                <small>Số báo cáo trùng khớp: {incidentBrief?.network_threat_intel.matched_reports_count ?? "—"}</small>
-              </div>
-              <div className="threat-row">
-                <span>HÀNH VI ĐÁNG NGỜ</span>
-                <b>{selected?.note}</b>
-                <small>Tài khoản nhận mới · Yêu cầu chuyển tiền gấp</small>
-              </div>
-              <div className="threat-note"><LockKeyhole size={15} />{incidentBrief?.network_threat_intel.matched_entities.length ? `Đối tượng trùng khớp: ${incidentBrief.network_threat_intel.matched_entities.join(", ")}` : "Máy chủ chưa ghi nhận đối tượng trùng khớp."}</div>
-            </div>
-          )}
-          <div className="containment">
-            <div>
-              <b>
-                <ShieldAlert size={16} /> Hành động ngăn chặn
-              </b>
-              <small>Thao tác sẽ được gửi đến máy chủ và cập nhật cho các phân hệ</small>
-            </div>
-            <button onClick={() => setConfirmOpen(true)} disabled={!selected || actionLoading || selected.status === "blocked" || selected.status === "released" || selected.status === "completed"}>
-              <LockKeyhole size={15} /> Chặn & theo dõi
-            </button>
-          </div>
-          </> : <div className="queue-empty ops-case-empty">Chưa có vụ việc để xem.</div>}
+                );
+              },
+            )}
+          </section>
         </section>
-      </div></>}
+      )}
+      {/* Hàng đợi: bộ lọc, danh sách vụ việc và hồ sơ chi tiết đang chọn. */}
+      {activePage === "queue" && (
+        <>
+          <div className="ops-stats">
+            <div>
+              <span className="stat-label">TỔNG VỤ VIỆC</span>
+              <b>{count}</b>
+            </div>
+            <div>
+              <span className="stat-label">ĐANG CHỜ</span>
+              <b>
+                {incidents.filter((tx) => tx.status === "cooling_off").length}
+              </b>
+            </div>
+            <div>
+              <span className="stat-label">NGHIÊM TRỌNG</span>
+              <b className="stat-red">
+                {incidents.filter((tx) => tx.score >= 85).length}
+              </b>
+            </div>
+            <div>
+              <span className="stat-label">RỦI RO CAO</span>
+              <b>
+                {
+                  incidents.filter((tx) => tx.score >= 60 && tx.score < 85)
+                    .length
+                }
+              </b>
+            </div>
+            <div>
+              <span className="stat-label">ĐÃ XỬ LÝ</span>
+              <b className="stat-green">
+                {
+                  incidents.filter(
+                    (tx) =>
+                      tx.status === "blocked" ||
+                      tx.status === "released" ||
+                      tx.status === "completed",
+                  ).length
+                }
+              </b>
+            </div>
+          </div>
+          <div className="ops-grid">
+            {/* Danh sách sự cố: lọc trạng thái, mức rủi ro và từ khóa. */}
+            <section className="queue-panel" id="ops-queue">
+              <div className="queue-head">
+                <div>
+                  <h2>Hàng đợi ưu tiên</h2>
+                </div>
+                <span className="queue-count">{filtered.length} VỤ VIỆC</span>
+              </div>
+              <div className="queue-tools">
+                <div
+                  className="filter-tabs"
+                  aria-label="Lọc trạng thái vụ việc"
+                >
+                  {[
+                    ["all", "Tất cả"],
+                    ["active", "Đang mở"],
+                    ["closed", "Đã xử lý"],
+                  ].map(([id, label]) => (
+                    <button
+                      key={id}
+                      className={filter === id ? "selected" : ""}
+                      onClick={() => setFilter(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <select
+                  aria-label="Lọc theo mức rủi ro"
+                  value={riskFilter}
+                  onChange={(event) => setRiskFilter(event.target.value)}
+                >
+                  <option value="all">Tất cả mức rủi ro</option>
+                  <option value="critical">Nghiêm trọng</option>
+                  <option value="high">Cao</option>
+                  <option value="medium">Trung bình</option>
+                  <option value="low">Thấp</option>
+                </select>
+                <label className="search-box">
+                  <Search size={15} />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Tìm vụ việc…"
+                  />
+                </label>
+              </div>
+              <div className="incident-list">
+                {filtered.map((tx) => (
+                  <button
+                    key={tx.id}
+                    className={`incident-row ${selected?.id === tx.id ? "chosen" : ""}`}
+                    onClick={() => choose(tx.id)}
+                  >
+                    <span
+                      className={`incident-severity ${tx.score > 85 ? "sev-critical" : tx.score > 60 ? "sev-high" : "sev-low"}`}
+                    >
+                      {tx.score}
+                    </span>
+                    <span className="incident-info">
+                      <b>{tx.recipient}</b>
+                      <small>
+                        {tx.id} · Bác Minh · {tx.created}
+                      </small>
+                      <span className="incident-reason">
+                        {tx.note || "Chuyển khoản người nhận mới"}
+                      </span>
+                    </span>
+                    <span className="incident-tail">
+                      <b>{fmt(tx.amount)}</b>
+                      <small className={tx.status}>
+                        {statusText(tx.status)}
+                      </small>
+                      <ChevronDown size={14} />
+                    </span>
+                  </button>
+                ))}
+                {filtered.length === 0 && (
+                  <div className="queue-empty">
+                    Không tìm thấy vụ việc phù hợp.
+                  </div>
+                )}
+              </div>
+              <div className="queue-footer">
+                <span>
+                  <span className="live-dot" /> Dữ liệu vụ việc được tải trực
+                  tiếp từ máy chủ
+                </span>
+                <button onClick={() => setQuery("")}>Xóa bộ lọc</button>
+              </div>
+            </section>
+            {/* Hồ sơ chi tiết: phân tích AI, diễn biến, bằng chứng và hành động chặn. */}
+            <section className="case-panel" id="ops-case">
+              {selected ? (
+                <>
+                  <div className="case-title">
+                    <div>
+                      <span className="case-label">
+                        <Sparkles size={13} /> TÓM TẮT VỤ VIỆC BẰNG AI
+                      </span>
+                      <h2>{selected?.recipient ?? "Chưa chọn vụ việc"}</h2>
+                      <p>
+                        {selected?.id} · {selected?.created} · Bác Minh, 65 tuổi
+                      </p>
+                    </div>
+                    <button
+                      className="more-btn"
+                      aria-label="Tùy chọn"
+                      onClick={() =>
+                        setTab(tab === "brief" ? "evidence" : "brief")
+                      }
+                    >
+                      <Menu size={18} />
+                    </button>
+                  </div>
+                  <div className="case-tabs">
+                    {[
+                      ["brief", "Tổng hợp AI"],
+                      ["timeline", "Diễn biến"],
+                      ["evidence", "Tình báo gian lận"],
+                    ].map(([id, label]) => (
+                      <button
+                        key={id}
+                        className={tab === id ? "active" : ""}
+                        onClick={() => setTab(id)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {tab === "brief" && (
+                    <>
+                      <div className="score-banner">
+                        <div className="score-ring">
+                          <b>{selected?.score ?? 0}</b>
+                          <small>/100</small>
+                        </div>
+                        <div>
+                          <span className="critical-tag">
+                            <i />{" "}
+                            {selected?.score != null && selected.score >= 85
+                              ? "RỦI RO NGHIÊM TRỌNG"
+                              : selected?.score != null && selected.score >= 60
+                                ? "RỦI RO CAO"
+                                : selected?.score != null &&
+                                    selected.score >= 35
+                                  ? "RỦI RO TRUNG BÌNH"
+                                  : "RỦI RO THẤP"}
+                          </span>
+                          <p>
+                            Độ tin cậy phân tích{" "}
+                            <b>
+                              {incidentBrief
+                                ? `${Math.round(incidentBrief.confidence_score * 100)}%`
+                                : "—"}
+                            </b>
+                          </p>
+                        </div>
+                        <span className="brief-ai">
+                          <Sparkles size={14} /> AI ĐÃ PHÂN TÍCH
+                        </span>
+                      </div>
+                      <div className="brief-block">
+                        <div className="block-heading">
+                          <Sparkles size={15} /> TÓM TẮT VỤ VIỆC{" "}
+                          <span>DO AI TẠO</span>
+                        </div>
+                        <p>
+                          {incidentBrief && incidentBrief.tx_id === selected?.id
+                            ? incidentBrief.case_summary
+                            : selected?.reason ||
+                              "Đang tải phân tích từ máy chủ…"}
+                        </p>
+                      </div>
+                      <div className="case-facts">
+                        <div>
+                          <small>SỐ TIỀN</small>
+                          <b>{fmt(selected?.amount ?? 0)}</b>
+                        </div>
+                        <div>
+                          <small>TÀI KHOẢN NHẬN</small>
+                          <b>{selected?.account ?? "—"}</b>
+                        </div>
+                        <div>
+                          <small>NGÂN HÀNG</small>
+                          <b>{selected?.bank ?? "—"}</b>
+                        </div>
+                        <div>
+                          <small>PHẢN HỒI GIA ĐÌNH</small>
+                          <b
+                            className={
+                              selected?.decision === "flag_scam"
+                                ? "text-danger"
+                                : ""
+                            }
+                          >
+                            {selected?.decision === "flag_scam"
+                              ? "ĐÃ BÁO LỪA ĐẢO"
+                              : selected?.decision === "approve_safe"
+                                ? "ĐÃ XÁC NHẬN AN TOÀN"
+                                : selected?.decision === "hold_verify"
+                                  ? "YÊU CẦU XÁC MINH THÊM"
+                                  : "ĐANG CHỜ"}
+                          </b>
+                        </div>
+                      </div>
+                      <div className="copilot-block">
+                        <div className="block-heading">
+                          <MessageCircle size={15} /> TRỢ LÝ HỖ TRỢ TRẤN AN{" "}
+                          <span>CHO KHÁCH HÀNG 65+</span>
+                        </div>
+                        <textarea
+                          value={script}
+                          onChange={(e) => setScript(e.target.value)}
+                          rows={3}
+                        />
+                        <div className="copilot-actions">
+                          <button
+                            className="copy-btn"
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(script);
+                              setCopied(true);
+                              window.setTimeout(() => setCopied(false), 1500);
+                            }}
+                          >
+                            {copied ? (
+                              <Check size={14} />
+                            ) : (
+                              <FileSearch size={14} />
+                            )}{" "}
+                            {copied ? "Đã sao chép" : "Sao chép kịch bản"}
+                          </button>
+                          <button
+                            className="refresh-btn"
+                            onClick={() =>
+                              setScript(
+                                "Chào bác Minh, chúng cháu đang hỗ trợ bảo vệ giao dịch của bác. Bác hãy bình tĩnh, không cung cấp mã OTP và gọi cho anh Nam bằng số điện thoại đã lưu nhé.",
+                              )
+                            }
+                          >
+                            ↻ Tạo gợi ý khác
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  {tab === "timeline" && (
+                    <div className="timeline">
+                      {[
+                        [
+                          "10:42",
+                          "Hệ thống phát hiện giao dịch rủi ro",
+                          "AI chấm điểm 94/100 · RỦI RO NGHIÊM TRỌNG",
+                        ],
+                        [
+                          "10:42",
+                          "Giao dịch chuyển sang tạm giữ",
+                          "Cơ chế tạm giữ an toàn đã được kích hoạt",
+                        ],
+                        [
+                          "10:43",
+                          "Thông báo gửi tới Anh Nam",
+                          "Đang chờ xác minh từ gia đình",
+                        ],
+                        [
+                          "—",
+                          "Fraud Ops tiếp nhận vụ việc",
+                          "Chờ nhân viên xử lý",
+                        ],
+                      ].map(([time, title, detail]) => (
+                        <div className="timeline-item" key={title}>
+                          <span>{time}</span>
+                          <i />
+                          <div>
+                            <b>{title}</b>
+                            <small>{detail}</small>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {tab === "evidence" && (
+                    <div className="threat-content">
+                      <div className="threat-banner">
+                        <ShieldAlert />
+                        <div>
+                          <b>Tình báo gian lận</b>
+                          <small>
+                            {incidentBrief
+                              ? "Kết quả tra cứu từ máy chủ"
+                              : "Đang tải dữ liệu"}
+                          </small>
+                        </div>
+                      </div>
+                      <div className="threat-row">
+                        <span>STK NGÂN HÀNG</span>
+                        <b>{selected?.account}</b>
+                        <small>
+                          {incidentBrief?.network_threat_intel
+                            .blacklist_status === "confirmed_blacklisted"
+                            ? "ĐÃ XÁC NHẬN CẢNH BÁO"
+                            : incidentBrief?.network_threat_intel
+                                  .blacklist_status === "suspected"
+                              ? "ĐANG ĐƯỢC XÁC MINH"
+                              : "Chưa có báo cáo trùng khớp"}
+                        </small>
+                      </div>
+                      <div className="threat-row">
+                        <span>PHƯƠNG THỨC</span>
+                        <b>Giả danh cơ quan chức năng</b>
+                        <small>
+                          Số báo cáo trùng khớp:{" "}
+                          {incidentBrief?.network_threat_intel
+                            .matched_reports_count ?? "—"}
+                        </small>
+                      </div>
+                      <div className="threat-row">
+                        <span>HÀNH VI ĐÁNG NGỜ</span>
+                        <b>{selected?.note}</b>
+                        <small>
+                          Tài khoản nhận mới · Yêu cầu chuyển tiền gấp
+                        </small>
+                      </div>
+                      <div className="threat-note">
+                        <LockKeyhole size={15} />
+                        {incidentBrief?.network_threat_intel.matched_entities
+                          .length
+                          ? `Đối tượng trùng khớp: ${incidentBrief.network_threat_intel.matched_entities.join(", ")}`
+                          : "Máy chủ chưa ghi nhận đối tượng trùng khớp."}
+                      </div>
+                    </div>
+                  )}
+                  <div className="containment">
+                    <div>
+                      <b>
+                        <ShieldAlert size={16} /> Hành động ngăn chặn
+                      </b>
+                      <small>
+                        Thao tác sẽ được gửi đến máy chủ và cập nhật cho các
+                        phân hệ
+                      </small>
+                    </div>
+                    <button
+                      onClick={() => setConfirmOpen(true)}
+                      disabled={
+                        !selected ||
+                        actionLoading ||
+                        selected.status === "blocked" ||
+                        selected.status === "released" ||
+                        selected.status === "completed"
+                      }
+                    >
+                      <LockKeyhole size={15} /> Chặn & theo dõi
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="queue-empty ops-case-empty">
+                  Chưa có vụ việc để xem.
+                </div>
+              )}
+            </section>
+          </div>
+        </>
+      )}
+      {/* Điều hướng nhanh trên điện thoại tới hàng đợi, hồ sơ AI, cảnh báo và hồ sơ cá nhân. */}
       <nav
         className="workspace-bottom-nav ops-bottom-nav"
         aria-label="Điều hướng Fraud Ops"
@@ -541,14 +1429,22 @@ export function FraudOpsWorkspace({
           <span>Hồ sơ</span>
         </button>
       </nav>
+      {/* Cài đặt tài khoản nhân viên Fraud Ops. */}
       {profileOpen && (
-        <section className="role-profile-card">
+        <section className="ops-profile-popover" aria-label="Hồ sơ Fraud Ops">
           <div className="section-row">
             <div>
               <span className="eyebrow">TÀI KHOẢN NỘI BỘ</span>
               <h2>Hồ sơ Fraud Ops</h2>
               <p>Chị Linh · Nhân viên vận hành</p>
             </div>
+            <button
+              className="ops-profile-close"
+              aria-label="Đóng hồ sơ"
+              onClick={() => setProfileOpen(false)}
+            >
+              <X size={18} />
+            </button>
           </div>
           <OpsProfileSettings
             onLogout={() => sessionStorage.removeItem("waterpeach-demo-role")}
@@ -562,12 +1458,61 @@ export function FraudOpsWorkspace({
                   ? "Không chia sẻ thông tin đăng nhập và ghi chú xử lý vụ việc."
                   : profileSection === "Chính sách"
                     ? "Dữ liệu vụ việc chỉ được dùng cho mục đích bảo vệ khách hàng."
-                    : "Chức năng này chưa khả dụng trong tài khoản demo."}
+                    : "Tùy chọn này hiện chưa khả dụng."}
             </p>
           )}
         </section>
       )}
-      {confirmOpen && <div className="ops-modal-backdrop" role="presentation"><section className="ops-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="ops-confirm-title"><button className="ops-modal-close" aria-label="Đóng xác nhận" onClick={()=>setConfirmOpen(false)}><X size={18}/></button><span className="ops-confirm-icon"><ShieldAlert/></span><h2 id="ops-confirm-title">Xác nhận chặn giao dịch</h2><p>Vụ việc <b>{selected?.id}</b> sẽ được cập nhật trạng thái chặn trên máy chủ và tài khoản nhận được thêm vào danh sách cảnh báo. Chỉ xác nhận sau khi đã kiểm tra thông tin.</p><div><button onClick={()=>setConfirmOpen(false)}>Hủy</button><button className="danger-action" disabled={actionLoading||!selected} onClick={async()=>{if(!selected)return;setActionLoading(true);try{const success=await contain();if(success){setResolved(items=>[...items,selected.id]);setConfirmOpen(false);}}finally{setActionLoading(false);}}}>{actionLoading?"Đang xử lý…":"Xác nhận chặn"}</button></div></section></div>}
+      {/* Hộp thoại xác nhận hành động chặn giao dịch. */}
+      {confirmOpen && (
+        <div className="ops-modal-backdrop" role="presentation">
+          <section
+            className="ops-confirm-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ops-confirm-title"
+          >
+            <button
+              className="ops-modal-close"
+              aria-label="Đóng xác nhận"
+              onClick={() => setConfirmOpen(false)}
+            >
+              <X size={18} />
+            </button>
+            <span className="ops-confirm-icon">
+              <ShieldAlert />
+            </span>
+            <h2 id="ops-confirm-title">Xác nhận chặn giao dịch</h2>
+            <p>
+              Vụ việc <b>{selected?.id}</b> sẽ được cập nhật trạng thái chặn
+              trên máy chủ và tài khoản nhận được thêm vào danh sách cảnh báo.
+              Chỉ xác nhận sau khi đã kiểm tra thông tin.
+            </p>
+            <div>
+              <button onClick={() => setConfirmOpen(false)}>Hủy</button>
+              <button
+                className="danger-action"
+                disabled={actionLoading || !selected}
+                onClick={async () => {
+                  if (!selected) return;
+                  setActionLoading(true);
+                  try {
+                    const success = await contain();
+                    if (success) {
+                      setResolved((items) => [...items, selected.id]);
+                      setConfirmOpen(false);
+                    }
+                  } finally {
+                    setActionLoading(false);
+                  }
+                }}
+              >
+                {actionLoading ? "Đang xử lý…" : "Xác nhận chặn"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
