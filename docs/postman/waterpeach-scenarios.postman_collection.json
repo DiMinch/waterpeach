@@ -1,0 +1,1093 @@
+{
+  "info": {
+    "name": "waterpeach - Demo Scenarios",
+    "description": "3 kịch bản demo của waterpeach qua cả 3 vai trò (Bác Minh, Anh Nam, Chị Linh) và B2B Risk API.\n\nChạy theo thứ tự từ trên xuống (Collection Runner hoặc `npx newman run`). Mỗi lần chạy bắt đầu bằng Reset nên số dư và trạng thái luôn giống nhau. `tx_id`, `report_id` được lưu vào biến collection và dùng ở bước sau.\n\nRealtime (WebSocket/SSE) không nằm trong collection: dùng `waterpeach-api/scripts/e2e_scenarios.py`.\nChi tiết endpoint: `docs/API_CONTRACT.md` hoặc Swagger tại `{{base_url}}/docs`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "victim_id",
+      "value": "usr_minh_01"
+    },
+    {
+      "key": "guardian_id",
+      "value": "usr_nam_02"
+    },
+    {
+      "key": "ops_id",
+      "value": "usr_linh_03"
+    },
+    {
+      "key": "scam_account",
+      "value": "190388889999"
+    },
+    {
+      "key": "tx1_id",
+      "value": ""
+    },
+    {
+      "key": "tx2_id",
+      "value": ""
+    },
+    {
+      "key": "report_id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00. Health & Reset",
+      "description": "Kiểm tra API và đưa dữ liệu demo về trạng thái ban đầu.",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('status ok', () => pm.expect(b.status).to.eql('ok'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Readiness (DB + Redis)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health/ready",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health",
+                "ready"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('database ok', () => pm.expect(b.checks.database).to.eql('ok'));",
+                  "pm.test('redis not failing', () => pm.expect(b.checks.redis).to.not.eql('fail'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reset demo data",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/demo/reset",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "demo",
+                "reset"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('3 users / 3 transactions', () => pm.expect(b).to.eql({reset: true, users: 3, transactions: 3}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bác Minh profile (seed balance)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/users/{{victim_id}}/profile",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{victim_id}}",
+                "profile"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('Balance = 85,000,000', () => pm.expect(b.balance).to.eql(85000000));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01. Kịch bản 1 - Giả danh Công an (chặn)",
+      "description": "Bác Minh chuyển 25 triệu khi đang nghe điện thoại → tạm giữ. Anh Nam bấm Đỏ, Chị Linh xác nhận lừa đảo và đưa STK vào Blacklist. Chuyển lại vào STK đó bị chặn ngay.",
+      "item": [
+        {
+          "name": "1.1 Chạy kịch bản 1 (chuyển 25tr)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/demo/scenario/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "demo",
+                "scenario",
+                "1"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "const tx = b.transaction;",
+                  "pm.collectionVariables.set('tx1_id', tx.tx_id);",
+                  "pm.test('cooling_off', () => pm.expect(tx.status).to.eql('cooling_off'));",
+                  "pm.test('risk HIGH/CRITICAL', () => pm.expect(['HIGH','CRITICAL']).to.include(tx.ai_analysis.risk_level));",
+                  "pm.test('guardian notified', () => pm.expect(tx.guardian_notified).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.2 Số dư bị tạm giữ 25tr",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/users/{{victim_id}}/profile",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{victim_id}}",
+                "profile"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('Balance = 60,000,000', () => pm.expect(b.balance).to.eql(60000000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.3 Anh Nam xem cảnh báo (Privacy-First)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/guardian/alerts?guardian_id={{guardian_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "guardian",
+                "alerts"
+              ],
+              "query": [
+                {
+                  "key": "guardian_id",
+                  "value": "{{guardian_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('alert for tx1', () => pm.expect(b.alerts.map(a => a.tx_id)).to.include(pm.collectionVariables.get('tx1_id')));",
+                  "pm.test('no balance field', () => pm.expect(pm.response.text()).to.not.include('\"balance\"'));",
+                  "pm.test('no completed tx', () => b.alerts.forEach(a => pm.expect(a.status).to.not.eql('completed')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.4 Anh Nam bấm Đỏ (flag_scam)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/guardian/transactions/{{tx1_id}}/decision",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "guardian",
+                "transactions",
+                "{{tx1_id}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"guardian_id\": \"{{guardian_id}}\",\n  \"decision\": \"flag_scam\",\n  \"note\": \"Bố đang bị lừa, chặn ngay\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('blocked', () => pm.expect(b.status).to.eql('blocked'));",
+                  "pm.test('ops still pending', () => pm.expect(b.ops_decision).to.eql('pending'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.5 Hoàn tiền tạm giữ",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/users/{{victim_id}}/profile",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{victim_id}}",
+                "profile"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('Balance = 85,000,000', () => pm.expect(b.balance).to.eql(85000000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.6 Chị Linh xem hàng đợi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ops/incidents",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ops",
+                "incidents"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('incident in queue', () => pm.expect(b.incidents.map(i => i.tx_id)).to.include(pm.collectionVariables.get('tx1_id')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.7 AI Case Brief + Copilot",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ops/incidents/{{tx1_id}}/brief",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ops",
+                "incidents",
+                "{{tx1_id}}",
+                "brief"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('case summary', () => pm.expect(b.case_summary).to.be.a('string').and.not.empty);",
+                  "pm.test('call script', () => pm.expect(b.deescalation_copilot.call_script).to.not.be.empty);",
+                  "pm.test('verification questions', () => pm.expect(b.deescalation_copilot.verification_questions).to.not.be.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.8 Chị Linh xác nhận lừa đảo + Blacklist",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ops/incidents/{{tx1_id}}/action",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ops",
+                "incidents",
+                "{{tx1_id}}",
+                "action"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ops_id\": \"{{ops_id}}\",\n  \"action\": \"blacklist_recipient\",\n  \"add_to_blacklist\": true,\n  \"notes\": \"Xác nhận giả danh công an, khóa STK nhận.\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('confirmed_fraud', () => pm.expect(b.transaction.ops_decision).to.eql('confirmed_fraud'));",
+                  "pm.test('recipient blacklisted', () => pm.expect(b.blacklist_entry.status).to.eql('confirmed_blacklisted'));",
+                  "pm.test('incident report', () => pm.expect(b.incident_report.report_id).to.not.be.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.9 Tra cứu STK lừa đảo → cảnh báo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/transactions/lookup-account?bank=Techcombank&account={{scam_account}}&sender_id={{victim_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transactions",
+                "lookup-account"
+              ],
+              "query": [
+                {
+                  "key": "bank",
+                  "value": "Techcombank"
+                },
+                {
+                  "key": "account",
+                  "value": "{{scam_account}}"
+                },
+                {
+                  "key": "sender_id",
+                  "value": "{{victim_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('confirmed_blacklisted', () => pm.expect(b.blacklist_status).to.eql('confirmed_blacklisted'));",
+                  "pm.test('warning banner', () => pm.expect(b.warning_banner).to.not.be.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.10 Chuyển lại vào STK đó → chặn ngay",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/transactions/transfer",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transactions",
+                "transfer"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sender_id\": \"{{victim_id}}\",\n  \"recipient_name\": \"NGUYEN VAN A\",\n  \"recipient_account\": \"{{scam_account}}\",\n  \"recipient_bank\": \"Techcombank\",\n  \"amount\": 5000000,\n  \"transfer_note\": \"chuyen tiep\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test('blocked', () => pm.expect(b.status).to.eql('blocked'));",
+                  "pm.test('blacklist_hit', () => pm.expect(b.blacklist_hit).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.11 Không bị trừ tiền",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/users/{{victim_id}}/profile",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{victim_id}}",
+                "profile"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('Balance = 85,000,000', () => pm.expect(b.balance).to.eql(85000000));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02. Kịch bản 2 - Mua xe hợp lệ (giảm cảnh báo giả)",
+      "description": "Bác Minh trả 18 triệu mua xe → tạm giữ vì số tiền lớn, người nhận mới. Anh Nam bấm Xanh: giải ngân ngay và Fraud Ops tự đóng case.",
+      "item": [
+        {
+          "name": "2.1 Chạy kịch bản 2 (chuyển 18tr)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/demo/scenario/2",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "demo",
+                "scenario",
+                "2"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "const tx = b.transaction;",
+                  "pm.collectionVariables.set('tx2_id', tx.tx_id);",
+                  "pm.test('cooling_off', () => pm.expect(tx.status).to.eql('cooling_off'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.2 Anh Nam bấm Xanh (approve_safe)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/guardian/transactions/{{tx2_id}}/decision",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "guardian",
+                "transactions",
+                "{{tx2_id}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"guardian_id\": \"{{guardian_id}}\",\n  \"decision\": \"approve_safe\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('released', () => pm.expect(b.status).to.eql('released'));",
+                  "pm.test('auto-closed as false_positive', () => pm.expect(b.ops_decision).to.eql('false_positive'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.3 Thống kê Fraud Ops",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ops/incidents",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ops",
+                "incidents"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('auto_resolved_count >= 1', () => pm.expect(b.stats.auto_resolved_count).to.be.at.least(1));",
+                  "pm.test('false_positive_reduction_pct > 0', () => pm.expect(b.stats.false_positive_reduction_pct).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.4 Tiền đã chuyển cho người bán",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/users/{{victim_id}}/profile",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "{{victim_id}}",
+                "profile"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('Balance = 67,000,000', () => pm.expect(b.balance).to.eql(67000000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.5 Quyết định lại → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/guardian/transactions/{{tx2_id}}/decision",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "guardian",
+                "transactions",
+                "{{tx2_id}}",
+                "decision"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"guardian_id\": \"{{guardian_id}}\",\n  \"decision\": \"flag_scam\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('TX_NOT_PENDING', () => pm.expect(pm.response.json().error_code).to.eql('TX_NOT_PENDING'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03. Kịch bản 3 - Quét tin nhắn shipper/thuế",
+      "description": "Bác Minh dán tin nhắn lừa đảo → AI phân tích, đẩy link/SĐT/STK vào Threat Blacklist và gửi cảnh báo cho cả nhà.",
+      "item": [
+        {
+          "name": "3.1 Chạy kịch bản 3",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/demo/scenario/3",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "demo",
+                "scenario",
+                "3"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "const r = b.scam_report;",
+                  "pm.collectionVariables.set('report_id', r.report_id);",
+                  "pm.test('not SAFE', () => pm.expect(r.verdict).to.not.eql('SAFE'));",
+                  "pm.test('risk_score >= 70', () => pm.expect(r.risk_score).to.be.at.least(70));",
+                  "pm.test('entities blacklisted', () => pm.expect(r.blacklisted_entities_count).to.be.at.least(1));",
+                  "pm.test('shared to family', () => pm.expect(r.shared_to_family).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.2 Bảng tin an toàn của Anh Nam",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/family/safety-feed?family_member_id={{guardian_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "family",
+                "safety-feed"
+              ],
+              "query": [
+                {
+                  "key": "family_member_id",
+                  "value": "{{guardian_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('feed has the report', () => pm.expect(JSON.stringify(b.items)).to.include(pm.collectionVariables.get('report_id')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.3 Threat Blacklist (suspected)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ops/blacklist?status=suspected",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ops",
+                "blacklist"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "suspected"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('phone 0987654321 suspected', () => pm.expect(b.entries.map(e => e.entity_value)).to.include('0987654321'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.4 Tự quét một tin nhắn (multipart)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/scam-check/analyze",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "scam-check",
+                "analyze"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "submitted_by",
+                  "value": "{{victim_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "raw_text",
+                  "value": "Chúc mừng sinh nhật bố, tối nay cả nhà ăn cơm nhé!",
+                  "type": "text"
+                },
+                {
+                  "key": "share_to_family",
+                  "value": "false",
+                  "type": "text"
+                }
+              ]
+            },
+            "description": "Đổi `raw_text` hoặc thêm field `file` (ảnh chụp màn hình) để thử nội dung khác."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('benign text not SCAM', () => pm.expect(b.verdict).to.not.eql('SCAM'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04. B2B Partner Risk API",
+      "description": "API cho ngân hàng/ví đối tác. Bắt buộc header `X-API-Key` (biến môi trường `b2b_key`).",
+      "item": [
+        {
+          "name": "4.1 Thiếu X-API-Key → 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/risk/evaluate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "risk",
+                "evaluate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"partner_tx_ref\": \"PARTNER-0001\",\n  \"sender_id\": \"{{victim_id}}\",\n  \"recipient_name\": \"NGUYEN VAN A\",\n  \"recipient_account\": \"{{scam_account}}\",\n  \"recipient_bank\": \"Techcombank\",\n  \"amount\": 9000000,\n  \"transfer_note\": \"nop tien xac minh\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.2 Đánh giá rủi ro (STK đã blacklist)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{b2b_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/risk/evaluate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "risk",
+                "evaluate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"partner_tx_ref\": \"PARTNER-0002\",\n  \"sender_id\": \"{{victim_id}}\",\n  \"recipient_name\": \"NGUYEN VAN A\",\n  \"recipient_account\": \"{{scam_account}}\",\n  \"recipient_bank\": \"Techcombank\",\n  \"amount\": 9000000,\n  \"transfer_note\": \"nop tien xac minh\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('partner ref echoed', () => pm.expect(b.partner_tx_ref).to.eql('PARTNER-0002'));",
+                  "pm.test('blocked by blacklist', () => { pm.expect(b.status).to.eql('blocked'); pm.expect(b.blacklist_hit).to.be.true; });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "99. Cleanup",
+      "description": "Đưa dữ liệu demo về ban đầu sau khi chạy.",
+      "item": [
+        {
+          "name": "Reset demo data",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/demo/reset",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "demo",
+                "reset"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('reset', () => pm.expect(b.reset).to.be.true);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
