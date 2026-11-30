@@ -120,6 +120,25 @@ class OpsActionResponse(BaseModel):
     incident_report: dict[str, Any]
 
 
+class OpsScamReportItem(BaseModel):
+    report_id: str
+    submitted_by: str
+    submitted_by_name: str
+    verdict: ScamVerdict
+    risk_score: int
+    scam_category: str
+    summary: str
+    advice_for_family: str
+    tactics_detected: list[TacticDetected] = Field(default_factory=list)
+    extracted_entities: ExtractedEntities = Field(default_factory=ExtractedEntities)
+    shared_to_family: bool
+    created_at: VNDateTime
+
+
+class OpsScamReportListResponse(BaseModel):
+    items: list[OpsScamReportItem]
+
+
 class DemoScenarioResponse(BaseModel):
     scenario_id: int
     title: str

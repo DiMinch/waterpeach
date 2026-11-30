@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -184,6 +185,10 @@ export default function LoginPage() {
             ))}
           </div>
         )}
+        <div className="login-footer-links">
+          <Link href="/register">Chưa có tài khoản? Đăng ký ngay</Link>
+          <Link href="/demo">Split-View Demo &amp; B2B SDK Playground</Link>
+        </div>
       </div>
     </div>
   );

@@ -494,6 +494,10 @@ Tra cứu và bổ sung thủ công thực thể vào Threat Blacklist (`bank_ac
 - **GET** query tùy chọn: `entity_type`, `status` (`suspected` | `confirmed_blacklisted`), `q` (tìm theo giá trị). Response `{ "entries": BlacklistEntry[] }`, `BlacklistEntry = { id, entity_type, entity_value, report_count, scam_pattern, status, created_at, updated_at }`.
 - **POST** body `{ "entity_type", "entity_value", "scam_pattern"?, "status"? = "confirmed_blacklisted" }` → `201 BlacklistEntry`. Giá trị được chuẩn hóa (SĐT `+84` → `0`, STK chỉ giữ chữ số, URL chữ thường). Trạng thái chỉ tăng, không hạ.
 
+### `GET /api/v1/ops/scam-reports`
+Lấy danh sách báo cáo kiểm tra lừa đảo đa phương thức (`scam_reports`) trên toàn hệ thống cho đội ngũ Fraud Ops (mới nhất trước, tối đa 50 báo cáo).
+- **Response `200 OK`:** `{ "items": [{ "report_id", "submitted_by", "submitted_by_name", "verdict", "risk_score", "scam_category", "summary", "advice_for_family", "tactics_detected", "extracted_entities", "shared_to_family", "created_at" }] }`.
+
 ---
 
 ## 8. AI Engine Direct Endpoints (Debugging & SDK Testing)

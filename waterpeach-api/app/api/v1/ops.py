@@ -12,6 +12,7 @@ from app.schemas.ops import (
     IncidentQueueResponse,
     OpsActionRequest,
     OpsActionResponse,
+    OpsScamReportListResponse,
 )
 from app.services import blacklist_service, ops_service
 
@@ -57,3 +58,9 @@ async def list_blacklist(
 @router.post("/blacklist", response_model=BlacklistEntry, status_code=status.HTTP_201_CREATED)
 async def add_blacklist(payload: BlacklistCreateRequest, db: DbSession) -> BlacklistEntry:
     return await ops_service.add_blacklist_entry(db, payload)
+
+
+@router.get("/scam-reports", response_model=OpsScamReportListResponse)
+async def list_scam_reports(db: DbSession) -> OpsScamReportListResponse:
+    """List multimodal scam reports submitted across the network for Fraud Ops."""
+    return await ops_service.list_scam_reports(db)
