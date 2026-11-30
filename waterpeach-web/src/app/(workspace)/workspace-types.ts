@@ -20,7 +20,6 @@ export type Tx = {
   reason: string;
   senderName?: string;
   ageGroup?: string;
-  opsDecision?: OpsDecision;
 };
 
 export type ScamResult = {

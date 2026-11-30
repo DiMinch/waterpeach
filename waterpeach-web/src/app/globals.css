@@ -3785,10 +3785,6 @@ body {
   font: inherit;
   cursor: pointer;
 }
-.login-quick-toggle[href] {
-  text-align: center;
-  text-decoration: none;
-}
 .role-picker > .login-submit {
   display: block;
   margin-top: 20px;
@@ -3812,36 +3808,6 @@ body {
   border: 1px solid #dce6df;
   border-radius: 8px;
   font: inherit;
-}
-.trusted-circle-invite .member-lookup-result {
-  color: #a64b35;
-  line-height: 1.5;
-}
-.trusted-circle-invite .member-lookup-result.positive {
-  color: #287454;
-}
-.trusted-circle-invite button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-.register-select {
-  min-height: 42px;
-  padding: 8px 10px;
-  border: 1px solid #dce6df;
-  border-radius: 8px;
-  background: #fff;
-  color: #253b31;
-  font: inherit;
-}
-.login-register-link {
-  margin: 18px 0 0;
-  text-align: center;
-  color: #607268;
-  font-size: 14px;
-}
-.login-register-link a {
-  color: #287454;
-  font-weight: 700;
 }
 .login-role-card {
   display: flex;

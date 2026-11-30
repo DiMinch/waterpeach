@@ -202,23 +202,6 @@ export function FraudOpsWorkspace({
     };
   }, [activePage, apiConnected, incidents, selected?.id, onError]);
   useEffect(() => {
-    if (
-      !apiConnected ||
-      activePage !== "queue" ||
-      !selected?.id ||
-      !incidents.some((tx) => tx.id === selected.id)
-    ) return;
-    let cancelled = false;
-    request<TransactionDetail>(`/transactions/${encodeURIComponent(selected.id)}`)
-      .then((detail) => {
-        if (!cancelled) setIncidentDetail(detail);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) onError(error instanceof Error ? `Không tải được chi tiết giao dịch: ${error.message}` : "Không tải được chi tiết giao dịch.");
-      });
-    return () => { cancelled = true; };
-  }, [activePage, apiConnected, incidents, selected?.id, onError]);
-  useEffect(() => {
     if (!apiConnected) return;
     let cancelled = false;
     request<IncidentQueueResponse>("/ops/incidents").then((queue) => {
@@ -742,7 +725,7 @@ export function FraudOpsWorkspace({
                       <td>
                         <b>{tx.id}</b>
                       </td>
-                      <td>{tx.senderName ?? "Khách hàng"}</td>
+                      <td>Khách hàng · Gia đình</td>
                       <td>{tx.note || "Giao dịch đáng ngờ"}</td>
                       <td>
                         <span
@@ -994,7 +977,7 @@ export function FraudOpsWorkspace({
               ["Tổng số vụ việc", incidents.length],
               [
                 "Gian lận đã xác nhận",
-                incidents.filter((tx) => tx.opsDecision === "confirmed_fraud").length,
+                incidents.filter((tx) => tx.decision === "flag_scam").length + (opsStats?.auto_resolved_count ?? 0),
               ],
               [
                 "Đã xác nhận an toàn",

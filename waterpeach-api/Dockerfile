@@ -21,9 +21,7 @@ USER app
 
 EXPOSE 8000
 
-# Apply migrations + load demo seed (only when empty), then serve.
-# Cloud Run injects PORT; local docker compose uses the default 8000.
-# Migrations and demo seed are opt-in for local development only. Production runs
-# the forward Alembic migration in a one-off Cloud Run Job before traffic moves.
+# Migrations and seed are explicit deployment jobs, never run independently by replicas.
+# Local Compose can opt into startup migration and seed with RUN_MIGRATIONS_ON_START=true.
 ENV RUN_MIGRATIONS_ON_START=false
 CMD ["sh", "-c", "if [ \"$RUN_MIGRATIONS_ON_START\" = true ]; then uv run --no-dev alembic upgrade head && uv run --no-dev python -m app.seed; fi && exec uv run --no-dev uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

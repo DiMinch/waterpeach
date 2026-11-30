@@ -1,7 +1,6 @@
 ﻿"use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import type {
   UserProfile,
   AuthUser,
@@ -39,30 +38,6 @@ const formatTransactionTime = (value: string) =>
   }).format(new Date(value));
 
 const emptyData: Persisted = { transactions: [], balance: 0, guardians: [], blacklist: [], feed: [] };
-const AUTH_CHECK_CACHE_MS = 10 * 60 * 1000;
-let verifiedAuthCache: { token: string; user: AuthUser; checkedAt: number } | null = null;
-let authCheckInFlight: { token: string; promise: Promise<AuthUser> } | null = null;
-
-function getVerifiedAuthUser(token: string): Promise<AuthUser> {
-  if (
-    verifiedAuthCache?.token === token &&
-    Date.now() - verifiedAuthCache.checkedAt < AUTH_CHECK_CACHE_MS
-  ) {
-    return Promise.resolve(verifiedAuthCache.user);
-  }
-  if (authCheckInFlight?.token === token) return authCheckInFlight.promise;
-
-  const promise = request<AuthUser>("/auth/me").then((user) => {
-    verifiedAuthCache = { token, user, checkedAt: Date.now() };
-    return user;
-  });
-  authCheckInFlight = { token, promise };
-  void promise.then(
-    () => { if (authCheckInFlight?.promise === promise) authCheckInFlight = null; },
-    () => { if (authCheckInFlight?.promise === promise) authCheckInFlight = null; },
-  );
-  return promise;
-}
 
 export function Workspace({
   role,
@@ -71,8 +46,6 @@ export function Workspace({
   role: Role;
   guardianPage?: GuardianPage;
 }) {
-  const router = useRouter();
-  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [data, setData] = useState<Persisted>(emptyData);
   const [ready, setReady] = useState(false);
   const [toast, setToast] = useState("");
@@ -95,43 +68,15 @@ export function Workspace({
   const [circleMembers, setCircleMembers] = useState<FamilyLink[]>([]);
 
   useEffect(() => {
-    const token = getAccessToken();
-    const storedUser = getAuthUser();
-    if (!token || !storedUser) {
-      router.replace("/login");
-      return;
-    }
-    const rolePath: Record<Role, string> = {
-      victim: "/victim",
-      guardian: "/guardian",
-      fraud_ops: "/fraud-ops",
-    };
-    if (storedUser.role !== role) {
-      router.replace(rolePath[storedUser.role]);
-      return;
-    }
-    let active = true;
-    void getVerifiedAuthUser(token)
-      .then((currentUser) => {
-        if (!active) return;
-        setAuthUser(currentUser);
-        setReady(true);
-      })
-      .catch(() => {
-        if (!active) return;
-        clearAuthSession();
-        router.replace("/login");
-      });
-    return () => { active = false; };
-  }, [role, router]);
+    const timer = window.setTimeout(() => setReady(true), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   const refreshWorkspace = useCallback(async () => {
-    if (!authUser) return;
-    const userId = authUser.user_id;
     if (role === "victim") {
       const [profile, circle, feed] = await Promise.all([
-        request<UserProfile>(`/users/${encodeURIComponent(userId)}/profile`),
-        request<TrustedCircleResponse>(`/family/trusted-circle?victim_id=${encodeURIComponent(userId)}`),
-        request<SafetyFeedResponse>(`/family/safety-feed?family_member_id=${encodeURIComponent(userId)}`),
+        request<UserProfile>("/users/usr_minh_01/profile"),
+        request<TrustedCircleResponse>("/family/trusted-circle?victim_id=usr_minh_01"),
+        request<SafetyFeedResponse>("/family/safety-feed?family_member_id=usr_minh_01"),
       ]);
       setData((current) => ({ ...current, balance: profile.balance,
         guardians: circle.members.map((m) => `${m.guardian_name} · ${m.relationship}`),
@@ -142,16 +87,16 @@ export function Workspace({
       setCircleMembers(circle.members);
     } else if (role === "guardian") {
       const [alerts, feed] = await Promise.all([
-        request<GuardianAlertsResponse>(`/guardian/alerts?guardian_id=${encodeURIComponent(userId)}`),
-        request<SafetyFeedResponse>(`/family/safety-feed?family_member_id=${encodeURIComponent(userId)}`),
+        request<GuardianAlertsResponse>("/guardian/alerts?guardian_id=usr_nam_02"),
+        request<SafetyFeedResponse>("/family/safety-feed?family_member_id=usr_nam_02"),
       ]);
       setData((current) => ({ ...current, transactions: alerts.alerts.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: tx.recipient_bank, amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.risk_level, status: tx.status, decision: tx.guardian_decision, created: formatTransactionTime(tx.created_at), reason: tx.reasoning_for_guardian })), feed: feed.items.map((item) => item.summary) }));
     } else {
       const queue = await request<IncidentQueueResponse>("/ops/incidents");
-      setData((current) => ({ ...current, transactions: queue.incidents.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: "", amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.priority_badge, status: tx.status, decision: tx.guardian_decision, opsDecision: tx.ops_decision, created: formatTransactionTime(tx.created_at), reason: "", senderName: tx.victim_name, ageGroup: tx.victim_age_group })) }));
+      setData((current) => ({ ...current, transactions: queue.incidents.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: "", amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.priority_badge, status: tx.status, decision: tx.guardian_decision, created: formatTransactionTime(tx.created_at), reason: "Chưa có phần giải thích chi tiết cho giao dịch này.", senderName: tx.victim_name, ageGroup: tx.victim_age_group })) }));
     }
     setApiConnected(true);
-  }, [authUser, role]);
+  }, [role]);
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
@@ -172,16 +117,9 @@ export function Workspace({
     let stopped = false;
     const connect = () => {
       if (stopped) return;
-      const connection = new WebSocket(`${wsBase}/ws/events?role=${role}`);
-      socket = connection;
-      connection.onopen = () => {
-        if (stopped) {
-          connection.close(1000, "Workspace unmounted");
-          return;
-        }
-        setApiConnected(true);
-      };
-      connection.onmessage = (message: MessageEvent<string>) => {
+      socket = new WebSocket(`${wsBase}/ws/events?role=${role}`);
+      socket.onopen = () => setApiConnected(true);
+      socket.onmessage = (message: MessageEvent<string>) => {
         try {
           const event = JSON.parse(message.data) as RealtimeEvent;
           if (event.event === "DEMO_DATA_RESET") {
@@ -191,17 +129,11 @@ export function Workspace({
           void refreshWorkspace().catch(() => setApiConnected(false));
         } catch { /* Ignore malformed realtime frames. */ }
       };
-      connection.onclose = () => { if (!stopped) { setApiConnected(false); retryId = window.setTimeout(connect, 2500); } };
-      connection.onerror = () => setApiConnected(false);
+      socket.onclose = () => { if (!stopped) { setApiConnected(false); retryId = window.setTimeout(connect, 2500); } };
+      socket.onerror = () => socket?.close();
     };
-    // Let React Strict Mode's development-only setup/cleanup pass finish first.
-    const connectId = window.setTimeout(connect, 0);
-    return () => {
-      stopped = true;
-      if (connectId) window.clearTimeout(connectId);
-      if (retryId) window.clearTimeout(retryId);
-      if (socket?.readyState === WebSocket.OPEN) socket.close(1000, "Workspace unmounted");
-    };
+    connect();
+    return () => { stopped = true; if (retryId) window.clearTimeout(retryId); socket?.close(); };
   }, [ready, role, refreshWorkspace]);
   useEffect(() => {
     if (!toast) return;
@@ -306,7 +238,7 @@ export function Workspace({
     let result: ScamResult;
     try {
       const form = new FormData();
-      form.append("submitted_by", authUser?.user_id ?? "usr_minh_01"); form.append("raw_text", scamText); form.append("share_to_family", "true");
+      form.append("submitted_by", "usr_minh_01"); form.append("raw_text", scamText); form.append("share_to_family", "true");
       if (scamFile) form.append("file", scamFile);
       result = await request<ScamResult>("/scam-check/analyze", { method: "POST", body: form });
     } catch (error) {
@@ -327,10 +259,7 @@ export function Workspace({
     try {
       await request("/family/members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(member) });
       await refreshWorkspace(); setToast("Đã thêm người thân vào Vòng tròn tin cậy.");
-    } catch (error) {
-      setToast(error instanceof Error ? `Không thể thêm người thân: ${error.message}` : "Không thể thêm người thân.");
-      throw error;
-    }
+    } catch (error) { setToast(error instanceof Error ? `Không thể thêm người thân: ${error.message}` : "Không thể thêm người thân."); }
   }
   async function removeGuardian(linkId: string) {
     try { await request(`/family/members/${encodeURIComponent(linkId)}`, { method: "DELETE" }); await refreshWorkspace(); }
@@ -347,7 +276,7 @@ export function Workspace({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ops_id: authUser?.user_id ?? "usr_linh_03",
+          ops_id: "usr_linh_03",
           action: "cancel_and_refund",
           add_to_blacklist: true,
           notes:
@@ -419,7 +348,6 @@ export function Workspace({
           {/* Chọn giao diện theo vai trò; mỗi vai trò có panel và điều hướng riêng. */}
           {role === "victim" ? (
       <VictimPanel
-              userId={authUser?.user_id ?? "usr_minh_01"}
               data={data}
               amount={amount}
               setAmount={setAmount}
