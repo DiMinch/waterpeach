@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     AI_CACHE_TTL_SECONDS: int = 300
 
     VIETQR_BUSINESS_API_URL: str = "https://api.vietqr.io/v2/business"
-    CORS_ORIGINS: list[str] = ["http://localhost:3000"]
+    CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost:3001"]
 
     @property
     def is_cloud(self) -> bool:
