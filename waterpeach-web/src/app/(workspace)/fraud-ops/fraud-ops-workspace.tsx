@@ -26,6 +26,7 @@ import {
 import { request } from "@/lib/api-client";
 import type {
   BlacklistListResponse,
+  IncidentQueueResponse,
   IncidentBrief,
   OpsCopilotBrief,
 } from "@/types/api";
@@ -69,8 +70,8 @@ type CopilotMessage = {
   role: "assistant" | "user";
   content: string;
   detail?: string;
-  usedFallback?: boolean;
   error?: boolean;
+  usedFallback?: boolean;
 };
 
 export function FraudOpsWorkspace({
@@ -125,7 +126,6 @@ export function FraudOpsWorkspace({
   const [copilotMessages, setCopilotMessages] = useState<CopilotMessage[]>([]);
   const chatLogRef = useRef<HTMLDivElement>(null);
   const [riskFilter, setRiskFilter] = useState("all");
-  const [resolved, setResolved] = useState<string[]>([]);
   const [incidentBrief, setIncidentBrief] = useState<IncidentBrief | null>(
     null,
   );
@@ -134,13 +134,13 @@ export function FraudOpsWorkspace({
   );
   const [copilotLoading, setCopilotLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [opsStats, setOpsStats] = useState<IncidentQueueResponse["stats"] | null>(null);
   const count = data.transactions.length;
   const [script, setScript] = useState(
     "Chào bác Minh, cháu là Linh từ bộ phận Bảo vệ Khách hàng. Giao dịch của bác đang được tạm giữ để bảo vệ tài sản. Bác vui lòng ngắt cuộc gọi hiện tại và gọi cho người thân bằng số đã lưu để xác minh nhé.",
   );
   const filtered = incidents.filter(
     (tx) =>
-      !resolved.includes(tx.id) &&
       (riskFilter === "all" ||
         (riskFilter === "critical"
           ? tx.score >= 85
@@ -186,6 +186,16 @@ export function FraudOpsWorkspace({
       cancelled = true;
     };
   }, [activePage, apiConnected, incidents, selected?.id, onError]);
+  useEffect(() => {
+    if (!apiConnected) return;
+    let cancelled = false;
+    request<IncidentQueueResponse>("/ops/incidents").then((queue) => {
+      if (!cancelled) setOpsStats(queue.stats);
+    }).catch((error: unknown) => {
+      if (!cancelled) onError(error instanceof Error ? `Không tải được chỉ số hàng đợi: ${error.message}` : "Không tải được chỉ số hàng đợi.");
+    });
+    return () => { cancelled = true; };
+  }, [activePage, apiConnected, incidents.length, onError]);
   useEffect(() => {
     if (activePage !== "threats" && activePage !== "overview") return;
     let cancelled = false;
@@ -239,7 +249,7 @@ export function FraudOpsWorkspace({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tx_id: selected.id,
-          victim_name: "Bác Minh",
+          victim_name: selected.senderName,
           amount: selected.amount,
           recipient_name: selected.recipient,
           recipient_account: selected.account,
@@ -557,7 +567,7 @@ export function FraudOpsWorkspace({
                       <td>
                         <b>{tx.id}</b>
                       </td>
-                      <td>Bác Minh</td>
+                      <td>{tx.senderName ?? "Khách hàng"}</td>
                       <td>{tx.note || "Giao dịch đáng ngờ"}</td>
                       <td>
                         <span
@@ -700,7 +710,7 @@ export function FraudOpsWorkspace({
                       <td>
                         <b>{tx.id}</b>
                       </td>
-                      <td>Bác Minh · Gia đình</td>
+                      <td>Khách hàng · Gia đình</td>
                       <td>{tx.note || "Giao dịch đáng ngờ"}</td>
                       <td>
                         <span
@@ -751,7 +761,7 @@ export function FraudOpsWorkspace({
                 Cuộc trò chuyện mới
               </button>
               <span className="ops-chat-online">
-                <i /> Trực tuyến
+                <i /> {apiConnected ? "API đã kết nối" : "API chưa kết nối"}
               </span>
             </div>
             <div
@@ -833,9 +843,11 @@ export function FraudOpsWorkspace({
                   <div className="ops-chat-bubble">
                     {message.role === "assistant" && (
                       <b>
-                        {message.usedFallback
-                          ? "Trợ lý Waterpeach · Chế độ dự phòng"
-                          : "Trợ lý Waterpeach"}
+                        {message.usedFallback === undefined
+                          ? "Trợ lý Waterpeach"
+                          : message.usedFallback
+                            ? "Trợ lý Waterpeach · Chế độ dự phòng"
+                            : "Gemini · Trợ lý Waterpeach"}
                       </b>
                     )}
                     <p>{message.content}</p>
@@ -950,7 +962,7 @@ export function FraudOpsWorkspace({
               ["Tổng số vụ việc", incidents.length],
               [
                 "Gian lận đã xác nhận",
-                incidents.filter((tx) => tx.decision === "flag_scam").length,
+                incidents.filter((tx) => tx.decision === "flag_scam").length + (opsStats?.auto_resolved_count ?? 0),
               ],
               [
                 "Đã xác nhận an toàn",
@@ -1110,7 +1122,7 @@ export function FraudOpsWorkspace({
                     <span className="incident-info">
                       <b>{tx.recipient}</b>
                       <small>
-                        {tx.id} · Bác Minh · {tx.created}
+                        {tx.id} · {tx.senderName} · {tx.created}
                       </small>
                       <span className="incident-reason">
                         {tx.note || "Chuyển khoản người nhận mới"}
@@ -1150,7 +1162,7 @@ export function FraudOpsWorkspace({
                       </span>
                       <h2>{selected?.recipient ?? "Chưa chọn vụ việc"}</h2>
                       <p>
-                        {selected?.id} · {selected?.created} · Bác Minh, 65 tuổi
+                        {selected?.id} · {selected?.created} · {selected?.senderName}, {selected?.ageGroup}
                       </p>
                     </div>
                     <button
@@ -1452,7 +1464,7 @@ export function FraudOpsWorkspace({
             <div>
               <span className="eyebrow">TÀI KHOẢN NỘI BỘ</span>
               <h2>Hồ sơ Fraud Ops</h2>
-              <p>Chị Linh · Nhân viên vận hành</p>
+              <p>Nhân viên vận hành</p>
             </div>
             <button
               className="ops-profile-close"
@@ -1469,7 +1481,7 @@ export function FraudOpsWorkspace({
           {profileSection && (
             <p className="profile-inline-message">
               {profileSection === "Hồ sơ của tôi"
-                ? "Chị Linh · Nhân viên Fraud Ops."
+                ? "Nhân viên Fraud Ops."
                 : profileSection === "Bảo mật"
                   ? "Không chia sẻ thông tin đăng nhập và ghi chú xử lý vụ việc."
                   : profileSection === "Chính sách"
@@ -1515,7 +1527,6 @@ export function FraudOpsWorkspace({
                   try {
                     const success = await contain();
                     if (success) {
-                      setResolved((items) => [...items, selected.id]);
                       setConfirmOpen(false);
                     }
                   } finally {

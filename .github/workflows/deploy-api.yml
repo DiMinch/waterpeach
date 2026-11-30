@@ -1,0 +1,123 @@
+name: Deploy API to AWS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "waterpeach-api/**"
+      - ".github/workflows/deploy-api.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: waterpeach-api-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+  ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+  ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+  TASK_DEFINITION_FAMILY: ${{ vars.TASK_DEFINITION_FAMILY }}
+
+jobs:
+  verify:
+    name: Lint and test API
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: waterpeach-api/uv.lock
+      - run: uv --directory waterpeach-api sync --frozen
+      - run: uv --directory waterpeach-api run ruff check .
+      - run: uv --directory waterpeach-api run pytest --cov=app --cov-report=term-missing --cov-fail-under=80
+
+  deploy:
+    name: Build, migrate, and deploy API
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push immutable image
+        id: image
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          SHA: ${{ github.sha }}
+        run: |
+          IMAGE="$REGISTRY/$ECR_REPOSITORY:$SHA"
+          docker build --pull -t "$IMAGE" waterpeach-api
+          docker push "$IMAGE"
+          echo "uri=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve current task definition
+        id: current-task
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition "$TASK_DEFINITION_FAMILY" \
+            --query taskDefinition --output json > /tmp/task-definition.json
+
+      - name: Register migration task definition
+        id: migration-task
+        env:
+          IMAGE_URI: ${{ steps.image.outputs.uri }}
+        run: |
+          jq --arg image "$IMAGE_URI" '
+            .containerDefinitions |= map(.image = $image)
+            | .containerDefinitions[0].command = ["uv", "run", "--no-dev", "alembic", "upgrade", "head"]
+            | .containerDefinitions[0].environment |= map(select(.name != "RUN_MIGRATIONS_ON_START"))
+            | del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy)
+          ' /tmp/task-definition.json > /tmp/migration-task.json
+          ARN=$(aws ecs register-task-definition --cli-input-json file:///tmp/migration-task.json --query 'taskDefinition.taskDefinitionArn' --output text)
+          echo "arn=$ARN" >> "$GITHUB_OUTPUT"
+
+      - name: Run database migration once
+        env:
+          TASK_DEFINITION_ARN: ${{ steps.migration-task.outputs.arn }}
+        run: |
+          CONFIG=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" --query 'services[0].networkConfiguration.awsvpcConfiguration' --output json)
+          SUBNETS=$(echo "$CONFIG" | jq -r '.subnets | join(",")')
+          SECURITY_GROUPS=$(echo "$CONFIG" | jq -r '.securityGroups | join(",")')
+          ASSIGN_PUBLIC_IP=$(echo "$CONFIG" | jq -r '.assignPublicIp')
+          RESULT=$(aws ecs run-task \
+            --cluster "$ECS_CLUSTER" \
+            --task-definition "$TASK_DEFINITION_ARN" \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SECURITY_GROUPS],assignPublicIp=$ASSIGN_PUBLIC_IP}" \
+            --overrides '{"containerOverrides":[{"name":"api","command":["uv","run","--no-dev","alembic","upgrade","head"]}]}' \
+            --query 'tasks[0].taskArn' --output text)
+          test "$RESULT" != "None"
+          aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$RESULT"
+          EXIT_CODE=$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$RESULT" --query 'tasks[0].containers[0].exitCode' --output text)
+          if [ "$EXIT_CODE" != "0" ]; then
+            aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$RESULT" --query 'tasks[0].{stoppedReason:stoppedReason,containers:containers[*].{name:name,reason:reason,exitCode:exitCode}}' --output json
+            exit 1
+          fi
+
+      - name: Deploy service
+        env:
+          IMAGE_URI: ${{ steps.image.outputs.uri }}
+        run: |
+          jq --arg image "$IMAGE_URI" '
+            .containerDefinitions |= map(.image = $image)
+            | del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy)
+          ' /tmp/task-definition.json > /tmp/deploy-task.json
+          ARN=$(aws ecs register-task-definition --cli-input-json file:///tmp/deploy-task.json --query 'taskDefinition.taskDefinitionArn' --output text)
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-definition "$ARN" --query 'service.serviceName' --output text
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
