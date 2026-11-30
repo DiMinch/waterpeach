@@ -69,7 +69,7 @@ def transfer_body(**overrides: object) -> dict:
 async def test_profile_is_victim_only(api: AsyncClient) -> None:
     body = (await api.get(f"{API}/users/{VICTIM}/profile")).json()
     assert body["balance"] == 85_000_000
-    assert len(body["recent_transactions"]) == SEED_VICTIM_TXS
+    assert len(body["recent_transactions"]) == min(10, SEED_VICTIM_TXS)  # profile shows 10 newest
     assert body["recent_transactions"][0]["created_at"].endswith("+07:00")
 
     guardian = await api.get(f"{API}/users/{GUARDIAN}/profile")

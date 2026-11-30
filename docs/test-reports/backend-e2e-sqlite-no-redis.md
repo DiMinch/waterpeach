@@ -1,9 +1,9 @@
 # Backend E2E scenario run: sqlite-no-redis
 
-- Started: 2026-11-30T12:22:31+07:00
+- Started: 2026-11-30T13:20:50+07:00
 - Target: `http://127.0.0.1:8765` (guardian socket: `ws://127.0.0.1:8765/api/v1/ws/events`)
 - Result: **74/74 checks passed**
-- HTTP calls: 45; slowest 65 ms
+- HTTP calls: 45; slowest 56 ms
 - Realtime events captured: 13 (all roles), 12 (guardian socket)
 
 ## AI engines: used fallback?
@@ -186,13 +186,13 @@ Scenario 3 scam report summary:
 
 | Method | Path | Status | ms |
 |---|---|---|---|
-| POST | `/api/v1/demo/reset` | 200 | 65 |
-| GET | `/health` | 200 | 54 |
-| POST | `/api/v1/demo/reset` | 200 | 27 |
-| POST | `/api/v1/demo/scenario/1` | 200 | 26 |
-| POST | `/api/v1/demo/scenario/3` | 200 | 23 |
-| POST | `/api/v1/ops/incidents/tx_195973ec/action` | 200 | 20 |
-| POST | `/api/v1/guardian/transactions/tx_5ed7753e/decision` | 200 | 19 |
-| POST | `/api/v1/guardian/transactions/tx_195973ec/decision` | 200 | 17 |
-| POST | `/api/v1/transactions/transfer` | 201 | 17 |
+| GET | `/health` | 200 | 56 |
+| POST | `/api/v1/demo/reset` | 200 | 35 |
+| POST | `/api/v1/demo/reset` | 200 | 30 |
+| POST | `/api/v1/demo/scenario/1` | 200 | 24 |
+| POST | `/api/v1/ops/incidents/tx_13a3ab2e/action` | 200 | 22 |
+| POST | `/api/v1/demo/scenario/3` | 200 | 21 |
+| POST | `/api/v1/guardian/transactions/tx_13a3ab2e/decision` | 200 | 21 |
+| POST | `/api/v1/demo/scenario/2` | 200 | 18 |
 | POST | `/api/v1/transactions/transfer` | 201 | 16 |
+| POST | `/api/v1/guardian/transactions/tx_ae0c816a/decision` | 200 | 16 |

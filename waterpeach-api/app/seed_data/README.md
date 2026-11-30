@@ -12,11 +12,13 @@
 
 | Bảng | Số dòng | Nội dung |
 |---|---:|---|
-| `users` | 7 | 3 nhân vật chính (Bác Minh `usr_minh_01`, Anh Nam `usr_nam_02`, Chị Linh `usr_linh_03`) + 2 gia đình khác: Cô Hạnh / Anh Tuấn, Ông Bảy / Chị Thu |
-| `family_links` | 3 | Mỗi người cao tuổi có 1 người giám hộ |
-| `transactions` | 10 | 7 giao dịch thường ngày (`completed`) + 3 vụ cũ cho dashboard Fraud Ops: 1 lừa đảo đầu tư đã xác nhận, 1 cảnh báo giả đã tự đóng, 1 lừa đảo phí vay **đang chờ Ops xử lý** |
-| `scam_reports` | 3 | Báo cáo từ 3 gia đình (đầu tư, phí vay, trúng thưởng); báo cáo của Bác Minh hiện trong Bảng tin của Anh Nam |
-| `threat_blacklist` | 5 | STK `0123456789999` + link đầu tư đã `confirmed_blacklisted`; còn lại `suspected` |
+| `users` | 11 | 3 nhân vật chính (Bác Minh `usr_minh_01`, Anh Nam `usr_nam_02`, Chị Linh `usr_linh_03`) + 4 gia đình khác: Cô Hạnh / Anh Tuấn, Ông Bảy / Chị Thu, Bà Sáu / Anh Phong, Chú Tám / Chị Mai |
+| `family_links` | 6 | Mỗi người cao tuổi có ít nhất 1 người giám hộ; Chị Thu bảo vệ cả Ông Bảy và Cô Hạnh |
+| `transactions` | 36 | 24 giao dịch thường ngày rải trong 14 ngày (Bác Minh có 10) + 12 vụ việc cho Fraud Ops: 5 lừa đảo đã xác nhận, 4 cảnh báo giả (3 do người giám hộ bấm An toàn, 1 do Ops xác minh), **3 vụ đang chờ Chị Linh xử lý** |
+| `scam_reports` | 10 | Đầu tư, phí vay, trúng thưởng, giả ngân hàng, việc nhẹ lương cao, giả người thân, giả điện lực, thừa kế, 1 tin an toàn (SAFE) |
+| `threat_blacklist` | 15 | 7 `confirmed_blacklisted`, 8 `suspected` (STK, SĐT, link) |
+
+Khi chưa bấm kịch bản nào, dashboard Fraud Ops đã có: 12 vụ việc, 3 vụ ưu tiên cao, tỉ lệ giảm cảnh báo giả 25%.
 
 Số dư ban đầu của Bác Minh là **85.000.000đ**; các assert trong test, Postman và E2E dựa vào con số này.
 
@@ -33,6 +35,10 @@ Mọi tài khoản seed dùng mật khẩu **`waterpeach-demo`** (`POST /api/v1/
 | guardian | Anh Tuấn | `0977445566` |
 | victim | Ông Bảy | `0965778899` |
 | guardian | Chị Thu | `0944556677` |
+| victim | Bà Sáu | `0918223344` |
+| guardian | Anh Phong | `0983667788` |
+| victim | Chú Tám | `0939445566` |
+| guardian | Chị Mai | `0976112233` |
 
 Trường `password` trong JSON là bản rõ chỉ dành cho dữ liệu demo; khi nạp sẽ được băm (PBKDF2) vào cột `password_hash`. User không có `password` thì không đăng nhập được (`403 ACCOUNT_NOT_ACTIVATED`).
 
@@ -87,7 +93,7 @@ uv run python scripts/seed_db.py --reset
 Khi DB không phải local (`localhost`, `127.0.0.1`, `postgres`…), script in ra host và bắt **gõ lại đúng host** mới ghi. Ví dụ output:
 
 ```
-Seed file OK (demo_seed.json): {'users': 7, 'family_links': 3, 'transactions': 10, 'scam_reports': 3, 'threat_blacklist': 5}
+Seed file OK (demo_seed.json): {'users': 11, 'family_links': 6, 'transactions': 36, 'scam_reports': 10, 'threat_blacklist': 15}
 Database (app):        aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
 Database (migrations): aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres
 !! Target is NOT a local database: aws-0-ap-southeast-1.pooler.supabase.com
@@ -95,7 +101,7 @@ Database (migrations): aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres
 -> alembic upgrade head
 -> wiping demo tables and loading seed
 -> rows now in database:
-   users             7
+   users             11
    ...
 Done.
 ```
