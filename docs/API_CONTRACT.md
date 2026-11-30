@@ -14,6 +14,7 @@ Tài liệu đặc tả giao thức giao tiếp giữa **Frontend (`waterpeach-w
 ### 1.1. Headers
 - `Content-Type: application/json` (trừ endpoint upload ảnh sử dụng `multipart/form-data`)
 - `X-API-Key: <B2B_API_KEY>` (bắt buộc cho nhóm endpoint B2B Partner `/api/v1/risk/*`)
+- `Authorization: Bearer <access_token>` (bắt buộc cho `GET /api/v1/auth/me`; các endpoint khác vẫn nhận `victim_id` / `guardian_id` trong request như trước, token là tùy chọn)
 
 ### 1.2. Chuẩn Trạng thái & Enum
 - **`UserRole`**: `"victim"` | `"guardian"` | `"fraud_ops"`
@@ -100,6 +101,60 @@ Endpoint chuẩn B2B cho phép Core Banking / Ví điện tử gửi payload gia
 }
 ```
 - **Lỗi:** `401` thiếu/sai `X-API-Key`; `400 INSUFFICIENT_BALANCE`; `403 ROLE_NOT_ALLOWED`; `404 USER_NOT_FOUND`.
+
+---
+
+## 3A. Auth nhẹ & Tra cứu người dùng
+
+Auth dành cho demo: số điện thoại + mật khẩu, token ký HMAC (`AUTH_SECRET`), hạn `AUTH_TOKEN_TTL_HOURS` (mặc định 24 giờ). Mọi tài khoản seed dùng mật khẩu `waterpeach-demo`. SĐT được chuẩn hóa trước khi so khớp (`"0901 234 567"`, `"+84901234567"` → `"0901234567"`).
+
+### `POST /api/v1/auth/register`
+Người được bảo vệ tự đăng ký (vai trò luôn là `victim`). Đăng ký xong được đăng nhập luôn.
+- **Request Body:**
+```json
+{ "name": "Bà Tư", "phone": "0933 111 222", "password": "matkhau123", "age_group": "55_plus_senior" }
+```
+- `password` tối thiểu 6 ký tự; `age_group` tùy chọn, mặc định `55_plus_senior`. Tài khoản mới có `bank_name: "MoMo"`, số tài khoản 10 số ngẫu nhiên và số dư demo `REGISTER_STARTING_BALANCE` (mặc định 20.000.000đ).
+- **Response `201 Created`:** `AuthResponse`.
+- **Lỗi:** `400 INVALID_PHONE`, `409 PHONE_IN_USE`, `422` (thiếu trường / mật khẩu quá ngắn).
+
+### `POST /api/v1/auth/login`
+Đăng nhập cho cả 3 vai trò.
+- **Request Body:** `{ "phone": "0901234567", "password": "waterpeach-demo", "role": "victim" }`. `role` tùy chọn: trang đăng nhập của từng vai trò gửi kèm để chặn đăng nhập nhầm trang.
+- **Response `200 OK` (`AuthResponse`):**
+```json
+{
+  "access_token": "eyJzdWIiOi....Sm9k",
+  "token_type": "bearer",
+  "expires_at": "2026-12-01T09:00:00+07:00",
+  "user": {
+    "user_id": "usr_minh_01", "name": "Bác Minh", "role": "victim", "phone": "0901234567",
+    "avatar": "/avatars/minh.png", "account_number": "1012345678", "bank_name": "MoMo / Vietcombank"
+  }
+}
+```
+- Không bao giờ trả `balance` hay mật khẩu. Số dư lấy qua `GET /users/{user_id}/profile`.
+- **Lỗi:** `401 INVALID_CREDENTIALS` (sai SĐT hoặc mật khẩu, cùng một thông báo), `403 ROLE_MISMATCH`, `403 ACCOUNT_NOT_ACTIVATED` (người giám hộ được thêm qua `POST /family/members` nhưng chưa có mật khẩu).
+
+### `GET /api/v1/auth/me`
+Header `Authorization: Bearer <access_token>`. **Response `200 OK`:** `AuthUser` (đối tượng `user` ở trên).
+- **Lỗi:** `401 NOT_AUTHENTICATED` (thiếu header), `401 INVALID_TOKEN`, `401 TOKEN_EXPIRED`.
+
+### `GET /api/v1/users/search?phone={phone}&victim_id={victim_id}`
+Hỗ trợ UX: gõ SĐT là biết số đó của ai trước khi bấm thêm người thân. `victim_id` tùy chọn, dùng để biết người đó đã ở trong Vòng tròn tin cậy chưa. Luôn trả `200`, kể cả khi không tìm thấy.
+- **Response `200 OK` (`UserSearchResponse`):**
+```json
+{
+  "phone": "0987001122",
+  "valid_phone": true,
+  "found": true,
+  "user": { "user_id": "usr_nam_02", "name": "Anh Nam", "role": "guardian", "avatar": "/avatars/nam.png" },
+  "can_add_as_guardian": false,
+  "already_in_circle": true,
+  "hint": "Anh Nam đã ở trong Vòng tròn tin cậy"
+}
+```
+- Chỉ trả tên, vai trò, avatar; không trả số dư hay số tài khoản. `can_add_as_guardian = true` khi số chưa có tài khoản (sẽ được tạo khi gọi `POST /family/members`) hoặc là tài khoản `guardian` chưa ở trong vòng tròn. `hint` là câu ngắn để hiện ngay dưới ô nhập.
 
 ---
 
@@ -231,6 +286,26 @@ Cập nhật ngưỡng bảo vệ cho người được bảo vệ (`protection_
 ---
 
 ## 5. Phân hệ 2: Family Guardian Hub (Người giám hộ)
+
+### `GET /api/v1/guardian/protected-members?guardian_id={guardian_id}`
+Danh sách người thân mà người giám hộ đang bảo vệ (trang "Gia đình" của Anh Nam).
+- **Response `200 OK`:**
+```json
+{
+  "guardian_id": "usr_nam_02",
+  "guardian_name": "Anh Nam",
+  "members": [
+    {
+      "link_id": "lnk_01", "victim_id": "usr_minh_01", "victim_name": "Bác Minh", "relationship": "Con trai",
+      "age_group": "55_plus_senior", "avatar": "/avatars/minh.png", "status": "active",
+      "pending_alerts": 1, "linked_at": "2026-11-30T09:00:00+07:00"
+    }
+  ],
+  "privacy_commitment": "Anh/chị chỉ thấy cảnh báo cần xác minh. ..."
+}
+```
+- Privacy-First: không có số dư hay lịch sử giao dịch. `relationship` là quan hệ của người giám hộ với người được bảo vệ (như ở Trusted Circle). `pending_alerts` = số giao dịch đang `cooling_off` chờ quyết định.
+- **Lỗi:** `403 ROLE_NOT_ALLOWED` (không phải `guardian`), `404 USER_NOT_FOUND`.
 
 ### `GET /api/v1/guardian/alerts?guardian_id={guardian_id}`
 Lấy danh sách cảnh báo khẩn cấp dành cho Người giám hộ (Anh Nam).

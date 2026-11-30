@@ -20,6 +20,22 @@
 
 Số dư ban đầu của Bác Minh là **85.000.000đ**; các assert trong test, Postman và E2E dựa vào con số này.
 
+### Tài khoản đăng nhập demo
+
+Mọi tài khoản seed dùng mật khẩu **`waterpeach-demo`** (`POST /api/v1/auth/login`, nhập SĐT có khoảng trắng cũng được):
+
+| Vai trò | Tên | Số điện thoại |
+|---|---|---|
+| victim | Bác Minh | `0901234567` |
+| guardian | Anh Nam | `0987001122` |
+| fraud_ops | Chị Linh | `0909888777` |
+| victim | Cô Hạnh | `0938112233` |
+| guardian | Anh Tuấn | `0977445566` |
+| victim | Ông Bảy | `0965778899` |
+| guardian | Chị Thu | `0944556677` |
+
+Trường `password` trong JSON là bản rõ chỉ dành cho dữ liệu demo; khi nạp sẽ được băm (PBKDF2) vào cột `password_hash`. User không có `password` thì không đăng nhập được (`403 ACCOUNT_NOT_ACTIVATED`).
+
 **Cố ý để trống** (kịch bản demo cần tự tạo ra): STK `190388889999`, SĐT `0987654321`, link `thue-xacminh-vn.xyz`. Kịch bản 3 quét tin nhắn sẽ đưa chúng vào blacklist, rồi kịch bản 1 mới thấy cảnh báo mạng lưới. Đừng thêm chúng vào seed.
 
 ## Seed thẳng vào database

@@ -2,14 +2,15 @@
 
 from datetime import timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.security import fold_vietnamese_accents
 from app.core.errors import conflict, forbidden, not_found
 from app.models import FamilyLink, ScamReport, Transaction, User, ensure_utc, new_id, utcnow
-from app.schemas.ai import GuardianDecision, GuardianRelationship, TransactionStatus
+from app.schemas.ai import GuardianDecision, GuardianRelationship, TransactionStatus, VictimAgeGroup
+from app.schemas.auth import ProtectedMember, ProtectedMembersResponse
 from app.schemas.common import OpsDecision, UserRole
 from app.schemas.family import (
     AddMemberRequest,
@@ -162,6 +163,42 @@ async def _guardian_links(db: AsyncSession, guardian_id: str) -> list[FamilyLink
         )
     )
     return list(rows.unique().all())
+
+
+async def get_protected_members(db: AsyncSession, guardian_id: str) -> ProtectedMembersResponse:
+    """People this guardian protects (Privacy-First: no balance, no transaction history)."""
+    guardian = await _get_guardian(db, guardian_id)
+    links = await _guardian_links(db, guardian_id)
+    victim_ids = [link.victim_id for link in links]
+    pending: dict[str, int] = {}
+    if victim_ids:
+        rows = await db.execute(
+            select(Transaction.sender_id, func.count())
+            .where(
+                Transaction.sender_id.in_(victim_ids),
+                Transaction.status == TransactionStatus.COOLING_OFF.value,
+            )
+            .group_by(Transaction.sender_id)
+        )
+        pending = {sender: int(count) for sender, count in rows.all()}
+    return ProtectedMembersResponse(
+        guardian_id=guardian.id,
+        guardian_name=guardian.name,
+        members=[
+            ProtectedMember(
+                link_id=link.id,
+                victim_id=link.victim_id,
+                victim_name=link.victim.name,
+                relationship=link.relationship,
+                age_group=VictimAgeGroup(link.victim.age_group),
+                avatar=link.victim.avatar,
+                status=link.status,
+                pending_alerts=pending.get(link.victim_id, 0),
+                linked_at=link.created_at,
+            )
+            for link in sorted(links, key=lambda item: item.created_at)
+        ],
+    )
 
 
 async def get_alerts(db: AsyncSession, guardian_id: str) -> GuardianAlertsResponse:

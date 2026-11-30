@@ -1,12 +1,13 @@
 {
   "version": 1,
-  "description": "Dữ liệu demo waterpeach. POST /api/v1/demo/reset và scripts/seed_db.py đều nạp đúng file này. Thời gian ghi bằng days_ago / hours_ago (tính lùi từ lúc nạp).",
+  "description": "Dữ liệu demo waterpeach. POST /api/v1/demo/reset và scripts/seed_db.py đều nạp đúng file này. Thời gian ghi bằng days_ago / hours_ago (tính lùi từ lúc nạp). password là mật khẩu demo, được băm khi nạp.",
   "users": [
     {
       "id": "usr_minh_01",
       "name": "Bác Minh",
       "role": "victim",
       "phone": "0901234567",
+      "password": "waterpeach-demo",
       "account_number": "1012345678",
       "bank_name": "MoMo / Vietcombank",
       "balance": 85000000,
@@ -20,6 +21,7 @@
       "name": "Anh Nam",
       "role": "guardian",
       "phone": "0987001122",
+      "password": "waterpeach-demo",
       "age_group": "26_55_adult",
       "avatar": "/avatars/nam.png"
     },
@@ -28,6 +30,7 @@
       "name": "Chị Linh",
       "role": "fraud_ops",
       "phone": "0909888777",
+      "password": "waterpeach-demo",
       "age_group": "26_55_adult",
       "avatar": "/avatars/linh.png"
     },
@@ -36,6 +39,7 @@
       "name": "Cô Hạnh",
       "role": "victim",
       "phone": "0938112233",
+      "password": "waterpeach-demo",
       "account_number": "2203456789",
       "bank_name": "MoMo / Agribank",
       "balance": 42000000,
@@ -49,6 +53,7 @@
       "name": "Anh Tuấn",
       "role": "guardian",
       "phone": "0977445566",
+      "password": "waterpeach-demo",
       "age_group": "26_55_adult",
       "avatar": "/avatars/tuan.png"
     },
@@ -57,6 +62,7 @@
       "name": "Ông Bảy",
       "role": "victim",
       "phone": "0965778899",
+      "password": "waterpeach-demo",
       "account_number": "3304567890",
       "bank_name": "MoMo / BIDV",
       "balance": 120000000,
@@ -70,6 +76,7 @@
       "name": "Chị Thu",
       "role": "guardian",
       "phone": "0944556677",
+      "password": "waterpeach-demo",
       "age_group": "26_55_adult",
       "avatar": "/avatars/thu.png"
     }

@@ -57,6 +57,7 @@ def cloud_settings(**overrides: object) -> Settings:
         "DATABASE_URL": SUPABASE_POOLER_URL,
         "DIRECT_URL": SUPABASE_DIRECT_URL,
         "B2B_API_KEY": "wp_live_strong_random_key",
+        "AUTH_SECRET": "x" * 48,
         "CORS_ORIGINS": ["https://waterpeach.vercel.app"],
     }
     values.update(overrides)
@@ -77,6 +78,8 @@ def test_valid_cloud_settings() -> None:
         ({"DATABASE_URL": "postgresql+asyncpg://u:p@localhost:5432/db"}, "DATABASE_URL"),
         ({"DATABASE_URL": "postgresql+asyncpg://u:p@postgres:5432/db"}, "DATABASE_URL"),
         ({"DEBUG": True}, "DEBUG"),
+        ({"AUTH_SECRET": "wp_dev_auth_secret_change_me"}, "AUTH_SECRET"),
+        ({"AUTH_SECRET": "short"}, "AUTH_SECRET"),
         ({"CORS_ORIGINS": ["http://localhost:3000"]}, "CORS_ORIGINS"),
     ],
 )

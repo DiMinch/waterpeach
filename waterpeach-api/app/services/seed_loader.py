@@ -15,6 +15,7 @@ from typing import Any
 
 from sqlalchemy.orm import DeclarativeBase
 
+from app.core.auth import hash_password
 from app.models import FamilyLink, ScamReport, ThreatBlacklist, Transaction, User, utcnow
 from app.schemas.ai import GuardianDecision, ScamVerdict, TransactionStatus
 from app.schemas.common import BlacklistStatus, EntityType, OpsDecision, UserRole
@@ -24,6 +25,8 @@ SEED_FILE = Path(__file__).resolve().parents[1] / "seed_data" / "demo_seed.json"
 # JSON key -> model attribute, for keys whose names differ.
 _RENAMES = {"ai_analysis": "ai_analysis_json", "extracted_entities": "extracted_entities_json"}
 _TIME_KEYS = {"days_ago", "hours_ago"}
+# Demo passwords are stored in plain text in the JSON and hashed on load.
+_PASSWORD_KEY = "password"
 _ENUMS: dict[str, dict[str, type]] = {
     "users": {"role": UserRole},
     "transactions": {
@@ -84,6 +87,11 @@ def _build(table: str, model: type[DeclarativeBase], record: dict[str, Any], now
     for key, value in record.items():
         if key in _TIME_KEYS:
             continue
+        if key == _PASSWORD_KEY and table == "users":
+            if not isinstance(value, str) or len(value) < 6:
+                raise SeedDataError(f"{where}: password must be at least 6 characters")
+            kwargs["password_hash"] = _demo_password_hash(value)
+            continue
         attr = _RENAMES.get(key, key)
         if attr not in columns:
             raise SeedDataError(f"{where}: unknown field '{key}'")
@@ -98,6 +106,12 @@ def _build(table: str, model: type[DeclarativeBase], record: dict[str, Any], now
     if "updated_at" in columns:
         kwargs["updated_at"] = created_at
     return model(**kwargs)
+
+
+@lru_cache
+def _demo_password_hash(password: str) -> str:
+    """Hash each distinct demo password once per process (reset runs often in tests/demos)."""
+    return hash_password(password)
 
 
 def _check_references(data: dict[str, Any]) -> None:

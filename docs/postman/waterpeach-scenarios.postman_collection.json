@@ -32,6 +32,10 @@
     {
       "key": "report_id",
       "value": ""
+    },
+    {
+      "key": "access_token",
+      "value": ""
     }
   ],
   "item": [
@@ -1044,6 +1048,379 @@
                   "const b = pm.response.json();",
                   "pm.test('partner ref echoed', () => pm.expect(b.partner_tx_ref).to.eql('PARTNER-0002'));",
                   "pm.test('blocked by blacklist', () => { pm.expect(b.status).to.eql('blocked'); pm.expect(b.blacklist_hit).to.be.true; });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05. Auth & tra cứu người dùng",
+      "description": "Auth nhẹ (SĐT + mật khẩu, token Bearer), tìm người theo SĐT và danh sách người thân của người giám hộ. Mật khẩu mọi tài khoản seed: `waterpeach-demo`.",
+      "item": [
+        {
+          "name": "5.1 Bác Minh đăng nhập",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"0901 234 567\",\n  \"password\": \"waterpeach-demo\",\n  \"role\": \"victim\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.collectionVariables.set('access_token', b.access_token);",
+                  "pm.test('victim user', () => pm.expect(b.user.user_id).to.eql('usr_minh_01'));",
+                  "pm.test('no balance in login', () => pm.expect(pm.response.text()).to.not.include('balance'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.2 Tài khoản hiện tại (/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('me = Bác Minh', () => pm.expect(b.name).to.eql('Bác Minh'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.3 Sai trang đăng nhập → 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"0901234567\",\n  \"password\": \"waterpeach-demo\",\n  \"role\": \"guardian\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('ROLE_MISMATCH', () => pm.expect(pm.response.json().error_code).to.eql('ROLE_MISMATCH'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.4 Sai mật khẩu → 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"0901234567\",\n  \"password\": \"sai-mat-khau\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('INVALID_CREDENTIALS', () => pm.expect(pm.response.json().error_code).to.eql('INVALID_CREDENTIALS'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.5 Đăng ký người được bảo vệ mới",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Bà Tư\",\n  \"phone\": \"0933 111 222\",\n  \"password\": \"matkhau123\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test('victim role', () => pm.expect(b.user.role).to.eql('victim'));",
+                  "pm.test('phone normalized', () => pm.expect(b.user.phone).to.eql('0933111222'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.6 Đăng ký trùng SĐT → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Bà Tư\",\n  \"phone\": \"0933111222\",\n  \"password\": \"matkhau123\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('PHONE_IN_USE', () => pm.expect(pm.response.json().error_code).to.eql('PHONE_IN_USE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.7 Tìm SĐT Anh Nam (đã trong vòng tròn của Bác Minh)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/users/search?phone=0987 001 122&victim_id={{victim_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "phone",
+                  "value": "0987 001 122"
+                },
+                {
+                  "key": "victim_id",
+                  "value": "{{victim_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('found Anh Nam', () => pm.expect(b.user.name).to.eql('Anh Nam'));",
+                  "pm.test('already in circle', () => { pm.expect(b.already_in_circle).to.be.true; pm.expect(b.can_add_as_guardian).to.be.false; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.8 Tìm SĐT chưa có tài khoản",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/users/search?phone=0912999888&victim_id={{victim_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "phone",
+                  "value": "0912999888"
+                },
+                {
+                  "key": "victim_id",
+                  "value": "{{victim_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('not found but can add', () => { pm.expect(b.found).to.be.false; pm.expect(b.can_add_as_guardian).to.be.true; });",
+                  "pm.test('hint shown', () => pm.expect(b.hint).to.not.be.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.9 Người thân của Anh Nam",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/guardian/protected-members?guardian_id={{guardian_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "guardian",
+                "protected-members"
+              ],
+              "query": [
+                {
+                  "key": "guardian_id",
+                  "value": "{{guardian_id}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('protects Bác Minh', () => pm.expect(b.members.map(m => m.victim_id)).to.include('usr_minh_01'));",
+                  "pm.test('no balance', () => pm.expect(pm.response.text()).to.not.include('balance'));"
                 ]
               }
             }
