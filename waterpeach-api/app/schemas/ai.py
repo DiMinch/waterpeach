@@ -246,6 +246,10 @@ class OpsCopilotBrief(BaseModel):
     confidence_score: float = Field(..., ge=0.0, le=1.0)
     operator_answer: str = ""
     deescalation_copilot: DeescalationCopilot
+    suggested_followups: list[str] = Field(
+        default_factory=list,
+        description="3 câu hỏi gợi ý tiếp theo ngắn gọn cho nhân viên, thay đổi theo diễn biến hội thoại",
+    )
     used_fallback: bool = False
 
 
@@ -316,3 +320,7 @@ class LLMOpsCopilotOutput(BaseModel):
     confidence_score: float = Field(..., ge=0.0, le=1.0)
     operator_answer: str = ""
     deescalation_copilot: DeescalationCopilot
+    suggested_followups: list[str] = Field(
+        default_factory=list,
+        description="3 câu hỏi gợi ý tiếp theo ngắn gọn bằng tiếng Việt, phù hợp lượt trả lời vừa xong và không lặp lại câu nhân viên đã hỏi",
+    )

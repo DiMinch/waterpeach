@@ -12,6 +12,7 @@ from app.core.auth import hash_password, issue_token, verify_password
 from app.core.config import get_settings
 from app.core.errors import bad_request, conflict, forbidden, unauthorized
 from app.models import FamilyLink, User, new_id
+from app.schemas.ai import VictimAgeGroup
 from app.schemas.auth import (
     AuthResponse,
     AuthUser,
@@ -25,6 +26,18 @@ from app.services.transaction_service import get_user
 
 _PHONE_RE = re.compile(r"^0\d{9,10}$")
 _INVALID_LOGIN = "Số điện thoại hoặc mật khẩu không đúng"
+
+
+def classify_age_group(birth_year: int, *, now_year: int | None = None) -> VictimAgeGroup:
+    """Map birth year to the corresponding AI protection tone bracket."""
+    age = (now_year or datetime.now(UTC).year) - birth_year
+    if age < 18:
+        return VictimAgeGroup.UNDER_18
+    if age <= 25:
+        return VictimAgeGroup.STUDENT_18_25
+    if age < 55:
+        return VictimAgeGroup.ADULT_26_55
+    return VictimAgeGroup.SENIOR_55_PLUS
 
 
 def normalize_phone(raw: str) -> str:
@@ -65,20 +78,41 @@ async def _find_by_phone(db: AsyncSession, phone: str) -> User | None:
 
 
 async def register_victim(db: AsyncSession, req: RegisterRequest) -> AuthResponse:
+    if req.role == UserRole.FRAUD_OPS:
+        raise bad_request(
+            "INVALID_ROLE",
+            "Tài khoản nhân viên Fraud Ops do tổ chức tài chính cấp nội bộ",
+        )
     phone = normalize_phone(req.phone)
     if not is_valid_phone(phone):
         raise bad_request("INVALID_PHONE", "Số điện thoại không hợp lệ")
-    if await _find_by_phone(db, phone) is not None:
+    resolved_age_group = (
+        classify_age_group(req.birth_year)
+        if req.birth_year is not None
+        else req.age_group
+    )
+    existing = await _find_by_phone(db, phone)
+    if existing is not None:
+        if existing.password_hash is None and existing.role == req.role.value:
+            existing.name = req.name.strip()
+            existing.age_group = resolved_age_group.value
+            existing.password_hash = hash_password(req.password)
+            await db.commit()
+            return _session(existing)
         raise conflict("PHONE_IN_USE", "Số điện thoại này đã có tài khoản, vui lòng đăng nhập")
     user = User(
         id=new_id("usr"),
         name=req.name.strip(),
-        role=UserRole.VICTIM.value,
+        role=req.role.value,
         phone=phone,
         account_number="10" + "".join(secrets.choice("0123456789") for _ in range(8)),
         bank_name="MoMo",
-        balance=get_settings().REGISTER_STARTING_BALANCE,
-        age_group=req.age_group.value,
+        balance=(
+            get_settings().REGISTER_STARTING_BALANCE
+            if req.role == UserRole.VICTIM
+            else 0
+        ),
+        age_group=resolved_age_group.value,
         password_hash=hash_password(req.password),
     )
     db.add(user)

@@ -78,5 +78,6 @@ async def generate_ops_copilot_brief(
         confidence_score=parsed.confidence_score,
         operator_answer=parsed.operator_answer or parsed.case_summary,
         deescalation_copilot=parsed.deescalation_copilot,
+        suggested_followups=[q.strip() for q in parsed.suggested_followups if q.strip()][:3],
         used_fallback=used_fallback,
     )

@@ -236,6 +236,95 @@ def _normalize_question(raw_question: str | None) -> str:
     return norm
 
 
+def _build_copilot_followups(request: OpsCopilotRequest, recommended_action: str) -> list[str]:
+    """Produce 3 context-aware, non-repeating Vietnamese follow-up prompts for Fraud Ops."""
+    asked = [
+        _normalize_question(msg.content)
+        for msg in request.chat_history
+        if msg.role == "user"
+    ]
+    if request.operator_question:
+        asked.append(_normalize_question(request.operator_question))
+
+    candidates: list[tuple[tuple[str, ...], str]] = []
+    last_q = asked[-1] if asked else ""
+
+    if any(k in last_q for k in ("diem", "rui ro", "dau hieu", "vi sao", "tai sao")):
+        candidates.extend(
+            [
+                (("tai khoan", "stk", "nguoi nhan", "blacklist"), "Đối chiếu STK nhận và báo cáo trùng khớp trong mạng lưới"),
+                (("xu ly", "chan", "mo khoa", "nen"), f"So sánh nên chặn hay mở khóa cho {request.victim_name}"),
+                (("kich ban", "goi dien", "tran an"), f"Viết kịch bản gọi điện trấn an {request.victim_name}"),
+            ]
+        )
+    elif any(k in last_q for k in ("goi dien", "kich ban", "tran an", "noi gi", "cau hoi")):
+        candidates.extend(
+            [
+                (("sms", "tin nhan"), "Soạn tin nhắn SMS hướng dẫn khẩn cấp cho khách hàng"),
+                (("gia dinh", "nguoi than"), "Nên phối hợp thêm gì với người giám hộ trước khi chốt?"),
+                (("xu ly", "chan", "tiep theo", "phuong an khac"), "Nếu khách hàng vẫn kiên quyết chuyển tiền thì xử lý sao?"),
+            ]
+        )
+    elif any(k in last_q for k in ("nguoi nhan", "tai khoan", "stk", "blacklist")):
+        candidates.extend(
+            [
+                (("chan", "xac nhan gian lan", "luu y"), "Điều kiện cần để đưa STK này vào Threat Blacklist"),
+                (("kich ban", "goi dien", "tran an"), f"Gợi ý 3 câu hỏi xác minh khi gọi cho {request.victim_name}"),
+                (("bao cao", "ho so", "export"), "Tóm tắt căn cứ đưa vào báo cáo tra soát"),
+            ]
+        )
+
+    if request.guardian_decision == GuardianDecision.APPROVE_SAFE:
+        candidates.extend(
+            [
+                (("giai ngan", "mo khoa", "dong ho so"), "Cần kiểm tra điều kiện cuối nào trước khi mở khóa?"),
+                (("gia dinh", "nguoi than"), "Gợi ý nội dung xác nhận lại với người thân"),
+                (("bao cao", "ghi chu"), "Tóm tắt ngắn gọn để lưu ghi chú false-positive"),
+            ]
+        )
+    elif recommended_action == "confirm_fraud_and_blacklist":
+        candidates.extend(
+            [
+                (("chan", "blacklist", "danh sach den"), "Cần kiểm tra gì trước khi chốt chặn & thêm Blacklist?"),
+                (("kich ban", "goi dien", "tran an"), f"Gợi ý kịch bản gọi trấn an {request.victim_name}"),
+                (("tai khoan", "stk", "nguoi nhan"), "Đánh giá độ rủi ro của tài khoản nhận này"),
+                (("bao cao", "ho so"), "Tổng hợp lý do bằng chứng để xuất báo cáo tra soát"),
+            ]
+        )
+    else:
+        candidates.extend(
+            [
+                (("dau hieu", "diem", "rui ro"), "Phân tích chi tiết các tín hiệu làm tăng điểm rủi ro"),
+                (("kich ban", "goi dien", "cau hoi"), "Gợi ý 3 câu hỏi xác minh khéo léo qua điện thoại"),
+                (("phuong an khac", "cach nao khac", "lua chon"), "Có phương án xử lý thận trọng nào khác không?"),
+                (("sms", "tin nhan"), "Soạn SMS nhắc khách hàng kiểm tra lại trước khi chuyển"),
+            ]
+        )
+
+    selected: list[str] = []
+    for keywords, text in candidates:
+        norm_text = _normalize_question(text)
+        already_covered = any(
+            norm_text == prev or any(kw in prev for kw in keywords) for prev in asked
+        )
+        if not already_covered and text not in selected:
+            selected.append(text)
+        if len(selected) == 3:
+            break
+
+    fallback_pool = [
+        "Tổng hợp điểm chốt cần lưu ý trước khi đóng vụ việc",
+        "Đề xuất bước phối hợp tiếp theo với người giám hộ",
+        "Những rủi ro tái diễn cần cảnh báo cho khách hàng",
+    ]
+    for item in fallback_pool:
+        if len(selected) == 3:
+            break
+        if _normalize_question(item) not in asked and item not in selected:
+            selected.append(item)
+    return selected[:3]
+
+
 def fallback_ops_copilot(request: OpsCopilotRequest) -> LLMOpsCopilotOutput:
     """Deterministic fallback for Engine 3 (Ops Copilot) with adaptive persona script."""
     pronoun, _ = describe_persona_tone(request.persona_context)
@@ -273,6 +362,7 @@ def fallback_ops_copilot(request: OpsCopilotRequest) -> LLMOpsCopilotOutput:
                     "Bạn có nhận được tin nhắn lạ nào đi kèm giao dịch này không?",
                 ],
             ),
+            suggested_followups=_build_copilot_followups(request, "auto_resolve_false_positive"),
         )
 
     is_flagged = request.guardian_decision == GuardianDecision.FLAG_SCAM
@@ -385,9 +475,14 @@ def fallback_ops_copilot(request: OpsCopilotRequest) -> LLMOpsCopilotOutput:
             f"Dữ liệu hiện có ghi nhận điểm rủi ro {request.ai_risk_score}/100. {case_summary} "
             "Hãy đối chiếu thêm bằng chứng và phản hồi của gia đình trước khi kết luận."
         )
+    recommended_action = (
+        "confirm_fraud_and_blacklist"
+        if is_flagged or request.ai_risk_score >= 75
+        else "hold_and_call_customer"
+    )
     return LLMOpsCopilotOutput(
         case_summary=case_summary,
-        recommended_action="confirm_fraud_and_blacklist" if is_flagged or request.ai_risk_score >= 75 else "hold_and_call_customer",
+        recommended_action=recommended_action,
         confidence_score=0.96 if is_flagged else 0.85,
         operator_answer=operator_answer,
         deescalation_copilot=DeescalationCopilot(
@@ -401,4 +496,5 @@ def fallback_ops_copilot(request: OpsCopilotRequest) -> LLMOpsCopilotOutput:
             ),
             verification_questions=verification_questions,
         ),
+        suggested_followups=_build_copilot_followups(request, recommended_action),
     )

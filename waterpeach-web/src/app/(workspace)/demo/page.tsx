@@ -17,7 +17,7 @@ export default function DemoSplitViewPage() {
   const [busy, setBusy] = useState(false);
 
   const [apiKey, setApiKey] = useState("wp_dev_b2b_api_key");
-  const [partnerRef, setPartnerRef] = useState("MOMO-SDK-2026-001");
+  const [partnerRef, setPartnerRef] = useState("PARTNER-SDK-2026-001");
   const [senderId, setSenderId] = useState("usr_minh_01");
   const [recipientName, setRecipientName] = useState("NGUYEN VAN A");
   const [recipientAccount, setRecipientAccount] = useState("190388889999");

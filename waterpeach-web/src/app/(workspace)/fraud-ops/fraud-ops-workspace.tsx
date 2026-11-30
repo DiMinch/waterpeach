@@ -9,9 +9,9 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Download,
   FileSearch,
   FileText,
-  KeyRound,
   LockKeyhole,
   LogOut,
   Menu,
@@ -29,6 +29,7 @@ import type {
   BlacklistEntry,
   BlacklistListResponse,
   EntityType,
+  Incident,
   IncidentQueueResponse,
   IncidentBrief,
   OpsAction,
@@ -72,6 +73,11 @@ const scamPatternText = (pattern: string) =>
     }) as Record<string, string>
   )[pattern] ?? "Chưa phân loại";
 
+type CopilotCandidate = Pick<
+  Incident,
+  "tx_id" | "victim_name" | "amount" | "recipient_name" | "ai_risk_score"
+>;
+
 type CopilotMessage = {
   id: string;
   txId: string;
@@ -80,7 +86,72 @@ type CopilotMessage = {
   detail?: string;
   error?: boolean;
   usedFallback?: boolean;
+  suggestedFollowups?: string[];
 };
+
+function getDynamicCopilotPrompts(tx: Tx, chat: CopilotMessage[]): string[] {
+  const asked = chat
+    .filter((message) => message.role === "user")
+    .map((message) => message.content.trim().toLowerCase());
+
+  const latestAssistant = [...chat]
+    .reverse()
+    .find(
+      (message) =>
+        message.role === "assistant" &&
+        !message.error &&
+        (message.suggestedFollowups?.length ?? 0) > 0,
+    );
+
+  const collected: string[] = [];
+  if (latestAssistant?.suggestedFollowups) {
+    for (const suggestion of latestAssistant.suggestedFollowups) {
+      const cleaned = suggestion.trim();
+      if (
+        cleaned &&
+        !asked.includes(cleaned.toLowerCase()) &&
+        !collected.includes(cleaned)
+      ) {
+        collected.push(cleaned);
+      }
+      if (collected.length === 3) break;
+    }
+  }
+
+  const contextPool: string[] =
+    tx.decision === "approve_safe"
+      ? [
+          "Cần kiểm tra điều kiện cuối nào trước khi mở khóa?",
+          "Gợi ý nội dung xác nhận lại với người thân",
+          "Tóm tắt ngắn gọn để lưu ghi chú false-positive",
+          "Liệu tài khoản nhận có dấu hiệu rủi ro tiềm ẩn nào khác không?",
+        ]
+      : tx.decision === "flag_scam" || tx.score >= 85
+        ? [
+            "Cần kiểm tra gì trước khi chốt chặn & thêm Blacklist?",
+            `Gợi ý kịch bản gọi trấn an ${tx.senderName ?? "khách hàng"}`,
+            "Đánh giá độ rủi ro của tài khoản nhận này",
+            "Tổng hợp lý do bằng chứng để xuất báo cáo tra soát",
+          ]
+        : [
+            "Phân tích dấu hiệu lừa đảo chính trong vụ việc này",
+            "Nên chặn hay mở khóa giao dịch này?",
+            "Gợi ý 3 câu hỏi xác minh khi gọi điện cho khách hàng",
+            "Có phương án xử lý thận trọng nào khác không?",
+          ];
+
+  for (const fallbackPrompt of contextPool) {
+    if (collected.length >= 3) break;
+    if (
+      !asked.includes(fallbackPrompt.toLowerCase()) &&
+      !collected.includes(fallbackPrompt)
+    ) {
+      collected.push(fallbackPrompt);
+    }
+  }
+
+  return collected.slice(0, 3);
+}
 
 export function FraudOpsWorkspace({
   data,
@@ -157,26 +228,331 @@ export function FraudOpsWorkspace({
     null,
   );
   const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotSearch, setCopilotSearch] = useState("");
+  const [copilotCandidates, setCopilotCandidates] = useState<{
+    items: CopilotCandidate[];
+    total: number;
+    loading: boolean;
+  }>({ items: [], total: 0, loading: false });
   const [actionLoading, setActionLoading] = useState(false);
   const [opsStats, setOpsStats] = useState<IncidentQueueResponse["stats"] | null>(null);
+  const [queuePage, setQueuePage] = useState(1);
+  const QUEUE_PAGE_SIZE = 8;
   const count = data.transactions.length;
   const [script, setScript] = useState(
     "Chào bác Minh, cháu là Linh từ bộ phận Bảo vệ Khách hàng. Giao dịch của bác đang được tạm giữ để bảo vệ tài sản. Bác vui lòng ngắt cuộc gọi hiện tại và gọi cho người thân bằng số đã lưu để xác minh nhé.",
   );
+  const allIncidents = [...data.transactions].sort((a, b) => b.score - a.score);
+  const searchTerm = query.trim().toLowerCase();
+  const searchMatches = searchTerm
+    ? allIncidents
+        .filter((tx) =>
+          `${tx.id} ${tx.recipient} ${tx.senderName ?? ""} ${tx.account} ${tx.note}`
+            .toLowerCase()
+            .includes(searchTerm),
+        )
+        .slice(0, 6)
+    : [];
   const filtered = incidents.filter(
     (tx) =>
-      (riskFilter === "all" ||
-        (riskFilter === "critical"
-          ? tx.score >= 85
-          : riskFilter === "high"
-            ? tx.score >= 60 && tx.score < 85
-            : riskFilter === "medium"
-              ? tx.score >= 35 && tx.score < 60
-              : tx.score < 35)),
+      riskFilter === "all" ||
+      (riskFilter === "critical"
+        ? tx.score >= 85
+        : riskFilter === "high"
+          ? tx.score >= 60 && tx.score < 85
+          : riskFilter === "medium"
+            ? tx.score >= 35 && tx.score < 60
+            : tx.score < 35),
+  );
+  const totalQueuePages = Math.max(
+    1,
+    Math.ceil(filtered.length / QUEUE_PAGE_SIZE),
+  );
+  const safeQueuePage = Math.min(queuePage, totalQueuePages);
+  const queueStartIndex = (safeQueuePage - 1) * QUEUE_PAGE_SIZE;
+  const paginatedIncidents = filtered.slice(
+    queueStartIndex,
+    queueStartIndex + QUEUE_PAGE_SIZE,
   );
   const currentChat = copilotMessages.filter(
     (message) => message.txId === selected?.id,
   );
+
+  function openCopilotForTx(txId: string) {
+    choose(txId);
+    router.push(`/fraud-ops/copilot?tx=${encodeURIComponent(txId)}`);
+    setSidebarOpen(false);
+  }
+
+  function exportFormattedExcelReport() {
+    const xmlEscape = (val: string | number) =>
+      String(val)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+    const riskLevelLabel = (score: number) =>
+      score >= 85
+        ? "Nghiêm trọng"
+        : score >= 60
+          ? "Cao"
+          : score >= 35
+            ? "Trung bình"
+            : "Thấp";
+    const riskStyleId = (score: number) =>
+      score >= 85
+        ? "sRiskCritical"
+        : score >= 60
+          ? "sRiskHigh"
+          : score >= 35
+            ? "sRiskMedium"
+            : "sRiskLow";
+    const decisionText = (decision: Tx["decision"]) =>
+      decision === "flag_scam"
+        ? "Báo lừa đảo"
+        : decision === "approve_safe"
+          ? "Xác nhận an toàn"
+          : decision === "hold_verify"
+            ? "Cần xác minh thêm"
+            : "Đang chờ";
+
+    const totalVnd = allIncidents.reduce((sum, tx) => sum + tx.amount, 0);
+    const blockedOrFlagged = allIncidents.filter(
+      (tx) => tx.status === "blocked" || tx.decision === "flag_scam",
+    );
+    const protectedVnd = blockedOrFlagged.reduce((sum, tx) => sum + tx.amount, 0);
+    const resolvedTxs = allIncidents.filter(
+      (tx) =>
+        tx.status === "blocked" ||
+        tx.status === "released" ||
+        tx.status === "completed",
+    );
+    const resolutionRatio = allIncidents.length
+      ? resolvedTxs.length / allIncidents.length
+      : 0;
+    const safeResolvedCount =
+      allIncidents.filter(
+        (tx) => tx.decision === "approve_safe" || tx.status === "released",
+      ).length + (opsStats?.auto_resolved_count ?? 0);
+    const highRiskBacklog = allIncidents.filter(
+      (tx) => tx.status === "cooling_off" && tx.score >= 60,
+    );
+    const backlogVnd = highRiskBacklog.reduce((sum, tx) => sum + tx.amount, 0);
+    const exportedAt = new Date().toLocaleString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
+    });
+
+    const summaryBreakdown = [
+      ["Đang tạm giữ chờ xử lý", allIncidents.filter((tx) => tx.status === "cooling_off")],
+      ["Đã chặn gian lận", allIncidents.filter((tx) => tx.status === "blocked")],
+      ["Đã mở khóa an toàn", allIncidents.filter((tx) => tx.status === "released")],
+      ["Hoàn tất bình thường", allIncidents.filter((tx) => tx.status === "completed")],
+    ] as const;
+
+    const detailRowsXml = allIncidents
+      .map(
+        (tx) => `<Row ss:Height="22">
+          <Cell ss:StyleID="sCell"><Data ss:Type="String">${xmlEscape(tx.id)}</Data></Cell>
+          <Cell ss:StyleID="sCell"><Data ss:Type="String">${xmlEscape(tx.senderName ?? "Khách hàng")}</Data></Cell>
+          <Cell ss:StyleID="sCell"><Data ss:Type="String">${xmlEscape(tx.recipient)}</Data></Cell>
+          <Cell ss:StyleID="sCell"><Data ss:Type="String">${xmlEscape(tx.account)}</Data></Cell>
+          <Cell ss:StyleID="sCell"><Data ss:Type="String">${xmlEscape(tx.bank)}</Data></Cell>
+          <Cell ss:StyleID="sCurrency"><Data ss:Type="Number">${tx.amount}</Data></Cell>
+          <Cell ss:StyleID="sScore"><Data ss:Type="Number">${tx.score}</Data></Cell>
+          <Cell ss:StyleID="${riskStyleId(tx.score)}"><Data ss:Type="String">${xmlEscape(riskLevelLabel(tx.score))}</Data></Cell>
+          <Cell ss:StyleID="sCell"><Data ss:Type="String">${xmlEscape(statusText(tx.status))}</Data></Cell>
+          <Cell ss:StyleID="sCell"><Data ss:Type="String">${xmlEscape(decisionText(tx.decision))}</Data></Cell>
+          <Cell ss:StyleID="sCell"><Data ss:Type="String">${xmlEscape(tx.created)}</Data></Cell>
+        </Row>`,
+      )
+      .join("\n");
+
+    const breakdownXml = summaryBreakdown
+      .map(([label, list]) => {
+        const sumVnd = list.reduce((s, tx) => s + tx.amount, 0);
+        const ratio = allIncidents.length ? list.length / allIncidents.length : 0;
+        return `<Row ss:Height="22">
+          <Cell ss:StyleID="sCell"><Data ss:Type="String">${xmlEscape(label)}</Data></Cell>
+          <Cell ss:StyleID="sScore"><Data ss:Type="Number">${list.length}</Data></Cell>
+          <Cell ss:StyleID="sCurrency"><Data ss:Type="Number">${sumVnd}</Data></Cell>
+          <Cell ss:StyleID="sPercent"><Data ss:Type="Number">${ratio.toFixed(4)}</Data></Cell>
+        </Row>`;
+      })
+      .join("\n");
+
+    const workbookXml = `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+  xmlns:o="urn:schemas-microsoft-com:office:office"
+  xmlns:x="urn:schemas-microsoft-com:office:excel"
+  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Styles>
+    <Style ss:ID="Default" ss:Name="Normal">
+      <Alignment ss:Vertical="Center"/>
+      <Font ss:FontName="Arial" ss:Size="10" ss:Color="#172B4D"/>
+    </Style>
+    <Style ss:ID="sTitle">
+      <Font ss:FontName="Arial" ss:Size="14" ss:Bold="1" ss:Color="#1E40AF"/>
+    </Style>
+    <Style ss:ID="sMeta">
+      <Font ss:FontName="Arial" ss:Size="10" ss:Italic="1" ss:Color="#64748B"/>
+    </Style>
+    <Style ss:ID="sHeader">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center" ss:WrapText="1"/>
+      <Borders>
+        <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#1E3A8A"/>
+      </Borders>
+      <Font ss:FontName="Arial" ss:Size="10" ss:Bold="1" ss:Color="#FFFFFF"/>
+      <Interior ss:Color="#1E40AF" ss:Pattern="Solid"/>
+    </Style>
+    <Style ss:ID="sCell">
+      <Alignment ss:Vertical="Center" ss:WrapText="1"/>
+      <Borders>
+        <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>
+      </Borders>
+    </Style>
+    <Style ss:ID="sCurrency">
+      <Alignment ss:Horizontal="Right" ss:Vertical="Center"/>
+      <Borders>
+        <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>
+      </Borders>
+      <NumberFormat ss:Format="#,##0&quot; ₫&quot;"/>
+    </Style>
+    <Style ss:ID="sPercent">
+      <Alignment ss:Horizontal="Right" ss:Vertical="Center"/>
+      <Borders>
+        <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>
+      </Borders>
+      <NumberFormat ss:Format="0.0%"/>
+    </Style>
+    <Style ss:ID="sScore">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Borders>
+        <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/>
+      </Borders>
+      <Font ss:FontName="Arial" ss:Size="10" ss:Bold="1"/>
+    </Style>
+    <Style ss:ID="sRiskCritical">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+      <Font ss:FontName="Arial" ss:Size="10" ss:Bold="1" ss:Color="#B91C1C"/>
+      <Interior ss:Color="#FEE2E2" ss:Pattern="Solid"/>
+    </Style>
+    <Style ss:ID="sRiskHigh">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+      <Font ss:FontName="Arial" ss:Size="10" ss:Bold="1" ss:Color="#C2410C"/>
+      <Interior ss:Color="#FFEDD5" ss:Pattern="Solid"/>
+    </Style>
+    <Style ss:ID="sRiskMedium">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+      <Font ss:FontName="Arial" ss:Size="10" ss:Bold="1" ss:Color="#A16207"/>
+      <Interior ss:Color="#FEF9C3" ss:Pattern="Solid"/>
+    </Style>
+    <Style ss:ID="sRiskLow">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E2E8F0"/></Borders>
+      <Font ss:FontName="Arial" ss:Size="10" ss:Bold="1" ss:Color="#15803D"/>
+      <Interior ss:Color="#DCFCE7" ss:Pattern="Solid"/>
+    </Style>
+  </Styles>
+  <Worksheet ss:Name="Tong quan hieu qua">
+    <Table>
+      <Column ss:Width="210"/>
+      <Column ss:Width="110"/>
+      <Column ss:Width="150"/>
+      <Column ss:Width="100"/>
+      <Row ss:Height="28">
+        <Cell ss:StyleID="sTitle"><Data ss:Type="String">BÁO CÁO HIỆU QUẢ VẬN HÀNH &amp; PHÒNG CHỐNG GIAN LẬN WATERPEACH</Data></Cell>
+      </Row>
+      <Row ss:Height="20">
+        <Cell ss:StyleID="sMeta"><Data ss:Type="String">Xuất lúc: ${xmlEscape(exportedAt)} · Người xuất: ${xmlEscape(currentUserName)}</Data></Cell>
+      </Row>
+      <Row ss:Height="10"/>
+      <Row ss:Height="24">
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">CHỈ SỐ TÁC ĐỘNG</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">GIÁ TRỊ</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">DIỄN GIẢI</Data></Cell>
+      </Row>
+      <Row ss:Height="22">
+        <Cell ss:StyleID="sCell"><Data ss:Type="String">Tài sản đã bảo vệ</Data></Cell>
+        <Cell ss:StyleID="sCurrency"><Data ss:Type="Number">${protectedVnd}</Data></Cell>
+        <Cell ss:StyleID="sCell"><Data ss:Type="String">${blockedOrFlagged.length} giao dịch rủi ro được ngăn chặn</Data></Cell>
+      </Row>
+      <Row ss:Height="22">
+        <Cell ss:StyleID="sCell"><Data ss:Type="String">Tỷ lệ xử lý dứt điểm</Data></Cell>
+        <Cell ss:StyleID="sPercent"><Data ss:Type="Number">${resolutionRatio.toFixed(4)}</Data></Cell>
+        <Cell ss:StyleID="sCell"><Data ss:Type="String">${resolvedTxs.length}/${allIncidents.length} vụ việc đã đóng</Data></Cell>
+      </Row>
+      <Row ss:Height="22">
+        <Cell ss:StyleID="sCell"><Data ss:Type="String">Xác minh an toàn (giảm báo nhầm FP)</Data></Cell>
+        <Cell ss:StyleID="sScore"><Data ss:Type="Number">${safeResolvedCount}</Data></Cell>
+        <Cell ss:StyleID="sCell"><Data ss:Type="String">Giao dịch hợp lệ được gia đình/Ops mở khóa</Data></Cell>
+      </Row>
+      <Row ss:Height="22">
+        <Cell ss:StyleID="sCell"><Data ss:Type="String">Tồn đọng rủi ro cao cần xử lý</Data></Cell>
+        <Cell ss:StyleID="sCurrency"><Data ss:Type="Number">${backlogVnd}</Data></Cell>
+        <Cell ss:StyleID="sCell"><Data ss:Type="String">${highRiskBacklog.length} vụ việc điểm rủi ro &gt;= 60 đang hạ nhiệt</Data></Cell>
+      </Row>
+      <Row ss:Height="14"/>
+      <Row ss:Height="24">
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">PHÂN TÍCH THEO TRẠNG THÁI</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">SỐ VỤ</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">TỔNG GIÁ TRỊ</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">TỶ LỆ</Data></Cell>
+      </Row>
+      ${breakdownXml}
+      <Row ss:Height="22">
+        <Cell ss:StyleID="sScore"><Data ss:Type="String">Tổng cộng</Data></Cell>
+        <Cell ss:StyleID="sScore"><Data ss:Type="Number">${allIncidents.length}</Data></Cell>
+        <Cell ss:StyleID="sCurrency"><Data ss:Type="Number">${totalVnd}</Data></Cell>
+        <Cell ss:StyleID="sPercent"><Data ss:Type="Number">1</Data></Cell>
+      </Row>
+    </Table>
+  </Worksheet>
+  <Worksheet ss:Name="Chi tiet vu viec">
+    <Table>
+      <Column ss:Width="115"/>
+      <Column ss:Width="120"/>
+      <Column ss:Width="150"/>
+      <Column ss:Width="115"/>
+      <Column ss:Width="115"/>
+      <Column ss:Width="125"/>
+      <Column ss:Width="80"/>
+      <Column ss:Width="105"/>
+      <Column ss:Width="125"/>
+      <Column ss:Width="130"/>
+      <Column ss:Width="120"/>
+      <Row ss:Height="26">
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">MÃ VỤ VIỆC</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">KHÁCH HÀNG</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">NGƯỜI NHẬN</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">STK NHẬN</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">NGÂN HÀNG</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">SỐ TIỀN (VNĐ)</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">ĐIỂM RỦI RO</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">MỨC ĐỘ</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">TRẠNG THÁI</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">PHẢN HỒI GIA ĐÌNH</Data></Cell>
+        <Cell ss:StyleID="sHeader"><Data ss:Type="String">THỜI GIAN</Data></Cell>
+      </Row>
+      ${detailRowsXml}
+    </Table>
+  </Worksheet>
+</Workbook>`;
+
+    const blob = new Blob([`\uFEFF${workbookXml}`], {
+      type: "application/vnd.ms-excel;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "waterpeach-bao-cao-gian-lan.xls";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
   function navigateTo(section: string) {
     router.push(
       section === "overview" ? "/fraud-ops" : `/fraud-ops/${section}`,
@@ -223,6 +599,77 @@ export function FraudOpsWorkspace({
     });
     return () => { cancelled = true; };
   }, [activePage, apiConnected, incidents.length, onError]);
+  useEffect(() => {
+    if (activePage !== "copilot") return;
+    const txParam = new URLSearchParams(window.location.search).get("tx");
+    if (txParam) {
+      choose(txParam);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePage]);
+
+  useEffect(() => {
+    if (activePage !== "copilot" || !apiConnected) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setCopilotCandidates((prev) => ({ ...prev, loading: true }));
+      const qs = new URLSearchParams({
+        limit: "8",
+        offset: "0",
+      });
+      if (copilotSearch.trim()) {
+        qs.set("q", copilotSearch.trim());
+      }
+      request<IncidentQueueResponse>(`/ops/incidents?${qs.toString()}`)
+        .then((res) => {
+          if (!cancelled) {
+            setCopilotCandidates({
+              items: res.incidents,
+              total: res.total_count ?? res.incidents.length,
+              loading: false,
+            });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setCopilotCandidates((prev) => ({ ...prev, loading: false }));
+          }
+        });
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [activePage, apiConnected, copilotSearch, data.transactions.length]);
+
+  const offlineTerm = copilotSearch.trim().toLowerCase();
+  const offlineMatched = offlineTerm
+    ? allIncidents.filter((tx) =>
+        `${tx.id} ${tx.recipient} ${tx.senderName ?? ""} ${tx.account}`
+          .toLowerCase()
+          .includes(offlineTerm),
+      )
+    : allIncidents;
+  const displayedCopilotCandidates: {
+    items: CopilotCandidate[];
+    total: number;
+    loading: boolean;
+  } = apiConnected
+    ? copilotCandidates
+    : {
+        items: offlineMatched.slice(0, 8).map((tx) => ({
+          tx_id: tx.id,
+          victim_name: tx.senderName ?? "Khách hàng",
+          amount: tx.amount,
+          recipient_name: tx.recipient,
+          ai_risk_score: tx.score,
+        })),
+        total: offlineMatched.length,
+        loading: false,
+      };
+
   useEffect(() => {
     if (activePage !== "threats" && activePage !== "overview") return;
     let cancelled = false;
@@ -327,9 +774,8 @@ export function FraudOpsWorkspace({
       chatLogRef.current.scrollTop = chatLogRef.current.scrollHeight;
   }, [currentChat, copilotLoading]);
 
-  async function askCopilot(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const question = copilotQuestion.trim();
+  async function sendCopilotQuestion(rawQuestion: string) {
+    const question = rawQuestion.trim();
     if (!selected || !question || copilotLoading) return;
     const txId = selected.id;
     const historyPayload = currentChat
@@ -383,6 +829,7 @@ export function FraudOpsWorkspace({
           content: result.operator_answer || result.case_summary,
           detail: `Hướng xử lý: ${actionText(result.recommended_action)} · Độ tin cậy ${Math.round(result.confidence_score * 100)}%`,
           usedFallback: result.used_fallback,
+          suggestedFollowups: result.suggested_followups,
         },
       ]);
     } catch (error) {
@@ -405,6 +852,11 @@ export function FraudOpsWorkspace({
     } finally {
       setCopilotLoading(false);
     }
+  }
+
+  async function askCopilot(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await sendCopilotQuestion(copilotQuestion);
   }
   return (
     <div className="ops-view">
@@ -438,8 +890,8 @@ export function FraudOpsWorkspace({
             >
               <ItemIcon size={19} />
               <span>{label as string}</span>
-              {key === "queue" && filtered.length > 0 && (
-                <b>{filtered.length}</b>
+              {key === "queue" && allIncidents.length > 0 && (
+                <b>{allIncidents.length}</b>
               )}
             </button>
           );
@@ -495,14 +947,79 @@ export function FraudOpsWorkspace({
                       : "Báo cáo xử lý"}
           </b>
         </div>
-        <label>
-          <Search size={17} />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Tìm vụ việc, tài khoản…"
-          />
-        </label>
+        <div className="ops-global-search">
+          <label>
+            <Search size={17} />
+            <input
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setQueuePage(1);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && activePage !== "queue" && query.trim()) {
+                  event.preventDefault();
+                  navigateTo("queue");
+                }
+              }}
+              placeholder="Tìm mã vụ việc, STK, tên khách hàng…"
+            />
+            {query && (
+              <button
+                type="button"
+                className="ops-search-clear"
+                aria-label="Xóa tìm kiếm"
+                onClick={() => {
+                  setQuery("");
+                  setQueuePage(1);
+                }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </label>
+          {searchTerm && activePage !== "queue" && (
+            <div className="ops-search-results" role="region" aria-label="Kết quả tìm kiếm nhanh">
+              <div className="ops-search-results-head">
+                <span>Tìm trong toàn bộ vụ việc</span>
+                <button
+                  type="button"
+                  onClick={() => navigateTo("queue")}
+                  className="ops-context-link"
+                >
+                  Mở hàng đợi
+                </button>
+              </div>
+              {searchMatches.length > 0 ? (
+                searchMatches.map((tx) => (
+                  <button
+                    key={tx.id}
+                    type="button"
+                    className="ops-search-item"
+                    onClick={() => {
+                      setFilter("all");
+                      setRiskFilter("all");
+                      choose(tx.id);
+                      navigateTo("queue");
+                    }}
+                  >
+                    <div>
+                      <b>{tx.id} · {tx.recipient}</b>
+                      <small>{tx.senderName ?? "Khách hàng"} · {tx.account} · {fmt(tx.amount)}</small>
+                    </div>
+                    <span
+                      className={`ops-risk-badge ${tx.score >= 85 ? "critical" : tx.score >= 60 ? "high" : tx.score >= 35 ? "medium" : "low"}`}
+                    >
+                      {tx.score}đ
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <div className="ops-search-empty">Không tìm thấy vụ việc khớp “{query.trim()}”.</div>
+              )}
+            </div>
+          )}
+        </div>
         <span className="ops-ai-status">
           <i />
           Hệ thống AI sẵn sàng
@@ -536,25 +1053,25 @@ export function FraudOpsWorkspace({
           </div>
           <div className="ops-kpi-grid">
             {[
-              ["Tổng số vụ việc", incidents.length, FileSearch],
+              ["Tổng số vụ việc", allIncidents.length, FileSearch],
               [
                 "Rủi ro nghiêm trọng",
-                incidents.filter((tx) => tx.score >= 85).length,
+                allIncidents.filter((tx) => tx.score >= 85).length,
                 ShieldAlert,
               ],
               [
                 "Chờ xem xét",
-                incidents.filter((tx) => tx.status === "cooling_off").length,
+                allIncidents.filter((tx) => tx.status === "cooling_off").length,
                 Activity,
               ],
               [
                 "Đã xác nhận gian lận",
-                incidents.filter((tx) => tx.decision === "flag_scam").length,
+                allIncidents.filter((tx) => tx.decision === "flag_scam").length,
                 ShieldCheck,
               ],
               [
                 "Giao dịch đã chặn",
-                data.transactions.filter((tx) => tx.status === "blocked")
+                allIncidents.filter((tx) => tx.status === "blocked")
                   .length,
                 LockKeyhole,
               ],
@@ -577,27 +1094,27 @@ export function FraudOpsWorkspace({
                 <div>
                   <h3>Phân bố rủi ro</h3>
                 </div>
-                <span>Hàng đợi hiện tại</span>
+                <span>Toàn hệ thống</span>
               </div>
               {[
                 [
                   "Nghiêm trọng",
-                  incidents.filter((tx) => tx.score >= 85).length,
+                  allIncidents.filter((tx) => tx.score >= 85).length,
                   "critical",
                 ],
                 [
                   "Cao",
-                  incidents.filter((tx) => tx.score >= 60 && tx.score < 85)
+                  allIncidents.filter((tx) => tx.score >= 60 && tx.score < 85)
                     .length,
                   "high",
                 ],
                 [
                   "Trung bình",
-                  incidents.filter((tx) => tx.score >= 35 && tx.score < 60)
+                  allIncidents.filter((tx) => tx.score >= 35 && tx.score < 60)
                     .length,
                   "medium",
                 ],
-                ["Thấp", incidents.filter((tx) => tx.score < 35).length, "low"],
+                ["Thấp", allIncidents.filter((tx) => tx.score < 35).length, "low"],
               ].map(([name, total, kind]) => (
                 <div className="ops-risk-row" key={name as string}>
                   <span>{name as string}</span>
@@ -605,7 +1122,7 @@ export function FraudOpsWorkspace({
                     <i
                       className={`risk-bar ${kind}`}
                       style={{
-                        width: `${incidents.length ? Math.max(4, (Number(total) / incidents.length) * 100) : 0}%`,
+                        width: `${allIncidents.length ? Math.max(4, (Number(total) / allIncidents.length) * 100) : 0}%`,
                       }}
                     />
                   </div>
@@ -622,8 +1139,8 @@ export function FraudOpsWorkspace({
                 </div>
               </div>
               <p>
-                {incidents.length
-                  ? `${incidents.filter((tx) => tx.score >= 85).length} vụ việc có mức rủi ro cao hoặc nghiêm trọng đang chờ xử lý. Hãy xem xét vụ việc rủi ro cao nhất và xác minh thông tin người nhận.`
+                {allIncidents.length
+                  ? `${allIncidents.filter((tx) => tx.score >= 85).length} vụ việc có mức rủi ro cao hoặc nghiêm trọng đang cần theo dõi. Hãy mở Trợ lý AI hoặc Hàng đợi để rà soát và xác minh thông tin người nhận.`
                   : "Hiện không có vụ việc nào cần xem xét."}
               </p>
               <button onClick={() => navigateTo("copilot")}>
@@ -654,7 +1171,7 @@ export function FraudOpsWorkspace({
                   </tr>
                 </thead>
                 <tbody>
-                  {incidents.slice(0, 5).map((tx) => (
+                  {allIncidents.slice(0, 5).map((tx) => (
                     <tr
                       key={tx.id}
                       tabIndex={0}
@@ -692,7 +1209,7 @@ export function FraudOpsWorkspace({
                   ))}
                 </tbody>
               </table>
-              {incidents.length === 0 && (
+              {allIncidents.length === 0 && (
                 <div className="ops-empty-state">
                   Chưa có vụ việc để hiển thị.
                 </div>
@@ -944,7 +1461,9 @@ export function FraudOpsWorkspace({
               </span>
               <div>
                 <h2>Trợ lý vận hành AI</h2>
-                <span>Đang hỗ trợ vụ việc {selected?.id ?? "chưa chọn"}</span>
+                <span>
+                  Đang hỗ trợ vụ việc {selected?.id ?? "chưa chọn"}
+                </span>
               </div>
               <button
                 type="button"
@@ -980,13 +1499,13 @@ export function FraudOpsWorkspace({
                   </span>
                   <div className="ops-chat-empty-copy">
                     <b>
-                      {incidents.length
+                      {allIncidents.length
                         ? "Chọn vụ việc cần phân tích"
                         : "Chưa có vụ việc cần xử lý"}
                     </b>
                     <span>
-                      {incidents.length
-                        ? "Chọn một hồ sơ trong hàng đợi để AI phân tích trên dữ liệu thực tế."
+                      {allIncidents.length
+                        ? "Chọn một hồ sơ ở cột Ngữ cảnh vụ việc bên phải (hoặc mở Hàng đợi) để AI phân tích trên dữ liệu thực tế."
                         : "Khi có cảnh báo mới, bạn có thể dùng trợ lý để rà soát rủi ro và xác định bước xử lý."}
                     </span>
                   </div>
@@ -1014,7 +1533,7 @@ export function FraudOpsWorkspace({
                     </article>
                   </div>
                   <button type="button" onClick={() => navigateTo("queue")}>
-                    {incidents.length ? "Chọn vụ việc" : "Mở hàng đợi vụ việc"}
+                    {allIncidents.length ? "Mở hàng đợi vụ việc" : "Mở hàng đợi"}
                     <ChevronRight size={16} />
                   </button>
                 </div>
@@ -1024,11 +1543,12 @@ export function FraudOpsWorkspace({
                   <span className="ops-chat-message-avatar">
                     <Sparkles size={14} />
                   </span>
-                  <div>
+                  <div className="ops-chat-bubble">
                     <b>Trợ lý Waterpeach</b>
                     <p>
-                      Tôi đã nạp ngữ cảnh vụ việc {selected.id}. Bạn có thể hỏi
-                      về điểm rủi ro, dấu hiệu gian lận hoặc bước xử lý phù hợp.
+                      Tôi đã nạp ngữ cảnh vụ việc {selected.id} ({selected.recipient} ·{" "}
+                      {fmt(selected.amount)}). Bạn có thể chọn câu hỏi gợi ý bên dưới hoặc
+                      nhập câu hỏi về điểm rủi ro, dấu hiệu gian lận và bước xử lý.
                     </p>
                   </div>
                 </article>
@@ -1072,6 +1592,20 @@ export function FraudOpsWorkspace({
                 </article>
               )}
             </div>
+            {selected && (
+              <div className="ops-chat-prompts" aria-label="Câu hỏi gợi ý tiếp theo">
+                {getDynamicCopilotPrompts(selected, currentChat).map((promptText) => (
+                  <button
+                    key={promptText}
+                    type="button"
+                    disabled={copilotLoading}
+                    onClick={() => void sendCopilotQuestion(promptText)}
+                  >
+                    {promptText}
+                  </button>
+                ))}
+              </div>
+            )}
             <form className="ops-chat-composer" onSubmit={askCopilot}>
               <textarea
                 value={copilotQuestion}
@@ -1085,7 +1619,7 @@ export function FraudOpsWorkspace({
                 placeholder={
                   selected
                     ? "Nhập câu hỏi về vụ việc…"
-                    : "Chọn vụ việc trước khi trò chuyện"
+                    : "Chọn vụ việc ở cột bên phải trước khi trò chuyện"
                 }
                 rows={2}
                 disabled={!selected || copilotLoading}
@@ -1107,6 +1641,61 @@ export function FraudOpsWorkspace({
           </div>
           <aside className="ops-card ops-copilot-context">
             <h3>Ngữ cảnh vụ việc</h3>
+            <div className="ops-copilot-context-picker">
+              <div className="ops-copilot-picker-head">
+                <label htmlFor="copilot-tx-search">Tìm vụ việc làm ngữ cảnh</label>
+                <span>
+                  {displayedCopilotCandidates.loading
+                    ? "Đang tìm…"
+                    : `Hiển thị ${displayedCopilotCandidates.items.length}/${displayedCopilotCandidates.total}`}
+                </span>
+              </div>
+              <div className="ops-copilot-search-wrap">
+                <Search size={14} />
+                <input
+                  id="copilot-tx-search"
+                  value={copilotSearch}
+                  onChange={(event) => setCopilotSearch(event.target.value)}
+                  placeholder="Tìm mã vụ, STK, khách hàng…"
+                />
+                {copilotSearch && (
+                  <button
+                    type="button"
+                    aria-label="Xóa từ khóa tìm vụ việc"
+                    onClick={() => setCopilotSearch("")}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+              <div className="ops-copilot-candidate-list" role="listbox" aria-label="Danh sách vụ việc khớp">
+                {displayedCopilotCandidates.items.map((item) => (
+                  <button
+                    key={item.tx_id}
+                    type="button"
+                    role="option"
+                    aria-selected={selected?.id === item.tx_id}
+                    className={`ops-copilot-candidate ${selected?.id === item.tx_id ? "is-selected" : ""}`}
+                    onClick={() => choose(item.tx_id)}
+                  >
+                    <div>
+                      <b>{item.tx_id} · {item.recipient_name}</b>
+                      <small>{item.victim_name} · {fmt(item.amount)}</small>
+                    </div>
+                    <span
+                      className={`ops-risk-badge ${item.ai_risk_score >= 85 ? "critical" : item.ai_risk_score >= 60 ? "high" : item.ai_risk_score >= 35 ? "medium" : "low"}`}
+                    >
+                      {item.ai_risk_score}đ
+                    </span>
+                  </button>
+                ))}
+                {!displayedCopilotCandidates.loading && displayedCopilotCandidates.items.length === 0 && (
+                  <div className="ops-copilot-candidate-empty">
+                    Không tìm thấy vụ việc khớp “{copilotSearch.trim()}”.
+                  </div>
+                )}
+              </div>
+            </div>
             {selected ? (
               <>
                 <b>{selected.recipient}</b>
@@ -1129,12 +1718,19 @@ export function FraudOpsWorkspace({
                         ? "Yêu cầu xác minh thêm"
                         : "Đang chờ phản hồi"}
                 </p>
+                <button
+                  type="button"
+                  className="ops-context-link"
+                  onClick={() => navigateTo("queue")}
+                >
+                  Mở hồ sơ trong Hàng đợi <ChevronRight size={15} />
+                </button>
               </>
             ) : (
               <div className="ops-copilot-context-empty">
                 <p>
-                  Chọn hồ sơ trong hàng đợi để xem thông tin giao dịch, mức rủi
-                  ro và phản hồi gia đình tại đây.
+                  Chọn hồ sơ từ danh sách trên hoặc trong hàng đợi để xem thông
+                  tin giao dịch, mức rủi ro và phản hồi gia đình tại đây.
                 </p>
                 <ol>
                   <li>Chọn một vụ việc đang mở</li>
@@ -1142,6 +1738,7 @@ export function FraudOpsWorkspace({
                   <li>Rà soát đề xuất trước khi thao tác</li>
                 </ol>
                 <button
+                  type="button"
                   className="ops-context-link"
                   onClick={() => navigateTo("queue")}
                 >
@@ -1152,73 +1749,233 @@ export function FraudOpsWorkspace({
           </aside>
         </section>
       )}
-      {/* Báo cáo xử lý: KPI và tổng hợp phân bố mức rủi ro. */}
-      {activePage === "reports" && (
-        <section className="ops-reports">
-          <div className="ops-page-heading">
-            <div>
-              <h2>Báo cáo xử lý vụ việc</h2>
-            </div>
-          </div>
-          <div className="ops-kpi-grid reports-kpis">
-            {[
-              ["Tổng số vụ việc", incidents.length],
-              [
-                "Gian lận đã xác nhận",
-                incidents.filter((tx) => tx.decision === "flag_scam").length + (opsStats?.auto_resolved_count ?? 0),
-              ],
-              [
-                "Đã xác nhận an toàn",
-                incidents.filter((tx) => tx.decision === "approve_safe").length,
-              ],
-              [
-                "Giao dịch đã chặn",
-                data.transactions.filter((tx) => tx.status === "blocked")
-                  .length,
-              ],
-            ].map(([label, value]) => (
-              <article className="ops-kpi" key={label as string}>
-                <span className="ops-kpi-label">{label as string}</span>
-                <b>{value as number}</b>
-              </article>
-            ))}
-          </div>
-          <section className="ops-card">
-            <div className="ops-card-heading">
+      {/* Báo cáo xử lý: phân tích hiệu quả bảo vệ tài sản, tồn đọng và action items. */}
+      {activePage === "reports" && (() => {
+        const totalVnd = allIncidents.reduce((sum, tx) => sum + tx.amount, 0);
+        const blockedOrFlagged = allIncidents.filter(
+          (tx) => tx.status === "blocked" || tx.decision === "flag_scam",
+        );
+        const protectedVnd = blockedOrFlagged.reduce((sum, tx) => sum + tx.amount, 0);
+        const resolvedTxs = allIncidents.filter(
+          (tx) =>
+            tx.status === "blocked" ||
+            tx.status === "released" ||
+            tx.status === "completed",
+        );
+        const resolutionRate = allIncidents.length
+          ? Math.round((resolvedTxs.length / allIncidents.length) * 100)
+          : 0;
+        const safeResolved = allIncidents.filter(
+          (tx) => tx.decision === "approve_safe" || tx.status === "released",
+        );
+        const criticalBacklog = allIncidents.filter(
+          (tx) => tx.status === "cooling_off" && tx.score >= 85,
+        );
+        const flaggedUnblocked = allIncidents.filter(
+          (tx) => tx.decision === "flag_scam" && tx.status === "cooling_off",
+        );
+        const pendingGuardian = allIncidents.filter(
+          (tx) => tx.status === "cooling_off" && tx.decision === "pending",
+        );
+        const highRiskBacklog = allIncidents.filter(
+          (tx) => tx.status === "cooling_off" && tx.score >= 60,
+        );
+        const backlogVnd = highRiskBacklog.reduce((sum, tx) => sum + tx.amount, 0);
+        const breakdownRows = [
+          [
+            "Đang tạm giữ chờ xử lý",
+            allIncidents.filter((tx) => tx.status === "cooling_off"),
+          ],
+          [
+            "Đã chặn gian lận",
+            allIncidents.filter((tx) => tx.status === "blocked"),
+          ],
+          [
+            "Đã mở khóa an toàn",
+            allIncidents.filter((tx) => tx.status === "released"),
+          ],
+          [
+            "Hoàn tất bình thường",
+            allIncidents.filter((tx) => tx.status === "completed"),
+          ],
+        ] as const;
+
+        return (
+          <section className="ops-reports">
+            <div className="ops-page-heading">
               <div>
-                <h3>Phân bố điểm rủi ro</h3>
+                <h2>Báo cáo hiệu quả &amp; Tồn đọng xử lý</h2>
+                <p className="ops-reports-subtitle">
+                  Đánh giá giá trị tài sản được bảo vệ, tỷ lệ giảm báo nhầm và danh
+                  sách việc cần xử lý ngay.
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={exportFormattedExcelReport}
+                className="ops-primary-action"
+              >
+                <Download size={16} /> Xuất báo cáo Excel (.xls)
+              </button>
             </div>
-            {["Nghiêm trọng", "Cao", "Trung bình", "Thấp"].map(
-              (risk, index) => {
-                const n = incidents.filter((tx) =>
-                  index === 0
-                    ? tx.score >= 85
-                    : index === 1
-                      ? tx.score >= 60 && tx.score < 85
-                      : index === 2
-                        ? tx.score >= 35 && tx.score < 60
-                        : tx.score < 35,
-                ).length;
-                return (
-                  <div className="ops-risk-row" key={risk}>
-                    <span>{risk}</span>
-                    <div>
-                      <i
-                        className={`risk-bar ${["critical", "high", "medium", "low"][index]}`}
-                        style={{
-                          width: `${incidents.length ? Math.max(4, (n / incidents.length) * 100) : 0}%`,
-                        }}
-                      />
-                    </div>
-                    <b>{n}</b>
+            <div className="ops-kpi-grid reports-kpis">
+              <article className="ops-kpi">
+                <span className="ops-kpi-label">Tài sản đã bảo vệ</span>
+                <b>{fmt(protectedVnd)}</b>
+                <small>{blockedOrFlagged.length} giao dịch rủi ro được ngăn chặn</small>
+              </article>
+              <article className="ops-kpi">
+                <span className="ops-kpi-label">Tỷ lệ xử lý dứt điểm</span>
+                <b>{resolutionRate}%</b>
+                <small>
+                  {resolvedTxs.length}/{allIncidents.length} vụ việc đã đóng
+                </small>
+              </article>
+              <article className="ops-kpi">
+                <span className="ops-kpi-label">Xác minh an toàn (giảm FP)</span>
+                <b>{safeResolved.length + (opsStats?.auto_resolved_count ?? 0)}</b>
+                <small>
+                  Giao dịch hợp lệ được gia đình/Ops mở khóa kịp thời
+                </small>
+              </article>
+              <article className="ops-kpi">
+                <span className="ops-kpi-label">Tồn đọng rủi ro cao</span>
+                <b>{highRiskBacklog.length} vụ</b>
+                <small>Giá trị chờ xác minh: {fmt(backlogVnd)}</small>
+              </article>
+            </div>
+            <div className="ops-reports-grid">
+              <section className="ops-card">
+                <div className="ops-card-heading">
+                  <div>
+                    <h3>Hành động ưu tiên cần xử lý</h3>
                   </div>
-                );
-              },
-            )}
+                  <span>Workable Action Items</span>
+                </div>
+                <div className="ops-action-items">
+                  {flaggedUnblocked.length > 0 && (
+                    <div className="ops-action-item">
+                      <div className="ops-action-item-body">
+                        <span className="ops-action-priority critical">KHẨN CẤP</span>
+                        <b>
+                          {flaggedUnblocked.length} giao dịch gia đình đã báo lừa đảo nhưng chưa chốt chặn
+                        </b>
+                        <p>
+                          Tổng giá trị {fmt(flaggedUnblocked.reduce((s, t) => s + t.amount, 0))}.
+                          Cần xác nhận chặn vĩnh viễn và đưa STK vào Threat Blacklist.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="ops-action-item-btn"
+                        onClick={() => {
+                          setFilter("active");
+                          setRiskFilter("all");
+                          choose(flaggedUnblocked[0].id);
+                          navigateTo("queue");
+                        }}
+                      >
+                        Xem &amp; chặn ngay <ChevronRight size={15} />
+                      </button>
+                    </div>
+                  )}
+                  {criticalBacklog.length > 0 && (
+                    <div className="ops-action-item">
+                      <div className="ops-action-item-body">
+                        <span className="ops-action-priority high">ƯU TIÊN CAO</span>
+                        <b>
+                          {criticalBacklog.length} vụ việc điểm rủi ro ≥ 85 đang trong thời gian hạ nhiệt
+                        </b>
+                        <p>
+                          Tổng giá trị {fmt(criticalBacklog.reduce((s, t) => s + t.amount, 0))}.
+                          Cần rà soát kịch bản gọi trấn an khách hàng hoặc liên hệ người giám hộ.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="ops-action-item-btn"
+                        onClick={() => {
+                          setFilter("active");
+                          setRiskFilter("critical");
+                          choose(criticalBacklog[0].id);
+                          navigateTo("queue");
+                        }}
+                      >
+                        Mở hàng đợi nghiêm trọng <ChevronRight size={15} />
+                      </button>
+                    </div>
+                  )}
+                  {pendingGuardian.length > 0 && (
+                    <div className="ops-action-item">
+                      <div className="ops-action-item-body">
+                        <span className="ops-action-priority info">THEO DÕI</span>
+                        <b>
+                          {pendingGuardian.length} vụ việc chưa có phản hồi từ người thân
+                        </b>
+                        <p>
+                          Có thể dùng Trợ lý vận hành AI để đánh giá trước bằng chứng và chuẩn bị kịch bản gọi khách hàng.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="ops-action-item-btn"
+                        onClick={() => openCopilotForTx(pendingGuardian[0].id)}
+                      >
+                        Rà soát với AI <ChevronRight size={15} />
+                      </button>
+                    </div>
+                  )}
+                  {flaggedUnblocked.length === 0 &&
+                    criticalBacklog.length === 0 &&
+                    pendingGuardian.length === 0 && (
+                      <div className="ops-empty-state">
+                        Tuyệt vời — Không còn vụ việc tồn đọng nào cần xử lý gấp.
+                      </div>
+                    )}
+                </div>
+              </section>
+              <section className="ops-card">
+                <div className="ops-card-heading">
+                  <div>
+                    <h3>Phân tích theo trạng thái &amp; giá trị</h3>
+                  </div>
+                  <span>Tổng {fmt(totalVnd)}</span>
+                </div>
+                <div className="ops-table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>TRẠNG THÁI</th>
+                        <th>SỐ VỤ</th>
+                        <th>GIÁ TRỊ</th>
+                        <th>TỶ LỆ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {breakdownRows.map(([label, list]) => {
+                        const sumVnd = list.reduce((s, tx) => s + tx.amount, 0);
+                        const pct = allIncidents.length
+                          ? Math.round((list.length / allIncidents.length) * 100)
+                          : 0;
+                        return (
+                          <tr key={label}>
+                            <td>
+                              <b>{label}</b>
+                            </td>
+                            <td>{list.length}</td>
+                            <td>{fmt(sumVnd)}</td>
+                            <td>{pct}%</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
           </section>
-        </section>
-      )}
+        );
+      })()}
       {/* Hàng đợi: bộ lọc, danh sách vụ việc và hồ sơ chi tiết đang chọn. */}
       {activePage === "queue" && (
         <>
@@ -1265,53 +2022,64 @@ export function FraudOpsWorkspace({
           <div className="ops-grid">
             {/* Danh sách sự cố: lọc trạng thái, mức rủi ro và từ khóa. */}
             <section className="queue-panel" id="ops-queue">
-              <div className="queue-head">
-                <div>
-                  <h2>Hàng đợi ưu tiên</h2>
+              <div className="queue-sticky-header">
+                <div className="queue-head">
+                  <div>
+                    <h2>Hàng đợi ưu tiên</h2>
+                  </div>
+                  <span className="queue-count">{filtered.length} VỤ VIỆC</span>
                 </div>
-                <span className="queue-count">{filtered.length} VỤ VIỆC</span>
-              </div>
-              <div className="queue-tools">
-                <div
-                  className="filter-tabs"
-                  aria-label="Lọc trạng thái vụ việc"
-                >
-                  {[
-                    ["all", "Tất cả"],
-                    ["active", "Đang mở"],
-                    ["closed", "Đã xử lý"],
-                  ].map(([id, label]) => (
-                    <button
-                      key={id}
-                      className={filter === id ? "selected" : ""}
-                      onClick={() => setFilter(id)}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                <div className="queue-tools">
+                  <div
+                    className="filter-tabs"
+                    aria-label="Lọc trạng thái vụ việc"
+                  >
+                    {[
+                      ["all", "Tất cả"],
+                      ["active", "Đang mở"],
+                      ["closed", "Đã xử lý"],
+                    ].map(([id, label]) => (
+                      <button
+                        key={id}
+                        className={filter === id ? "selected" : ""}
+                        onClick={() => {
+                          setFilter(id);
+                          setQueuePage(1);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <select
+                    aria-label="Lọc theo mức rủi ro"
+                    value={riskFilter}
+                    onChange={(event) => {
+                      setRiskFilter(event.target.value);
+                      setQueuePage(1);
+                    }}
+                  >
+                    <option value="all">Tất cả mức rủi ro</option>
+                    <option value="critical">Nghiêm trọng</option>
+                    <option value="high">Cao</option>
+                    <option value="medium">Trung bình</option>
+                    <option value="low">Thấp</option>
+                  </select>
+                  <label className="search-box">
+                    <Search size={15} />
+                    <input
+                      value={query}
+                      onChange={(e) => {
+                        setQuery(e.target.value);
+                        setQueuePage(1);
+                      }}
+                      placeholder="Tìm vụ việc…"
+                    />
+                  </label>
                 </div>
-                <select
-                  aria-label="Lọc theo mức rủi ro"
-                  value={riskFilter}
-                  onChange={(event) => setRiskFilter(event.target.value)}
-                >
-                  <option value="all">Tất cả mức rủi ro</option>
-                  <option value="critical">Nghiêm trọng</option>
-                  <option value="high">Cao</option>
-                  <option value="medium">Trung bình</option>
-                  <option value="low">Thấp</option>
-                </select>
-                <label className="search-box">
-                  <Search size={15} />
-                  <input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Tìm vụ việc…"
-                  />
-                </label>
               </div>
               <div className="incident-list">
-                {filtered.map((tx) => (
+                {paginatedIncidents.map((tx) => (
                   <button
                     key={tx.id}
                     className={`incident-row ${selected?.id === tx.id ? "chosen" : ""}`}
@@ -1348,10 +2116,48 @@ export function FraudOpsWorkspace({
               </div>
               <div className="queue-footer">
                 <span>
-                  <span className="live-dot" /> Dữ liệu vụ việc được tải trực
-                  tiếp từ máy chủ
+                  <span className="live-dot" />{" "}
+                  {filtered.length > 0
+                    ? `Hiển thị ${queueStartIndex + 1}–${Math.min(queueStartIndex + QUEUE_PAGE_SIZE, filtered.length)} / ${filtered.length} vụ việc`
+                    : "Không có vụ việc phù hợp"}
                 </span>
-                <button onClick={() => setQuery("")}>Xóa bộ lọc</button>
+                <div className="ops-queue-pagination">
+                  <button
+                    type="button"
+                    className="ops-page-btn"
+                    disabled={safeQueuePage <= 1}
+                    onClick={() => setQueuePage((p) => Math.max(1, p - 1))}
+                  >
+                    Trước
+                  </button>
+                  <span>
+                    Trang {safeQueuePage}/{totalQueuePages}
+                  </span>
+                  <button
+                    type="button"
+                    className="ops-page-btn"
+                    disabled={safeQueuePage >= totalQueuePages}
+                    onClick={() =>
+                      setQueuePage((p) => Math.min(totalQueuePages, p + 1))
+                    }
+                  >
+                    Sau
+                  </button>
+                  {(query || filter !== "all" || riskFilter !== "all") && (
+                    <button
+                      type="button"
+                      className="ops-clear-filter-btn"
+                      onClick={() => {
+                        setQuery("");
+                        setFilter("all");
+                        setRiskFilter("all");
+                        setQueuePage(1);
+                      }}
+                    >
+                      Xóa bộ lọc
+                    </button>
+                  )}
+                </div>
               </div>
             </section>
             {/* Hồ sơ chi tiết: phân tích AI, diễn biến, bằng chứng và hành động chặn. */}
@@ -1368,15 +2174,24 @@ export function FraudOpsWorkspace({
                         {selected?.id} · {selected?.created} · {selected?.senderName}, {selected?.ageGroup}
                       </p>
                     </div>
-                    <button
-                      className="more-btn"
-                      aria-label="Tùy chọn"
-                      onClick={() =>
-                        setTab(tab === "brief" ? "evidence" : "brief")
-                      }
-                    >
-                      <Menu size={18} />
-                    </button>
+                    <div className="case-title-actions">
+                      <button
+                        type="button"
+                        className="ops-jump-copilot-btn"
+                        onClick={() => openCopilotForTx(selected.id)}
+                      >
+                        <Sparkles size={14} /> Hỏi Trợ lý AI
+                      </button>
+                      <button
+                        className="more-btn"
+                        aria-label="Tùy chọn"
+                        onClick={() =>
+                          setTab(tab === "brief" ? "evidence" : "brief")
+                        }
+                      >
+                        <Menu size={18} />
+                      </button>
+                    </div>
                   </div>
                   <div className="case-tabs">
                     {[
@@ -1757,7 +2572,7 @@ export function FraudOpsWorkspace({
             <div>
               <span className="eyebrow">TÀI KHOẢN NỘI BỘ</span>
               <h2>Hồ sơ Fraud Ops</h2>
-              <p>Nhân viên vận hành</p>
+              <p>{currentUserName} · Nhân viên vận hành</p>
             </div>
             <button
               className="ops-profile-close"
@@ -1768,19 +2583,54 @@ export function FraudOpsWorkspace({
             </button>
           </div>
           <OpsProfileSettings
+            activeSection={profileSection}
             onLogout={logout}
-            onInfo={setProfileSection}
+            onSelect={(title) =>
+              setProfileSection((curr) => (curr === title ? "" : title))
+            }
           />
-          {profileSection && (
-            <p className="profile-inline-message">
-              {profileSection === "Hồ sơ của tôi"
-                ? `${currentUserName} · Nhân viên Fraud Ops.`
-                : profileSection === "Bảo mật"
-                  ? "Không chia sẻ thông tin đăng nhập và ghi chú xử lý vụ việc."
-                  : profileSection === "Chính sách"
-                    ? "Dữ liệu vụ việc chỉ được dùng cho mục đích bảo vệ khách hàng."
-                    : "Tùy chọn này hiện chưa khả dụng."}
-            </p>
+          {profileSection === "Hồ sơ của tôi" && (
+            <div className="profile-detail-card">
+              <h4>Thông tin tài khoản vận hành</h4>
+              <ul className="profile-detail-list">
+                <li>
+                  <span>Họ tên</span>
+                  <b>{currentUserName}</b>
+                </li>
+                <li>
+                  <span>Vai trò</span>
+                  <b>Nhân viên Fraud Ops</b>
+                </li>
+                <li>
+                  <span>Kết nối máy chủ</span>
+                  <b>{apiConnected ? "Đang hoạt động" : "Ngoại tuyến"}</b>
+                </li>
+                <li>
+                  <span>Hồ sơ đang theo dõi</span>
+                  <b>{allIncidents.length} vụ việc</b>
+                </li>
+              </ul>
+            </div>
+          )}
+          {profileSection === "Bảo mật" && (
+            <div className="profile-detail-card">
+              <h4>Quyền riêng tư &amp; bảo vệ phiên</h4>
+              <ul className="profile-policy-list">
+                <li>Phiên làm việc được xác thực bằng JWT riêng cho vai trò Fraud Ops.</li>
+                <li>Mọi thao tác chặn / mở khóa giao dịch đều ghi nhận audit trail theo mã nhân viên.</li>
+                <li>Không chia sẻ thông tin đăng nhập hoặc ảnh chụp màn hình dữ liệu khách hàng.</li>
+              </ul>
+            </div>
+          )}
+          {profileSection === "Chính sách" && (
+            <div className="profile-detail-card">
+              <h4>Chính sách xử lý dữ liệu</h4>
+              <ul className="profile-policy-list">
+                <li>Dữ liệu vụ việc chỉ được dùng để điều tra và bảo vệ tài sản khách hàng.</li>
+                <li>Hệ thống áp dụng nguyên tắc Privacy-First với gia đình người dùng.</li>
+                <li>Tuân thủ quy trình lưu giữ bằng chứng phục vụ tra soát ngân hàng.</li>
+              </ul>
+            </div>
           )}
         </section>
       )}
@@ -1840,36 +2690,43 @@ export function FraudOpsWorkspace({
 }
 
 function OpsProfileSettings({
+  activeSection,
   onLogout,
-  onInfo,
+  onSelect,
 }: {
+  activeSection: string;
   onLogout: () => void;
-  onInfo: (title: string) => void;
+  onSelect: (title: string) => void;
 }) {
   return (
     <div className="profile-settings-list">
-      <button onClick={() => onInfo("Hồ sơ của tôi")}>
+      <button
+        type="button"
+        className={activeSection === "Hồ sơ của tôi" ? "is-selected" : ""}
+        onClick={() => onSelect("Hồ sơ của tôi")}
+      >
         <UserCircle2 />
         <span>
           Hồ sơ của tôi<small>Thông tin cá nhân và tài khoản</small>
         </span>
         <ChevronRight />
       </button>
-      <button onClick={() => onInfo("Bảo mật")}>
+      <button
+        type="button"
+        className={activeSection === "Bảo mật" ? "is-selected" : ""}
+        onClick={() => onSelect("Bảo mật")}
+      >
         <ShieldCheck />
         <span>
-          Bảo mật<small>Quyền riêng tư và bảo vệ tài khoản</small>
+          Bảo mật<small>Quyền riêng tư và bảo vệ phiên làm việc</small>
         </span>
         <ChevronRight />
       </button>
-      <button onClick={() => onInfo("Thay đổi mật khẩu")}>
-        <KeyRound />
-        <span>
-          Thay đổi mật khẩu<small>Cập nhật mật khẩu đăng nhập</small>
-        </span>
-        <ChevronRight />
-      </button>
-      <button onClick={() => onInfo("Chính sách")}>
+      <button
+        type="button"
+        className={activeSection === "Chính sách" ? "is-selected" : ""}
+        onClick={() => onSelect("Chính sách")}
+      >
         <FileText />
         <span>
           Chính sách<small>Quyền riêng tư và điều khoản sử dụng</small>
