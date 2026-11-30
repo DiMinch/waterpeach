@@ -75,6 +75,11 @@ variable "b2b_api_key_secret_arn" {
   description = "Secrets Manager ARN containing a non-default B2B_API_KEY."
 }
 
+variable "auth_secret_secret_arn" {
+  type        = string
+  description = "Secrets Manager ARN containing the strong AUTH_SECRET required in cloud."
+}
+
 variable "redis_url_secret_arn" {
   description = "Optional Secrets Manager ARN containing REDIS_URL. Empty disables Redis."
   type        = string

@@ -41,7 +41,7 @@ Create Secrets Manager secrets before the app stack. Values must be raw strings,
 - `DATABASE_URL`: Supabase Transaction Pooler on port `6543`, with driver prefix `postgresql+asyncpg://` and URL-encoded password.
 - `DIRECT_URL`: Supabase Session Pooler/direct endpoint on port `5432` for Alembic migrations.
 - `SUPABASE_SERVICE_ROLE_KEY`: server-side only.
-- `GEMINI_API_KEY` and a strong, non-default `B2B_API_KEY`.
+- `GEMINI_API_KEY`, a strong non-default `B2B_API_KEY`, and a random `AUTH_SECRET` of at least 32 characters.
 - Optional `REDIS_URL` using `rediss://` for multi-task realtime.
 
 Do not use the Supabase service-role key or database credentials as Vercel variables. Once the Terraform stack is applied, allowlist its `nat_gateway_eip` in Supabase Network Restrictions. The application tasks use that stable outbound address to reach Supabase.

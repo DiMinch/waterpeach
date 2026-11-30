@@ -12,6 +12,7 @@ direct_url_secret_arn                = "arn:aws:secretsmanager:ap-southeast-1:12
 supabase_service_role_key_secret_arn = "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:waterpeach/SUPABASE_SERVICE_ROLE_KEY-example"
 gemini_api_key_secret_arn             = "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:waterpeach/GEMINI_API_KEY-example"
 b2b_api_key_secret_arn                = "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:waterpeach/B2B_API_KEY-example"
+auth_secret_secret_arn                = "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:waterpeach/AUTH_SECRET-example"
 redis_url_secret_arn                  = ""
 
 task_cpu       = 512
