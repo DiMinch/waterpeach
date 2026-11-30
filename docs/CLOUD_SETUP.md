@@ -11,7 +11,7 @@ waterpeach có 2 môi trường, chọn bằng biến `APP_ENV`:
 | File biến môi trường | `.env` tạo từ `.env.example` (có trong repo) | `.env.cloud` tạo theo hướng dẫn này, **không commit** |
 
 Khi `APP_ENV=cloud`, API **từ chối khởi động** nếu cấu hình còn giá trị local:
-`B2B_API_KEY` rỗng hoặc bằng `wp_dev_b2b_api_key`, `DATABASE_URL` trỏ về `localhost`/`postgres`,
+`B2B_API_KEY` rỗng hoặc bằng `wp_dev_b2b_api_key`, `AUTH_SECRET` ngắn hơn 32 ký tự hoặc bằng giá trị dev, `DATABASE_URL` trỏ về `localhost`/`postgres`,
 `DEBUG=true`, hoặc `CORS_ORIGINS` chứa `localhost`.
 
 > `.env.cloud` đã nằm trong `.gitignore`. Không commit file này, không dán secret vào issue, PR hay slide.
@@ -47,6 +47,8 @@ GEMINI_MODEL=gemini-4-hydrogen
 
 # openssl rand -hex 32
 B2B_API_KEY=<strong-random-key>
+# openssl rand -hex 32 (khóa ký token đăng nhập, >= 32 ký tự)
+AUTH_SECRET=<strong-random-secret>
 
 CORS_ORIGINS=["https://<your-app>.vercel.app"]
 ```
@@ -89,6 +91,7 @@ ENV_FILE=.env.cloud uv run python -c "from app.core.config import get_settings a
 
 - `GEMINI_API_KEY`: tạo tại <https://aistudio.google.com/apikey>. Thiếu key thì AI chạy fallback heuristic (`used_fallback = true`).
 - `B2B_API_KEY`: sinh bằng `openssl rand -hex 32`; đối tác B2B gửi qua header `X-API-Key`.
+- `AUTH_SECRET`: sinh bằng `openssl rand -hex 32`; dùng để ký token đăng nhập. **Bắt buộc từ bản có auth**: thiếu, ngắn hơn 32 ký tự hoặc để giá trị dev thì Cloud Run không khởi động. Đổi giá trị này sẽ làm mọi phiên đăng nhập cũ hết hiệu lực.
 
 ## 5. Deploy API lên Google Cloud Run
 
@@ -107,7 +110,7 @@ gcloud services enable run.googleapis.com cloudbuild.googleapis.com \
 Chạy từ thư mục `waterpeach-api`, đọc giá trị trong `.env.cloud` (không in ra màn hình):
 
 ```bash
-for name in DATABASE_URL DIRECT_URL SUPABASE_SERVICE_ROLE_KEY GEMINI_API_KEY B2B_API_KEY REDIS_URL; do
+for name in DATABASE_URL DIRECT_URL SUPABASE_SERVICE_ROLE_KEY GEMINI_API_KEY B2B_API_KEY AUTH_SECRET REDIS_URL; do
   value="$(grep -E "^${name}=" .env.cloud | cut -d= -f2-)"
   secret="wp-$(echo "$name" | tr 'A-Z_' 'a-z-')"
   gcloud secrets describe "$secret" >/dev/null 2>&1 || gcloud secrets create "$secret" --replication-policy=automatic
@@ -140,7 +143,7 @@ gcloud run deploy waterpeach-api \
   --max-instances 1 \
   --timeout 3600 \
   --set-env-vars '^@^APP_ENV=cloud@DEBUG=false@GEMINI_MODEL=gemini-4-hydrogen@SUPABASE_URL=https://<project-ref>.supabase.co@CORS_ORIGINS=["https://<your-app>.vercel.app"]' \
-  --set-secrets 'DATABASE_URL=wp-database-url:latest,DIRECT_URL=wp-direct-url:latest,SUPABASE_SERVICE_ROLE_KEY=wp-supabase-service-role-key:latest,GEMINI_API_KEY=wp-gemini-api-key:latest,B2B_API_KEY=wp-b2b-api-key:latest,REDIS_URL=wp-redis-url:latest'
+  --set-secrets 'DATABASE_URL=wp-database-url:latest,DIRECT_URL=wp-direct-url:latest,SUPABASE_SERVICE_ROLE_KEY=wp-supabase-service-role-key:latest,GEMINI_API_KEY=wp-gemini-api-key:latest,B2B_API_KEY=wp-b2b-api-key:latest,AUTH_SECRET=wp-auth-secret:latest,REDIS_URL=wp-redis-url:latest'
 ```
 
 - `--min-instances 1`: tránh cold start khi giám khảo mở demo.
@@ -203,10 +206,11 @@ Dùng khi cần chạy migration/seed lên Supabase từ máy mình:
 
 ```bash
 cd waterpeach-api
-ENV_FILE=.env.cloud uv run alembic upgrade head      # tạo/cập nhật bảng trên Supabase
-ENV_FILE=.env.cloud uv run python -m app.seed         # nạp dữ liệu demo nếu DB trống
-ENV_FILE=.env.cloud uv run python -m app.seed --reset # xóa và nạp lại dữ liệu demo
+uv run python scripts/seed_db.py --env-file .env.cloud          # migrate + nạp dữ liệu demo nếu DB trống
+uv run python scripts/seed_db.py --env-file .env.cloud --reset  # migrate + xóa và nạp lại dữ liệu demo
 ```
+
+Không muốn để chuỗi kết nối trong file thì set `DATABASE_URL` / `DIRECT_URL` tạm trong terminal rồi chạy `scripts/seed_db.py --reset`. Script bắt gõ lại host trước khi ghi vào DB không phải local. Chi tiết và ví dụ PowerShell: [`waterpeach-api/app/seed_data/README.md`](../waterpeach-api/app/seed_data/README.md).
 
 Trong lúc demo có thể reset dữ liệu bằng `POST /api/v1/demo/reset`.
 

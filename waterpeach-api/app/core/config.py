@@ -9,6 +9,7 @@ from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_B2B_API_KEY = "wp_dev_b2b_api_key"
+DEV_AUTH_SECRET = "wp_dev_auth_secret_change_me"
 LOCAL_DATABASE_URL = "postgresql+asyncpg://waterpeach:waterpeach_dev_password@localhost:5432/waterpeach"
 SUPABASE_TRANSACTION_POOLER_PORT = 6543
 _LOCAL_DB_HOSTS = {"localhost", "127.0.0.1", "postgres", "host.docker.internal"}
@@ -46,6 +47,11 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     B2B_API_KEY: str = DEV_B2B_API_KEY
+
+    # Lightweight demo auth (phone + password, HMAC-signed bearer token)
+    AUTH_SECRET: str = DEV_AUTH_SECRET
+    AUTH_TOKEN_TTL_HOURS: int = 24
+    REGISTER_STARTING_BALANCE: int = 20_000_000
 
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-4-hydrogen"
@@ -90,6 +96,8 @@ class Settings(BaseSettings):
         problems: list[str] = []
         if not self.B2B_API_KEY or self.B2B_API_KEY == DEV_B2B_API_KEY:
             problems.append("B2B_API_KEY must be set to a non-default secret")
+        if len(self.AUTH_SECRET) < 32 or self.AUTH_SECRET == DEV_AUTH_SECRET:
+            problems.append("AUTH_SECRET must be a random secret of at least 32 characters")
         if (urlsplit(self.DATABASE_URL).hostname or "") in _LOCAL_DB_HOSTS:
             problems.append("DATABASE_URL must point to Supabase, not a local host")
         if self.DEBUG:

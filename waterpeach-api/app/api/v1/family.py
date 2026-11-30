@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import DbSession
+from app.schemas.auth import ProtectedMembersResponse
 from app.schemas.family import (
     AddMemberRequest,
     DeleteMemberResponse,
@@ -47,6 +48,14 @@ async def safety_feed(
     db: DbSession, family_member_id: Annotated[str, Query(max_length=32)]
 ) -> SafetyFeedResponse:
     return await family_service.get_safety_feed(db, family_member_id)
+
+
+@router.get("/guardian/protected-members", response_model=ProtectedMembersResponse)
+async def protected_members(
+    db: DbSession, guardian_id: Annotated[str, Query(max_length=32)]
+) -> ProtectedMembersResponse:
+    """People this guardian protects, with pending-alert counts (no balance)."""
+    return await family_service.get_protected_members(db, guardian_id)
 
 
 @router.get("/guardian/alerts", response_model=GuardianAlertsResponse)

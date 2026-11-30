@@ -45,6 +45,74 @@ export interface ApiError {
   error_code: string;
 }
 
+// ---------------------------------------------------------------- Auth & user search
+
+export interface RegisterRequest {
+  name: string;
+  phone: string;
+  password: string;
+  age_group?: VictimAgeGroup;
+}
+
+export interface LoginRequest {
+  phone: string;
+  password: string;
+  role?: UserRole;
+}
+
+export interface AuthUser {
+  user_id: string;
+  name: string;
+  role: UserRole;
+  phone: string;
+  avatar: string | null;
+  account_number: string | null;
+  bank_name: string | null;
+}
+
+export interface AuthResponse {
+  access_token: string;
+  token_type: "bearer";
+  expires_at: string;
+  user: AuthUser;
+}
+
+export interface UserSearchResult {
+  user_id: string;
+  name: string;
+  role: UserRole;
+  avatar: string | null;
+}
+
+export interface UserSearchResponse {
+  phone: string;
+  valid_phone: boolean;
+  found: boolean;
+  user: UserSearchResult | null;
+  can_add_as_guardian: boolean;
+  already_in_circle: boolean;
+  hint: string;
+}
+
+export interface ProtectedMember {
+  link_id: string;
+  victim_id: string;
+  victim_name: string;
+  relationship: string;
+  age_group: VictimAgeGroup;
+  avatar: string | null;
+  status: string;
+  pending_alerts: number;
+  linked_at: string;
+}
+
+export interface ProtectedMembersResponse {
+  guardian_id: string;
+  guardian_name: string;
+  members: ProtectedMember[];
+  privacy_commitment: string;
+}
+
 export interface RecentTransaction {
   tx_id: string;
   recipient_name: string;

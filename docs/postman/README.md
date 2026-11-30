@@ -2,7 +2,7 @@
 
 | File | Nội dung |
 |---|---|
-| `waterpeach-scenarios.postman_collection.json` | 27 request, 71 assert: Reset, 3 kịch bản demo, B2B Risk API, Cleanup |
+| `waterpeach-scenarios.postman_collection.json` | 36 request, 94 assert: Reset, 3 kịch bản demo, B2B Risk API, Auth & tra cứu SĐT, Cleanup |
 | `waterpeach-local.postman_environment.json` | `base_url = http://localhost:8000`, `b2b_key` = key dev mặc định trong `.env.example` |
 | `waterpeach-cloud.postman_environment.json` | Mẫu cho Cloud Run: điền `base_url` và `b2b_key` thật **trong Postman**, không commit key vào file |
 
@@ -21,6 +21,7 @@ Chạy đúng thứ tự: bước sau dùng `tx1_id`, `tx2_id`, `report_id` do b
 | 02. Kịch bản 2 | Mua xe 18tr → tạm giữ → Anh Nam bấm Xanh → giải ngân, Fraud Ops tự đóng case |
 | 03. Kịch bản 3 | Quét tin nhắn shipper/thuế → đẩy thực thể vào Blacklist → bảng tin gia đình |
 | 04. B2B | `X-API-Key` thiếu → 401; có key → đánh giá rủi ro |
+| 05. Auth & tra cứu | Đăng nhập (lưu `access_token`), `/auth/me`, sai vai trò / sai mật khẩu, đăng ký, tìm SĐT, người thân của Anh Nam |
 | 99. Cleanup | Reset lại dữ liệu demo |
 
 ## Chạy bằng dòng lệnh (Newman)

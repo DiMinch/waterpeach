@@ -237,11 +237,10 @@ docker compose up -d postgres redis
 cd waterpeach-api
 cp .env.example .env
 uv sync
-uv run alembic upgrade head        # tạo bảng
-uv run python -m app.seed          # nạp Bác Minh, Anh Nam, Chị Linh (thêm --reset để làm lại)
+uv run python scripts/seed_db.py   # migrate + nạp dữ liệu demo (thêm --reset để làm lại)
 uv run uvicorn app.main:app --reload --port 8000
 ```
-*(Khi chạy bằng Docker Compose, container API tự chạy migration và nạp dữ liệu demo lúc khởi động.)*
+*(Khi chạy bằng Docker Compose, container API tự chạy migration và nạp dữ liệu demo lúc khởi động. Dữ liệu demo nằm ở `waterpeach-api/app/seed_data/demo_seed.json`; cách seed thẳng lên Supabase: [README seed](waterpeach-api/app/seed_data/README.md).)*
 
 #### 3. Khởi chạy Frontend (`waterpeach-web`)
 ```bash

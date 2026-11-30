@@ -1,23 +1,20 @@
 """Zero-Friction demo: seed data (Bác Minh, Anh Nam, Chị Linh), reset and 3 sample scenarios."""
 
-from datetime import timedelta
-
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.client import get_gemini_client
 from app.ai.velocity_tracker import get_velocity_tracker
 from app.core.errors import not_found
-from app.models import FamilyLink, ScamReport, ThreatBlacklist, Transaction, User, utcnow
+from app.models import Transaction, User
 from app.schemas.banking import TransferRequest
 from app.schemas.ops import DemoResetResponse, DemoScenarioResponse
-from app.services import blacklist_service, scam_check_service, transaction_service
+from app.services import blacklist_service, scam_check_service, seed_loader, transaction_service
 from app.services.realtime import EventType, get_event_bus
 
 VICTIM_ID = "usr_minh_01"
 GUARDIAN_ID = "usr_nam_02"
 OPS_ID = "usr_linh_03"
-SEED_BALANCE = 85_000_000
 
 SCENARIO_3_TEXT = (
     "[GHN] Don hang cua ban bi giu tai kho do sai dia chi. Vui long truy cap "
@@ -27,91 +24,14 @@ SCENARIO_3_TEXT = (
 )
 
 
-def _seed_users() -> list[User]:
-    return [
-        User(
-            id=VICTIM_ID,
-            name="Bác Minh",
-            role="victim",
-            phone="0901234567",
-            account_number="1012345678",
-            bank_name="MoMo / Vietcombank",
-            balance=SEED_BALANCE,
-            age_group="55_plus_senior",
-            avatar="/avatars/minh.png",
-            protection_threshold=5_000_000,
-            sensitive_hours_enabled=True,
-        ),
-        User(
-            id=GUARDIAN_ID,
-            name="Anh Nam",
-            role="guardian",
-            phone="0987001122",
-            age_group="26_55_adult",
-            avatar="/avatars/nam.png",
-        ),
-        User(
-            id=OPS_ID,
-            name="Chị Linh",
-            role="fraud_ops",
-            phone="0909888777",
-            age_group="26_55_adult",
-            avatar="/avatars/linh.png",
-        ),
-    ]
-
-
-def _seed_transactions() -> list[Transaction]:
-    now = utcnow()
-    rows = [
-        ("tx_seed_01", "SIEU THI CO.OPMART", "0451000654321", "BIDV", 450_000, "Thanh toan Co.opmart", 2),
-        ("tx_seed_02", "NGUYEN THI LAN", "1903456789012", "Techcombank", 2_000_000, "Tien cho chau di hoc", 4),
-        ("tx_seed_03", "EVN HCMC", "0011002233445", "Vietcombank", 850_000, "Tien dien thang 11", 6),
-    ]
-    return [
-        Transaction(
-            id=tx_id,
-            sender_id=VICTIM_ID,
-            recipient_name=name,
-            recipient_account=account,
-            recipient_bank=bank,
-            amount=amount,
-            transfer_note=note,
-            status="completed",
-            is_new_recipient=False,
-            ai_risk_score=5,
-            ai_analysis_json={"risk_score": 5, "risk_level": "LOW", "scam_category": "NONE"},
-            created_at=now - timedelta(days=days_ago),
-        )
-        for tx_id, name, account, bank, amount, note, days_ago in rows
-    ]
-
-
 async def reset(db: AsyncSession) -> DemoResetResponse:
-    for model in (ScamReport, Transaction, FamilyLink, ThreatBlacklist, User):
+    """Wipe every demo table and reload ``app/seed_data/demo_seed.json``."""
+    seed = seed_loader.build_seed_rows()
+    for _, model in reversed(seed_loader.TABLES):
         await db.execute(delete(model))
-    db.add_all(_seed_users())
-    await db.flush()
-    db.add(
-        FamilyLink(
-            id="lnk_01",
-            victim_id=VICTIM_ID,
-            guardian_id=GUARDIAN_ID,
-            relationship="Con trai",
-            guardian_relationship="child_of_victim",
-        )
-    )
-    db.add_all(_seed_transactions())
-    db.add(
-        ThreatBlacklist(
-            id="bl_seed_01",
-            entity_type="bank_account",
-            entity_value="0123456789999",
-            report_count=7,
-            scam_pattern="INVESTMENT_SCAM",
-            status="confirmed_blacklisted",
-        )
-    )
+    for name, _ in seed_loader.TABLES:  # flush per table so foreign keys resolve in order
+        db.add_all(seed.rows[name])
+        await db.flush()
     await db.commit()
     await blacklist_service.clear_cache()
     get_velocity_tracker().clear()

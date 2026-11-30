@@ -1,10 +1,10 @@
 # Backend E2E scenario run: docker-2-instances
 
-- Started: 2026-11-29T13:25:46+07:00
+- Started: 2026-11-29T22:32:26+07:00
 - Target: `http://127.0.0.1:8000` (guardian socket: `ws://127.0.0.1:8001/api/v1/ws/events`)
 - Result: **74/74 checks passed**
-- HTTP calls: 45; slowest 55 ms
-- Realtime events captured: 13 (all roles), 12 (guardian socket)
+- HTTP calls: 45; slowest 65 ms
+- Realtime events captured: 12 (all roles), 11 (guardian socket)
 
 ## AI engines: used fallback?
 
@@ -28,7 +28,7 @@
 
 | | Check | Detail |
 |---|---|---|
-| ✅ | reset returns 3 users / 3 transactions |  |
+| ✅ | reset returns seed counts |  |
 | ✅ | victim balance back to seed 85,000,000 |  |
 | ✅ | DEMO_DATA_RESET broadcast |  |
 
@@ -163,6 +163,7 @@ Scenario 1 risk analysis:
   "detected_signals": [
     "FIRST_TIME_PAYEE",
     "THRESHOLD_EXCEEDED",
+    "SENSITIVE_NIGHT_HOURS",
     "IN_ACTIVE_CALL",
     "COPY_PASTED_ACCOUNT",
     "ENTITY_CONTEXT_MISMATCH",
@@ -186,13 +187,13 @@ Scenario 3 scam report summary:
 
 | Method | Path | Status | ms |
 |---|---|---|---|
-| GET | `/health` | 200 | 55 |
-| POST | `/api/v1/guardian/transactions/tx_febfd41c/decision` | 200 | 20 |
-| POST | `/api/v1/demo/reset` | 200 | 18 |
-| POST | `/api/v1/demo/scenario/3` | 200 | 18 |
-| POST | `/api/v1/demo/reset` | 200 | 17 |
-| POST | `/api/v1/ops/incidents/tx_c38c045b/action` | 200 | 17 |
-| POST | `/api/v1/demo/scenario/1` | 200 | 15 |
-| POST | `/api/v1/demo/scenario/2` | 200 | 13 |
-| POST | `/api/v1/ops/incidents/tx_c38c045b/action` | 200 | 13 |
-| POST | `/api/v1/transactions/transfer` | 201 | 12 |
+| GET | `/health` | 200 | 65 |
+| POST | `/api/v1/demo/scenario/1` | 200 | 30 |
+| POST | `/api/v1/transactions/transfer` | 201 | 25 |
+| POST | `/api/v1/ops/incidents/tx_dead9f84/action` | 200 | 23 |
+| POST | `/api/v1/demo/reset` | 200 | 23 |
+| POST | `/api/v1/demo/scenario/3` | 200 | 22 |
+| POST | `/api/v1/demo/reset` | 200 | 22 |
+| POST | `/api/v1/ops/incidents/tx_dead9f84/action` | 200 | 21 |
+| GET | `/api/v1/users/usr_minh_01/profile` | 200 | 19 |
+| GET | `/api/v1/guardian/alerts` | 200 | 18 |

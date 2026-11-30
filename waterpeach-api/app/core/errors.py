@@ -16,6 +16,10 @@ def not_found(error_code: str, detail: str) -> AppError:
     return AppError(status.HTTP_404_NOT_FOUND, error_code, detail)
 
 
+def unauthorized(error_code: str, detail: str) -> AppError:
+    return AppError(401, error_code, detail)
+
+
 def forbidden(error_code: str, detail: str) -> AppError:
     return AppError(status.HTTP_403_FORBIDDEN, error_code, detail)
 
