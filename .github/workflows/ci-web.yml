@@ -1,0 +1,123 @@
+name: waterpeach web CI/CD
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dorny/paths-filter@15192bc058cc28a13dbf6cde61f19e18988b7af6 # v3
+        id: filter
+        with:
+          filters: |
+            web:
+              - 'waterpeach-web/**'
+              - '.github/workflows/ci-web.yml'
+
+  web-ci:
+    name: Web lint, typecheck, tests and build
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3 # v6
+        with:
+          package_json_file: waterpeach-web/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: waterpeach-web/pnpm-lock.yaml
+      - run: pnpm --dir waterpeach-web install --frozen-lockfile
+      - run: pnpm --dir waterpeach-web lint
+      - run: pnpm --dir waterpeach-web exec tsc --noEmit
+      - run: pnpm --dir waterpeach-web audit --prod --audit-level high
+      - name: Production build
+        run: pnpm --dir waterpeach-web build
+      - name: Verify production build output
+        run: test -d waterpeach-web/.next
+
+  web-deploy:
+    name: Deploy web to Vercel
+    needs: [changes, web-ci]
+    if: needs.changes.outputs.web == 'true' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+    concurrency:
+      group: vercel-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3 # v6
+        with:
+          package_json_file: waterpeach-web/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: waterpeach-web/pnpm-lock.yaml
+      - run: pnpm --dir waterpeach-web install --frozen-lockfile
+      - name: Install pinned Vercel CLI
+        run: pnpm add --global vercel@68.0.0
+      - name: Pull Vercel project settings
+        working-directory: waterpeach-web
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        run: vercel pull --yes --environment=${{ github.ref_name == 'main' && 'production' || 'preview' }} --token="$VERCEL_TOKEN"
+      - name: Build Vercel artifacts
+        working-directory: waterpeach-web
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel build ${{ github.ref_name == 'main' && '--prod' || '' }} --token="$VERCEL_TOKEN"
+      - name: Deploy preview or production candidate
+        id: deploy
+        working-directory: waterpeach-web
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then
+            url="$(vercel deploy --prebuilt --prod --skip-domain --token="$VERCEL_TOKEN")"
+            echo "url=$url" >> "$GITHUB_OUTPUT"
+          else
+            url="$(vercel deploy --prebuilt --token="$VERCEL_TOKEN")"
+            echo "url=$url" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify production candidate and promote
+        if: github.ref_name == 'main'
+        working-directory: waterpeach-web
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          CANDIDATE_URL: ${{ steps.deploy.outputs.url }}
+          PRODUCTION_URL: ${{ vars.VERCEL_PRODUCTION_URL }}
+        run: |
+          set -euo pipefail
+          promoted=0
+          rollback() {
+            if [ "$promoted" = 1 ]; then
+              vercel rollback --yes --token="$VERCEL_TOKEN" || true
+            fi
+          }
+          trap rollback ERR
+          curl --fail --silent --show-error --retry 8 --retry-delay 5 --retry-all-errors "https://${CANDIDATE_URL}"
+          vercel promote "$CANDIDATE_URL" --yes --token="$VERCEL_TOKEN"
+          promoted=1
+          curl --fail --silent --show-error --retry 8 --retry-delay 5 --retry-all-errors "https://${PRODUCTION_URL}"
