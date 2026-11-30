@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -29,13 +32,17 @@ const roles = [
 ];
 
 export default function LoginPage() {
+  const [quickLogin, setQuickLogin] = useState(false);
   return (
     <div className="role-picker">
-      {/* Trang chọn không gian làm việc theo vai trò người dùng. */}
       <div className="login-kicker">CHÀO MỪNG ĐẾN VỚI WATERPEACH</div>
-      <h2>Đăng nhập</h2>
-      <p>Chọn tài khoản phù hợp để tiếp tục.</p>
-      <div className="login-role-list">
+      <h2>Đăng nhập hoặc tạo tài khoản</h2>
+      <p>Dùng số điện thoại hoặc email để tiếp tục.</p>
+      <Link className="login-submit" href="/login/victim">Tiếp tục với tài khoản</Link>
+      <button className="login-quick-toggle" type="button" onClick={() => setQuickLogin((open) => !open)}>
+        {quickLogin ? "Ẩn đăng nhập nhanh" : "Đăng nhập nhanh"}
+      </button>
+      {quickLogin && <div className="login-role-list" aria-label="Tài khoản trải nghiệm">
         {roles.map(({ id, title, description, icon: Icon }) => (
           <Link className="login-role-card" href={`/login/${id}`} key={id}>
             <span className={`login-role-icon ${id}`}>
@@ -48,12 +55,10 @@ export default function LoginPage() {
             <ArrowRight size={18} />
           </Link>
         ))}
-      </div>
+      </div>}
       <div className="login-demo-note">
         <LockKeyhole size={16} />
-        <span>
-          <b>Đang ở chế độ trải nghiệm</b>
-        </span>
+        <span><b>Tài khoản trải nghiệm có sẵn trong đăng nhập nhanh</b></span>
       </div>
     </div>
   );

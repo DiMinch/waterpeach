@@ -16,9 +16,12 @@ export type Tx = {
   decision: Decision | "pending";
   created: string;
   reason: string;
+  senderName?: string;
+  ageGroup?: string;
 };
 
 export type ScamResult = {
+  report_id: string;
   risk_score: number;
   verdict: string;
   scam_category: string;
@@ -30,6 +33,11 @@ export type ScamResult = {
     urls: string[];
   };
   advice_for_family?: string;
+  shared_to_family: boolean;
+  blacklisted_entities_count: number;
+  used_fallback: boolean;
+  forensic_analysis: import("@/types/api").ForensicAnalysis | null;
+  created_at: string;
 };
 
 export type Persisted = {

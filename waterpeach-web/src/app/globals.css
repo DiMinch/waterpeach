@@ -3772,6 +3772,41 @@ body {
   gap: 10px;
   margin: 24px 0 17px;
 }
+.login-quick-toggle {
+  display: block;
+  margin: 12px auto;
+  padding: 10px 14px;
+  border: 1px solid #dce8df;
+  border-radius: 10px;
+  background: #fff;
+  color: #39785e;
+  font: inherit;
+  cursor: pointer;
+}
+.role-picker > .login-submit {
+  display: block;
+  margin-top: 20px;
+  text-align: center;
+  text-decoration: none;
+}
+.trusted-circle-invite {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+}
+.trusted-circle-invite label {
+  display: grid;
+  gap: 5px;
+  color: #53645a;
+  font-size: 12px;
+}
+.trusted-circle-invite input {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #dce6df;
+  border-radius: 8px;
+  font: inherit;
+}
 .login-role-card {
   display: flex;
   align-items: center;
