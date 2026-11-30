@@ -17,7 +17,6 @@ import {
   Clock3,
   FileSearch,
   LockKeyhole,
-  KeyRound,
   LogOut,
   Plus,
   Send as SendIcon,
@@ -97,6 +96,7 @@ export function VictimPanel(p: VictimProps) {
   >("home");
   const [showScam, setShowScam] = useState(false);
   const [search, setSearch] = useState("");
+  const [profileSection, setProfileSection] = useState("");
   return (
     <div className="victim-view">
       <WorkspaceMobileNav
@@ -121,34 +121,31 @@ export function VictimPanel(p: VictimProps) {
             </div>
           </div>
           <div className="profile-settings-list">
-            <button onClick={() => p.toast(`Thông tin hồ sơ của ${p.currentUserName}.`)}>
+            <button
+              type="button"
+              className={profileSection === "profile" ? "is-selected" : ""}
+              onClick={() =>
+                setProfileSection((curr) => (curr === "profile" ? "" : "profile"))
+              }
+            >
               <UserCircle2 />
               <span>
                 Hồ sơ của tôi<small>Thông tin cá nhân và tài khoản</small>
               </span>
               <ChevronRight />
             </button>
-            <button onClick={() => setScreen("security")}>
+            <button type="button" onClick={() => setScreen("security")}>
               <ShieldCheck />
               <span>
-                Bảo mật<small>Cài đặt bảo vệ và hạn mức</small>
+                Bảo mật<small>Cài đặt bảo vệ và hạn mức chuyển tiền</small>
               </span>
               <ChevronRight />
             </button>
             <button
+              type="button"
+              className={profileSection === "policy" ? "is-selected" : ""}
               onClick={() =>
-                p.toast("Tính năng đổi mật khẩu hiện chưa khả dụng.")
-              }
-            >
-              <KeyRound />
-              <span>
-                Thay đổi mật khẩu<small>Cập nhật mật khẩu đăng nhập</small>
-              </span>
-              <ChevronRight />
-            </button>
-            <button
-              onClick={() =>
-                p.toast("Chính sách quyền riêng tư của waterpeach.")
+                setProfileSection((curr) => (curr === "policy" ? "" : "policy"))
               }
             >
               <FileText />
@@ -163,6 +160,39 @@ export function VictimPanel(p: VictimProps) {
               <ChevronRight />
             </Link>
           </div>
+          {profileSection === "profile" && (
+            <div className="profile-detail-card">
+              <h4>Thông tin tài khoản</h4>
+              <ul className="profile-detail-list">
+                <li>
+                  <span>Họ tên</span>
+                  <b>{p.currentUserName}</b>
+                </li>
+                <li>
+                  <span>Vai trò</span>
+                  <b>Người được bảo vệ</b>
+                </li>
+                <li>
+                  <span>Người thân tin cậy</span>
+                  <b>{p.circleMembers.length} thành viên</b>
+                </li>
+                <li>
+                  <span>Hạn mức tự động bảo vệ</span>
+                  <b>{fmt(p.threshold)}</b>
+                </li>
+              </ul>
+            </div>
+          )}
+          {profileSection === "policy" && (
+            <div className="profile-detail-card">
+              <h4>Chính sách bảo vệ &amp; quyền riêng tư</h4>
+              <ul className="profile-policy-list">
+                <li>Số dư và giao dịch bình thường của bác luôn được giữ riêng tư tuyệt đối.</li>
+                <li>Chỉ những giao dịch có dấu hiệu bất thường mới gửi cảnh báo tới người thân tin cậy.</li>
+                <li>Bác có thể bật, tắt hoặc điều chỉnh hạn mức bảo vệ bất cứ lúc nào trong mục Bảo mật.</li>
+              </ul>
+            </div>
+          )}
         </section>
       )}
       {/* Trang tổng quan: số dư, hoạt động gần đây và lối tắt an toàn. */}

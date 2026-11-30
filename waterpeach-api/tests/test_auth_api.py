@@ -152,7 +152,46 @@ async def test_register_victim_then_log_in(api: AsyncClient) -> None:
     ],
 )
 async def test_register_validation(api: AsyncClient, payload: dict[str, str], status: int) -> None:
-    assert (await api.post(f"{API}/auth/register", json=payload)).status_code == status
+    assert (
+        await api.post(f"{API}/auth/register", json=payload)
+    ).status_code == status
+
+
+async def test_register_guardian_with_birth_year_and_reject_ops(api: AsyncClient) -> None:
+    from app.schemas.ai import VictimAgeGroup
+    from app.services.auth_service import classify_age_group
+
+    assert classify_age_group(2012, now_year=2026) == VictimAgeGroup.UNDER_18
+    assert classify_age_group(2004, now_year=2026) == VictimAgeGroup.STUDENT_18_25
+    assert classify_age_group(1990, now_year=2026) == VictimAgeGroup.ADULT_26_55
+    assert classify_age_group(1960, now_year=2026) == VictimAgeGroup.SENIOR_55_PLUS
+
+    guardian_res = await api.post(
+        f"{API}/auth/register",
+        json={
+            "name": "Anh Bảo",
+            "phone": "0944 888 999",
+            "password": "matkhau123",
+            "role": "guardian",
+            "birth_year": 1990,
+        },
+    )
+    assert guardian_res.status_code == 201
+    g_user = guardian_res.json()["user"]
+    assert g_user["role"] == "guardian"
+    assert (await login(api, "0944888999", "matkhau123", role="guardian")).status_code == 200
+
+    ops_res = await api.post(
+        f"{API}/auth/register",
+        json={
+            "name": "Ops Giả",
+            "phone": "0944 888 777",
+            "password": "matkhau123",
+            "role": "fraud_ops",
+            "birth_year": 1995,
+        },
+    )
+    assert (ops_res.status_code, ops_res.json()["error_code"]) == (400, "INVALID_ROLE")
 
 
 # ----------------------------------------------------------------------------- phone search
@@ -228,3 +267,48 @@ async def test_guardian_protected_members(api: AsyncClient) -> None:
         403,
         "ROLE_NOT_ALLOWED",
     )
+
+
+async def test_guardian_creates_and_links_protected_member(api: AsyncClient) -> None:
+    created = await api.post(
+        f"{API}/guardian/protected-members",
+        json={
+            "guardian_id": "usr_nam_02",
+            "victim_name": "Bà Lan",
+            "victim_phone": "0919 222 333",
+            "birth_year": 1958,
+            "relationship": "Con trai",
+            "password": "matkhaumoi",
+        },
+    )
+    assert created.status_code == 201
+    member = created.json()
+    assert member["victim_name"] == "Bà Lan"
+    assert member["age_group"] == "55_plus_senior"
+    assert member["relationship"] == "Con trai"
+    assert member["status"] == "active"
+
+    # Victim account created by guardian can immediately log in
+    victim_login = await login(api, "0919222333", "matkhaumoi", role="victim")
+    assert victim_login.status_code == 200
+    assert victim_login.json()["user"]["user_id"] == member["victim_id"]
+
+    # Listed in guardian's protected-members
+    protected = (
+        await api.get(f"{API}/guardian/protected-members", params={"guardian_id": "usr_nam_02"})
+    ).json()["members"]
+    assert member["victim_id"] in [m["victim_id"] for m in protected]
+
+    # Duplicate link returns 409 ALREADY_LINKED
+    dup = await api.post(
+        f"{API}/guardian/protected-members",
+        json={
+            "guardian_id": "usr_nam_02",
+            "victim_name": "Bà Lan",
+            "victim_phone": "0919222333",
+            "birth_year": 1958,
+            "relationship": "Con trai",
+            "password": "matkhaumoi",
+        },
+    )
+    assert (dup.status_code, dup.json()["error_code"]) == (409, "ALREADY_LINKED")

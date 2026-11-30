@@ -515,3 +515,22 @@ async def test_demo_reset_and_invalid_scenario(api: AsyncClient, events: Events)
     assert events()[-1] == "DEMO_DATA_RESET"
     assert await balance(api) == 85_000_000
     assert (await api.post(f"{API}/demo/scenario/4")).status_code == 422
+
+
+async def test_ops_incidents_search_and_pagination(api: AsyncClient) -> None:
+    await run_scenario(api, 1)
+    all_res = (await api.get(f"{API}/ops/incidents")).json()
+    assert all_res["total_count"] >= len(all_res["incidents"]) >= 2
+
+    searched = (
+        await api.get(f"{API}/ops/incidents", params={"q": "190388889999", "limit": 1, "offset": 0})
+    ).json()
+    assert searched["total_count"] >= 1
+    assert len(searched["incidents"]) == 1
+    assert searched["incidents"][0]["recipient_account"] == "190388889999"
+
+    second_page = (
+        await api.get(f"{API}/ops/incidents", params={"limit": 1, "offset": 1})
+    ).json()
+    assert len(second_page["incidents"]) == 1
+    assert second_page["incidents"][0]["tx_id"] != all_res["incidents"][0]["tx_id"]

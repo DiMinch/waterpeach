@@ -64,6 +64,7 @@ class Incident(BaseModel):
 
 class IncidentQueueResponse(BaseModel):
     stats: OpsStats
+    total_count: int = 0
     incidents: list[Incident]
 
 

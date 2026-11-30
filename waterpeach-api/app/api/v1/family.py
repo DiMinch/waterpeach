@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import DbSession
-from app.schemas.auth import ProtectedMembersResponse
+from app.schemas.auth import AddProtectedMemberRequest, ProtectedMember, ProtectedMembersResponse
 from app.schemas.family import (
     AddMemberRequest,
     DeleteMemberResponse,
@@ -56,6 +56,18 @@ async def protected_members(
 ) -> ProtectedMembersResponse:
     """People this guardian protects, with pending-alert counts (no balance)."""
     return await family_service.get_protected_members(db, guardian_id)
+
+
+@router.post(
+    "/guardian/protected-members",
+    response_model=ProtectedMember,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_protected_member(
+    payload: AddProtectedMemberRequest, db: DbSession
+) -> ProtectedMember:
+    """Guardian creates or links a protected family member (victim)."""
+    return await family_service.add_protected_member(db, payload)
 
 
 @router.get("/guardian/alerts", response_model=GuardianAlertsResponse)

@@ -141,7 +141,12 @@ def _is_auto_resolved(tx: Transaction) -> bool:
 
 
 async def list_incidents(
-    db: AsyncSession, filter_: IncidentFilter = IncidentFilter.ALL
+    db: AsyncSession,
+    filter_: IncidentFilter = IncidentFilter.ALL,
+    *,
+    q: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
 ) -> IncidentQueueResponse:
     rows = (
         await db.scalars(
@@ -169,6 +174,15 @@ async def list_incidents(
         IncidentFilter.ACTIVE: active,
         IncidentFilter.AUTO_RESOLVED: auto_resolved,
     }[filter_]
+    needle = (q or "").strip().lower()
+    if needle:
+        selected = [
+            item
+            for item in selected
+            if needle
+            in f"{item[0].id} {item[0].recipient_name} {item[0].recipient_account} "
+            f"{item[0].sender.name} {item[0].transfer_note}".lower()
+        ]
     selected = sorted(
         selected,
         key=lambda item: (
@@ -177,8 +191,11 @@ async def list_incidents(
             -item[0].created_at.timestamp(),
         ),
     )
+    total_count = len(selected)
+    paged = selected[offset : offset + limit]
     return IncidentQueueResponse(
         stats=stats,
+        total_count=total_count,
         incidents=[
             Incident(
                 tx_id=tx.id,
@@ -194,7 +211,7 @@ async def list_incidents(
                 status=TransactionStatus(tx.status),
                 created_at=tx.created_at,
             )
-            for tx, badge in selected
+            for tx, badge in paged
         ],
     )
 

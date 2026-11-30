@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,6 +13,7 @@ import {
   LockKeyhole,
   UserRound,
   Wallet,
+  X,
 } from "lucide-react";
 import { loginWithPassword, roleToPath } from "@/lib/auth-session";
 import type { UserRole } from "@/types/api";
@@ -68,6 +69,15 @@ export default function LoginPage() {
     setError("");
     setQuickLoginOpen(false);
   }
+
+  useEffect(() => {
+    if (!quickLoginOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setQuickLoginOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [quickLoginOpen]);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -159,37 +169,68 @@ export default function LoginPage() {
         <button
           className="login-quick-toggle"
           type="button"
+          aria-haspopup="dialog"
           aria-expanded={quickLoginOpen}
-          onClick={() => setQuickLoginOpen((open) => !open)}
+          onClick={() => setQuickLoginOpen(true)}
         >
-          {quickLoginOpen ? "Đóng danh sách tài khoản thử" : "Đăng nhập nhanh · Chọn tài khoản thử"}
+          Đăng nhập nhanh · Chọn tài khoản thử
         </button>
-        {quickLoginOpen && (
-          <div className="login-role-list" aria-label="Chọn tài khoản trải nghiệm">
-            {demoAccounts.map(({ title, description, role, icon: Icon }, index) => (
-              <button
-                className="login-role-card login-demo-account"
-                key={role}
-                type="button"
-                onClick={() => chooseDemo(demoAccounts[index])}
-              >
-                <span className={`login-role-icon ${role === "fraud_ops" ? "fraud-ops" : role}`}>
-                  <Icon size={21} />
-                </span>
-                <span className="login-role-copy">
-                  <b>{title}</b>
-                  <small>{description}</small>
-                </span>
-                <ArrowRight size={18} />
-              </button>
-            ))}
-          </div>
-        )}
         <div className="login-footer-links">
           <Link href="/register">Chưa có tài khoản? Đăng ký ngay</Link>
           <Link href="/demo">Split-View Demo &amp; B2B SDK Playground</Link>
         </div>
       </div>
+
+      {quickLoginOpen && (
+        <div
+          className="login-modal-backdrop"
+          role="presentation"
+          onClick={() => setQuickLoginOpen(false)}
+        >
+          <section
+            className="login-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="quick-login-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="login-modal-head">
+              <div>
+                <h3 id="quick-login-title">Chọn tài khoản đăng nhập nhanh</h3>
+                <p>Chọn một vai trò để điền nhanh số điện thoại và mật khẩu mẫu.</p>
+              </div>
+              <button
+                type="button"
+                className="login-modal-close"
+                aria-label="Đóng"
+                onClick={() => setQuickLoginOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="login-role-list" aria-label="Chọn tài khoản trải nghiệm">
+              {demoAccounts.map(({ title, description, identifier: demoPhone, role, icon: Icon }, index) => (
+                <button
+                  className="login-role-card login-demo-account"
+                  key={role}
+                  type="button"
+                  onClick={() => chooseDemo(demoAccounts[index])}
+                >
+                  <span className={`login-role-icon ${role === "fraud_ops" ? "fraud-ops" : role}`}>
+                    <Icon size={21} />
+                  </span>
+                  <span className="login-role-copy">
+                    <b>{title}</b>
+                    <small>{description}</small>
+                    <span className="login-role-phone">{demoPhone}</span>
+                  </span>
+                  <ArrowRight size={18} />
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

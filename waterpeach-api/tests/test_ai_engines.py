@@ -752,6 +752,10 @@ async def test_ops_copilot_fallback_distinct_answers_and_chat_history() -> None:
     assert "chặn giao dịch" in b1.operator_answer
     assert "lựa chọn thay thế" in b2.operator_answer
     assert "mở đầu cuộc gọi" in b3.operator_answer
+    assert len(b1.suggested_followups) == 3
+    assert len(b3.suggested_followups) == 3
+    assert b1.suggested_followups != b3.suggested_followups
+    assert "kịch bản gọi điện cho bác thì nói gì" not in b3.suggested_followups
 
     # Multi-turn chat_history is passed into LLM input and differentiates cache_key
     fake_client = MagicMock(spec=GeminiAIClient)

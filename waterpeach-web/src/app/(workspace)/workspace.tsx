@@ -11,6 +11,7 @@ import type {
   TransactionDetail,
   RealtimeEvent,
   AddMemberRequest,
+  AddProtectedMemberRequest,
   UpdateSettingsRequest,
   FamilyLink,
   ProtectedMember,
@@ -68,6 +69,8 @@ export function Workspace({
   const [note, setNote] = useState("");
   const [inActiveCall, setInActiveCall] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [decidingTxId, setDecidingTxId] = useState<string | null>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [scamText, setScamText] = useState("");
   const [scamFile, setScamFile] = useState<File | null>(null);
   const [scamResult, setScamResult] = useState<ScamResult | null>(null);
@@ -292,6 +295,8 @@ export function Workspace({
     }
   }
   async function decide(tx: Tx, decision: Decision) {
+    if (decidingTxId) return;
+    setDecidingTxId(tx.id);
     try {
       const result = await request<GuardianDecisionResponse>(
         `/guardian/transactions/${tx.id}/decision`,
@@ -310,25 +315,34 @@ export function Workspace({
           ...prev,
           [tx.id]: result.suggested_verification_questions,
         }));
-        setData((current) => ({
-          ...current,
-          transactions: current.transactions.map((item) =>
-            item.id === tx.id
-              ? {
-                  ...item,
-                  decision: result.guardian_decision,
-                  status: result.status,
-                  coolingOffExpiresAt: result.cooling_off_expires_at,
-                  verificationQuestions: result.suggested_verification_questions,
-                }
-              : item,
-          ),
-        }));
       }
-      await refreshWorkspace();
+      setData((current) => ({
+        ...current,
+        transactions: current.transactions.map((item) =>
+          item.id === tx.id
+            ? {
+                ...item,
+                decision: result.guardian_decision,
+                status: result.status,
+                coolingOffExpiresAt: result.cooling_off_expires_at,
+                verificationQuestions:
+                  result.suggested_verification_questions.length > 0
+                    ? result.suggested_verification_questions
+                    : item.verificationQuestions,
+              }
+            : item,
+        ),
+      }));
+      void refreshWorkspace().catch(() => {});
     } catch (error) {
-      setToast(error instanceof Error ? `Không thể cập nhật quyết định: ${error.message}` : "Không thể cập nhật quyết định.");
+      setToast(
+        error instanceof Error
+          ? `Không thể cập nhật quyết định: ${error.message}`
+          : "Không thể cập nhật quyết định.",
+      );
       return;
+    } finally {
+      setDecidingTxId(null);
     }
     setToast(
       decision === "flag_scam"
@@ -370,6 +384,27 @@ export function Workspace({
       await request("/family/members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(member) });
       await refreshWorkspace(); setToast("Đã thêm người thân vào Vòng tròn tin cậy.");
     } catch (error) { setToast(error instanceof Error ? `Không thể thêm người thân: ${error.message}` : "Không thể thêm người thân."); }
+  }
+  async function addProtectedMember(
+    member: Omit<AddProtectedMemberRequest, "guardian_id">,
+  ): Promise<boolean> {
+    try {
+      await request("/guardian/protected-members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...member, guardian_id: currentUserId }),
+      });
+      await refreshWorkspace();
+      setToast("Đã tạo và liên kết tài khoản người thân cần bảo vệ.");
+      return true;
+    } catch (error) {
+      setToast(
+        error instanceof Error
+          ? `Không thể tạo tài khoản người thân: ${error.message}`
+          : "Không thể tạo tài khoản người thân.",
+      );
+      return false;
+    }
   }
   async function removeGuardian(linkId: string) {
     try { await request(`/family/members/${encodeURIComponent(linkId)}`, { method: "DELETE" }); await refreshWorkspace(); }
@@ -424,36 +459,84 @@ export function Workspace({
       : role === "guardian"
         ? "Người thân"
         : "Vận hành gian lận";
+  const pendingNotifications = data.transactions.filter(
+    (tx) => tx.status === "cooling_off" && tx.decision === "pending",
+  );
   return (
     <main
       className={`app-shell ${role === "fraud_ops" ? "ops-shell" : "mobile-app"}`}
     >
       <section className="main-area">
         {role !== "fraud_ops" && (
-          <Topbar
-            roleLabel={roleLabel}
-            apiConnected={apiConnected}
-            resetDemo={resetDemo}
-            onNotification={() => {
-              const pendingCount = data.transactions.filter(
-                (tx) =>
-                  tx.status === "cooling_off" && tx.decision === "pending",
-              ).length;
-              setToast(
-                role === "guardian" && pendingCount > 0
-                  ? `Có ${pendingCount} giao dịch cần anh xác minh.`
-                  : data.feed[0] ?? "Chưa có thông báo mới.",
-              );
-            }}
-            notificationCount={
-              role === "guardian"
-                ? data.transactions.filter(
-                    (tx) =>
-                      tx.status === "cooling_off" && tx.decision === "pending",
-                  ).length
-                : 0
-            }
-          />
+          <>
+            <Topbar
+              roleLabel={roleLabel}
+              apiConnected={apiConnected}
+              resetDemo={resetDemo}
+              onNotification={() => setNotifOpen((open) => !open)}
+              notificationCount={
+                role === "guardian" ? pendingNotifications.length : 0
+              }
+            />
+            {notifOpen && (
+              <div
+                className="mobile-notif-popover"
+                role="dialog"
+                aria-label="Thông báo gần đây"
+              >
+                <div className="mobile-notif-head">
+                  <b>
+                    {role === "guardian"
+                      ? `Thông báo (${pendingNotifications.length} chờ xác minh)`
+                      : "Thông báo an toàn"}
+                  </b>
+                  <button
+                    type="button"
+                    className="mobile-notif-close"
+                    aria-label="Đóng thông báo"
+                    onClick={() => setNotifOpen(false)}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+                <div className="mobile-notif-list">
+                  {pendingNotifications.length > 0 ? (
+                    pendingNotifications.slice(0, 5).map((tx) => (
+                      <a
+                        key={tx.id}
+                        href={
+                          role === "guardian"
+                            ? "/guardian#guardian-alerts"
+                            : "/victim"
+                        }
+                        className="mobile-notif-item is-alert"
+                        onClick={() => setNotifOpen(false)}
+                      >
+                        <b>
+                          {tx.victimName ?? "Người thân"} → {tx.recipient}
+                        </b>
+                        <small>
+                          {new Intl.NumberFormat("vi-VN").format(tx.amount)} ₫ ·{" "}
+                          {tx.created}
+                        </small>
+                      </a>
+                    ))
+                  ) : data.feed.length > 0 ? (
+                    data.feed.slice(0, 3).map((item, idx) => (
+                      <div key={`${item}-${idx}`} className="mobile-notif-item">
+                        <b>Cập nhật an toàn gia đình</b>
+                        <small>{item}</small>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="mobile-notif-empty">
+                      Hiện chưa có thông báo mới.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </>
         )}
         <div className="content-wrap">
           {/* Chọn giao diện theo vai trò; mỗi vai trò có panel và điều hướng riêng. */}
@@ -500,6 +583,15 @@ export function Workspace({
               currentUserName={currentUserName}
               protectedMembers={protectedMembers}
               decide={decide}
+              decidingTxId={decidingTxId}
+              scamText={scamText}
+              setScamText={setScamText}
+              scamFile={scamFile}
+              setScamFile={setScamFile}
+              scamResult={scamResult}
+              analyzeScam={analyzeScam}
+              busy={busy}
+              addProtectedMember={addProtectedMember}
               logout={clearAuthSession}
               page={guardianPage ?? "alerts"}
             />

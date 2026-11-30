@@ -109,14 +109,14 @@ Endpoint chuẩn B2B cho phép Core Banking / Ví điện tử gửi payload gia
 Auth dành cho demo: số điện thoại + mật khẩu, token ký HMAC (`AUTH_SECRET`), hạn `AUTH_TOKEN_TTL_HOURS` (mặc định 24 giờ). Mọi tài khoản seed dùng mật khẩu `waterpeach-demo`. SĐT được chuẩn hóa trước khi so khớp (`"0901 234 567"`, `"+84901234567"` → `"0901234567"`).
 
 ### `POST /api/v1/auth/register`
-Người được bảo vệ tự đăng ký (vai trò luôn là `victim`). Đăng ký xong được đăng nhập luôn.
+Người dùng tự đăng ký với vai trò `victim` (Người được bảo vệ) hoặc `guardian` (Người giám hộ); tài khoản `fraud_ops` do tổ chức tài chính cấp nội bộ (`400 INVALID_ROLE`). Đăng ký xong được đăng nhập luôn.
 - **Request Body:**
 ```json
-{ "name": "Bà Tư", "phone": "0933 111 222", "password": "matkhau123", "age_group": "55_plus_senior" }
+{ "name": "Bà Tư", "phone": "0933 111 222", "password": "matkhau123", "role": "victim", "birth_year": 1962 }
 ```
-- `password` tối thiểu 6 ký tự; `age_group` tùy chọn, mặc định `55_plus_senior`. Tài khoản mới có `bank_name: "MoMo"`, số tài khoản 10 số ngẫu nhiên và số dư demo `REGISTER_STARTING_BALANCE` (mặc định 20.000.000đ).
+- `password` tối thiểu 6 ký tự; `role` mặc định `victim` (`victim` hoặc `guardian`). Nếu truyền `birth_year`, hệ thống tự động phân loại `age_group` (`<18` → `under_18`, `18..25` → `18_25_student`, `26..54` → `26_55_adult`, `≥55` → `55_plus_senior`); ngược lại dùng `age_group` (mặc định `55_plus_senior`). Tài khoản `victim` mới có `bank_name: "MoMo"`, số tài khoản 10 số ngẫu nhiên và số dư demo `REGISTER_STARTING_BALANCE` (mặc định 20.000.000đ).
 - **Response `201 Created`:** `AuthResponse`.
-- **Lỗi:** `400 INVALID_PHONE`, `409 PHONE_IN_USE`, `422` (thiếu trường / mật khẩu quá ngắn).
+- **Lỗi:** `400 INVALID_PHONE`, `400 INVALID_ROLE`, `409 PHONE_IN_USE`, `422` (thiếu trường / mật khẩu quá ngắn).
 
 ### `POST /api/v1/auth/login`
 Đăng nhập cho cả 3 vai trò.
@@ -307,6 +307,13 @@ Danh sách người thân mà người giám hộ đang bảo vệ (trang "Gia �
 - Privacy-First: không có số dư hay lịch sử giao dịch. `relationship` là quan hệ của người giám hộ với người được bảo vệ (như ở Trusted Circle). `pending_alerts` = số giao dịch đang `cooling_off` chờ quyết định.
 - **Lỗi:** `403 ROLE_NOT_ALLOWED` (không phải `guardian`), `404 USER_NOT_FOUND`.
 
+### `POST /api/v1/guardian/protected-members`
+Người giám hộ chủ động tạo tài khoản (hoặc liên kết SĐT có sẵn) cho người thân cần bảo vệ (`victim`).
+- **Request Body:** `{ "guardian_id": "usr_nam_02", "victim_name": "Bà Lan", "victim_phone": "0919 222 333", "birth_year": 1958, "relationship": "Con trai", "password": "matkhau123" }`
+- Tự động phân loại `age_group` theo `birth_year` và kích hoạt liên kết `FamilyLink`.
+- **Response `201 Created`:** `ProtectedMember`.
+- **Lỗi:** `400 INVALID_PHONE`, `403 ROLE_NOT_ALLOWED`, `409 ROLE_MISMATCH`, `409 ALREADY_LINKED`.
+
 ### `GET /api/v1/guardian/alerts?guardian_id={guardian_id}`
 Lấy danh sách cảnh báo khẩn cấp dành cho Người giám hộ (Anh Nam).
 - **Ràng buộc Privacy-First:** Response **KHÔNG** trả về số dư tài khoản (`balance`) hoặc các giao dịch `completed` thông thường.
@@ -418,7 +425,7 @@ Phân tích ảnh chụp màn hình tin nhắn Zalo/SMS, công văn giả, hoặ
 ## 7. Phân hệ 3: Fintech Fraud Ops Future Workspace
 
 ### `GET /api/v1/ops/incidents`
-Lấy Hàng đợi Ưu tiên Thông minh (AI-Triaged Incident Queue). Sắp xếp mặc định: case `flag_scam` lên đầu, tiếp theo theo `ai_risk_score` giảm dần; hỗ trợ lọc `?filter=all|active|auto_resolved`.
+Lấy Hàng đợi Ưu tiên Thông minh (AI-Triaged Incident Queue). Sắp xếp mặc định: case `flag_scam` lên đầu, tiếp theo theo `ai_risk_score` giảm dần; hỗ trợ lọc `?filter=all|active|auto_resolved`, tìm kiếm phía server `?q=...` và phân trang `?limit=50&offset=0`.
 - **Response `200 OK`:**
 ```json
 {
@@ -427,6 +434,7 @@ Lấy Hàng đợi Ưu tiên Thông minh (AI-Triaged Incident Queue). Sắp xế
     "auto_resolved_count": 12,
     "false_positive_reduction_pct": 75.0
   },
+  "total_count": 15,
   "incidents": [
     {
       "tx_id": "tx_9f8a7b6c",
@@ -600,7 +608,7 @@ Phân tích đa phương thức ảnh chụp màn hình tin nhắn Zalo/SMS, cô
 ```
 
 ### `POST /api/v1/ai/ops-copilot`
-Sinh phân tích vụ việc và phản hồi hội thoại cho nhân viên Fraud Ops. Gửi `operator_question` kèm tùy chọn `chat_history` (`[{ "role": "user" | "assistant", "content": "..." }]`, tối đa 20 lượt) để trợ lý trả lời câu hỏi nối tiếp theo ngữ cảnh giao dịch và lịch sử trao đổi. Phản hồi có `operator_answer`, `case_summary`, `recommended_action`, mức độ ưu tiên (`priority_badge`), `call_script` thích ứng theo `PersonaContext`, `guidance_sms` và `verification_questions`.
+Sinh phân tích vụ việc và phản hồi hội thoại cho nhân viên Fraud Ops. Gửi `operator_question` kèm tùy chọn `chat_history` (`[{ "role": "user" | "assistant", "content": "..." }]`, tối đa 20 lượt) để trợ lý trả lời câu hỏi nối tiếp theo ngữ cảnh giao dịch và lịch sử trao đổi. Phản hồi có `operator_answer`, `case_summary`, `recommended_action`, mức độ ưu tiên (`priority_badge`), `call_script` thích ứng theo `PersonaContext`, `guidance_sms`, `verification_questions` và `suggested_followups` (3 gợi ý tiếp theo tự cập nhật theo diễn biến chat).
 
 ### `POST /api/v1/ai/verify-entity`
 Tra cứu pháp nhân & enrich ngữ cảnh bên ngoài cho `recipient_name`, `tax_code`, số điện thoại hoặc URL (kết hợp **VietQR Tax API `api.vietqr.io/v2/business/{taxCode}`** + **PhishVN URL Lexical Check** + **Google Search Grounding Agent**).

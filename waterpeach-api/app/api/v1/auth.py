@@ -18,7 +18,7 @@ router = APIRouter(tags=["Auth & User Search"])
 
 @router.post("/auth/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register(payload: RegisterRequest, db: DbSession) -> AuthResponse:
-    """Sign up a protected person (role ``victim``) and log them in."""
+    """Self sign-up as protected person (``victim``) or guardian (``guardian``)."""
     return await auth_service.register_victim(db, payload)
 
 

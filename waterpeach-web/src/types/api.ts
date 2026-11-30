@@ -51,6 +51,8 @@ export interface RegisterRequest {
   name: string;
   phone: string;
   password: string;
+  role?: Exclude<UserRole, "fraud_ops">;
+  birth_year?: number;
   age_group?: VictimAgeGroup;
 }
 
@@ -111,6 +113,15 @@ export interface ProtectedMembersResponse {
   guardian_name: string;
   members: ProtectedMember[];
   privacy_commitment: string;
+}
+
+export interface AddProtectedMemberRequest {
+  guardian_id: string;
+  victim_name: string;
+  victim_phone: string;
+  birth_year: number;
+  relationship: string;
+  password: string;
 }
 
 export interface RecentTransaction {
@@ -362,6 +373,7 @@ export interface Incident {
 
 export interface IncidentQueueResponse {
   stats: OpsStats;
+  total_count?: number;
   incidents: Incident[];
 }
 
@@ -420,6 +432,7 @@ export interface OpsCopilotBrief {
   confidence_score: number;
   operator_answer: string;
   deescalation_copilot: DeescalationCopilot;
+  suggested_followups?: string[];
   used_fallback: boolean;
 }
 

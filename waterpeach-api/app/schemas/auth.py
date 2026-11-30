@@ -9,11 +9,21 @@ PHONE_DESCRIPTION = "Số điện thoại Việt Nam; chấp nhận khoảng tr�
 
 
 class RegisterRequest(BaseModel):
-    """Self sign-up for the protected person (role ``victim``)."""
+    """Self sign-up for protected person (``victim``) or family guardian (``guardian``)."""
 
     name: str = Field(..., min_length=1, max_length=100, description="Tên hiển thị")
     phone: str = Field(..., min_length=9, max_length=20, description=PHONE_DESCRIPTION)
     password: str = Field(..., min_length=6, max_length=128)
+    role: UserRole = Field(
+        default=UserRole.VICTIM,
+        description="Loại tài khoản tự đăng ký: victim hoặc guardian",
+    )
+    birth_year: int | None = Field(
+        default=None,
+        ge=1900,
+        le=2025,
+        description="Năm sinh; nếu truyền, hệ thống tự động phân loại nhóm tuổi",
+    )
     age_group: VictimAgeGroup = Field(default=VictimAgeGroup.SENIOR_55_PLUS)
 
 
@@ -76,6 +86,17 @@ class ProtectedMember(BaseModel):
     status: str
     pending_alerts: int = Field(..., description="Số giao dịch đang tạm giữ chờ quyết định")
     linked_at: VNDateTime
+
+
+class AddProtectedMemberRequest(BaseModel):
+    """Guardian creates or links a protected family member (role ``victim``)."""
+
+    guardian_id: str = Field(..., min_length=1, max_length=32)
+    victim_name: str = Field(..., min_length=1, max_length=100)
+    victim_phone: str = Field(..., min_length=9, max_length=20, description=PHONE_DESCRIPTION)
+    birth_year: int = Field(..., ge=1900, le=2026)
+    relationship: str = Field(..., min_length=1, max_length=50)
+    password: str = Field(..., min_length=6, max_length=128)
 
 
 class ProtectedMembersResponse(BaseModel):

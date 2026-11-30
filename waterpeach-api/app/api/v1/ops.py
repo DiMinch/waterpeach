@@ -23,9 +23,12 @@ router = APIRouter(prefix="/ops", tags=["Fraud Ops Workspace"])
 async def incidents(
     db: DbSession,
     filter_: Annotated[IncidentFilter, Query(alias="filter")] = IncidentFilter.ALL,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> IncidentQueueResponse:
-    """AI-triaged queue: guardian-flagged first, then by AI risk score."""
-    return await ops_service.list_incidents(db, filter_)
+    """AI-triaged queue with optional server-side search and pagination."""
+    return await ops_service.list_incidents(db, filter_, q=q, limit=limit, offset=offset)
 
 
 @router.get("/incidents/{tx_id}/brief", response_model=IncidentBrief)
