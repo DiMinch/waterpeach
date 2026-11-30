@@ -3,14 +3,16 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft,
   ArrowRight,
   Eye,
   EyeOff,
+  Fingerprint,
+  HeartHandshake,
   LockKeyhole,
   UserRound,
+  Wallet,
 } from "lucide-react";
 import { request } from "@/lib/api-client";
 import { saveAuthSession } from "@/lib/auth";
@@ -28,15 +30,22 @@ const demoAccounts: Record<UserRole, { phone: string; password: string }> = {
   fraud_ops: { phone: "0909888777", password: "waterpeach-demo" },
 };
 
+const roleIcons = {
+  victim: Wallet,
+  guardian: HeartHandshake,
+  fraud_ops: Fingerprint,
+};
+
 export function RoleLoginForm({
   role,
   title,
-  Icon,
+  icon,
 }: {
-  role: UserRole;
-  title: string;
-  Icon: LucideIcon;
+  role?: UserRole;
+  title?: string;
+  icon?: keyof typeof roleIcons;
 }) {
+  const Icon = icon ? roleIcons[icon] : null;
   const router = useRouter();
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -45,10 +54,12 @@ export function RoleLoginForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [quickLogin, setQuickLogin] = useState(false);
+  const [quickLoginOpen, setQuickLoginOpen] = useState(false);
 
-  function prefillDemo(): void {
-    setPhone(demoAccounts[role].phone);
-    setPassword(demoAccounts[role].password);
+  function prefillDemo(demoRole: UserRole): void {
+    setPhone(demoAccounts[demoRole].phone);
+    setPassword(demoAccounts[demoRole].password);
+    setQuickLoginOpen(false);
     setQuickLogin(true);
     setError("");
   }
@@ -61,7 +72,11 @@ export function RoleLoginForm({
       const auth = await request<AuthResponse>("/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: phone.trim(), password, role }),
+        body: JSON.stringify({
+          phone: phone.trim(),
+          password,
+          ...(role ? { role } : {}),
+        }),
       });
       saveAuthSession(auth, remember);
       router.replace(roleRoutes[auth.user.role]);
@@ -78,26 +93,26 @@ export function RoleLoginForm({
 
   return (
     <div className="login-form-wrap">
-      <Link className="login-back" href="/login">
-        <ArrowLeft size={15} /> Chọn vai trò khác
-      </Link>
-      <div className={`login-role-icon large ${role.replace("_", "-")}`}>
-        <Icon size={24} />
-      </div>
+      {role && (
+        <Link className="login-back" href="/login">
+          <ArrowLeft size={15} /> Quay lại đăng nhập
+        </Link>
+      )}
+      {Icon && (
+        <div className={`login-role-icon large ${role?.replace("_", "-")}`}>
+          <Icon size={24} />
+        </div>
+      )}
       <div className="login-kicker">
-        ĐĂNG NHẬP · {title.toLocaleUpperCase("vi-VN")}
+        {role
+          ? `ĐĂNG NHẬP · ${title?.toLocaleUpperCase("vi-VN")}`
+          : "ĐĂNG NHẬP"}
       </div>
-      <h2>Xin chào,</h2>
-      <p className="login-intro">Đăng nhập bằng số điện thoại đã đăng ký.</p>
+      <h2>{role ? "Xin chào," : "Chào mừng trở lại"}</h2>
+      <p className="login-intro">
+        Đăng nhập bằng số điện thoại và mật khẩu của bạn.
+      </p>
       <form className="login-form" onSubmit={(event) => void submit(event)}>
-        {quickLogin && (
-          <div className="login-demo-note">
-            <LockKeyhole size={16} />
-            <span>
-              <b>Tài khoản trải nghiệm</b>
-            </span>
-          </div>
-        )}
         <label>
           Số điện thoại
           <span className="login-input-wrap">
@@ -133,6 +148,7 @@ export function RoleLoginForm({
             </button>
           </span>
         </label>
+
         <div className="login-form-options">
           <label className="remember-option">
             <input
@@ -142,27 +158,72 @@ export function RoleLoginForm({
             />
             Ghi nhớ đăng nhập
           </label>
-          <span className="login-help-note">Quên mật khẩu? Liên hệ hỗ trợ.</span>
+          <span className="login-help-note">Quên mật khẩu?</span>
         </div>
-        {error && <div className="login-error" role="alert">{error}</div>}
+
+        {error && (
+          <div className="login-error" role="alert">
+            {error}
+          </div>
+        )}
         <button className="login-submit" type="submit" disabled={busy}>
           {busy ? "Đang đăng nhập…" : "Tiếp tục"}
-          {!busy && <ArrowRight size={17} />}
         </button>
       </form>
-      {!quickLogin && (
+      {role && !quickLogin && (
         <button
           className="login-quick-toggle"
           type="button"
-          onClick={prefillDemo}
+          onClick={() => prefillDemo(role)}
         >
           Đăng nhập nhanh · Điền tài khoản trải nghiệm
         </button>
       )}
-      {role === "victim" && (
+      {!role && (
         <p className="login-register-link">
           Chưa có tài khoản? <Link href="/login/register">Tạo tài khoản</Link>
         </p>
+      )}
+      {!role && (
+        <>
+          <button
+            className="login-quick-toggle"
+            type="button"
+            aria-expanded={quickLoginOpen}
+            onClick={() => setQuickLoginOpen((open) => !open)}
+          >
+            {quickLoginOpen
+              ? "Ẩn đăng nhập nhanh"
+              : "Đăng nhập nhanh - Tài khoản trải nghiệm"}
+          </button>
+          {quickLoginOpen && (
+            <div className="login-role-list" aria-label="Tài khoản trải nghiệm">
+              {(
+                [
+                  ["victim", "Tài khoản cá nhân", Wallet],
+                  ["guardian", "Tài khoản người thân", HeartHandshake],
+                  ["fraud_ops", "Tài khoản nhân viên", Fingerprint],
+                ] as const
+              ).map(([demoRole, label, DemoIcon]) => (
+                <button
+                  className="login-role-card"
+                  type="button"
+                  key={demoRole}
+                  onClick={() => prefillDemo(demoRole)}
+                >
+                  <span
+                    className={`login-role-icon ${demoRole.replace("_", "-")}`}
+                  >
+                    <DemoIcon size={21} />
+                  </span>
+                  <span className="login-role-copy">
+                    <b>{label}</b>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

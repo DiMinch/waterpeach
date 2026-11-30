@@ -20,7 +20,7 @@ import { GuardianPanel } from "./guardian/guardian-panel";
 import { Topbar } from "./topbar";
 import { VictimPanel } from "./victim/victim-panel";
 import { request } from "@/lib/api-client";
-import { clearAuthSession, getAuthUser } from "@/lib/auth";
+import { clearAuthSession, getAccessToken, getAuthUser } from "@/lib/auth";
 import { Check, X } from "lucide-react";
 import type {
   Decision,
@@ -39,6 +39,30 @@ const formatTransactionTime = (value: string) =>
   }).format(new Date(value));
 
 const emptyData: Persisted = { transactions: [], balance: 0, guardians: [], blacklist: [], feed: [] };
+const AUTH_CHECK_CACHE_MS = 10 * 60 * 1000;
+let verifiedAuthCache: { token: string; user: AuthUser; checkedAt: number } | null = null;
+let authCheckInFlight: { token: string; promise: Promise<AuthUser> } | null = null;
+
+function getVerifiedAuthUser(token: string): Promise<AuthUser> {
+  if (
+    verifiedAuthCache?.token === token &&
+    Date.now() - verifiedAuthCache.checkedAt < AUTH_CHECK_CACHE_MS
+  ) {
+    return Promise.resolve(verifiedAuthCache.user);
+  }
+  if (authCheckInFlight?.token === token) return authCheckInFlight.promise;
+
+  const promise = request<AuthUser>("/auth/me").then((user) => {
+    verifiedAuthCache = { token, user, checkedAt: Date.now() };
+    return user;
+  });
+  authCheckInFlight = { token, promise };
+  void promise.then(
+    () => { if (authCheckInFlight?.promise === promise) authCheckInFlight = null; },
+    () => { if (authCheckInFlight?.promise === promise) authCheckInFlight = null; },
+  );
+  return promise;
+}
 
 export function Workspace({
   role,
@@ -71,8 +95,9 @@ export function Workspace({
   const [circleMembers, setCircleMembers] = useState<FamilyLink[]>([]);
 
   useEffect(() => {
+    const token = getAccessToken();
     const storedUser = getAuthUser();
-    if (!storedUser) {
+    if (!token || !storedUser) {
       router.replace("/login");
       return;
     }
@@ -86,7 +111,7 @@ export function Workspace({
       return;
     }
     let active = true;
-    void request<AuthUser>("/auth/me")
+    void getVerifiedAuthUser(token)
       .then((currentUser) => {
         if (!active) return;
         setAuthUser(currentUser);
@@ -123,7 +148,7 @@ export function Workspace({
       setData((current) => ({ ...current, transactions: alerts.alerts.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: tx.recipient_bank, amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.risk_level, status: tx.status, decision: tx.guardian_decision, created: formatTransactionTime(tx.created_at), reason: tx.reasoning_for_guardian })), feed: feed.items.map((item) => item.summary) }));
     } else {
       const queue = await request<IncidentQueueResponse>("/ops/incidents");
-      setData((current) => ({ ...current, transactions: queue.incidents.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: "", amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.priority_badge, status: tx.status, decision: tx.guardian_decision, created: formatTransactionTime(tx.created_at), reason: "Chưa có phần giải thích chi tiết cho giao dịch này.", senderName: tx.victim_name, ageGroup: tx.victim_age_group })) }));
+      setData((current) => ({ ...current, transactions: queue.incidents.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: "", amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.priority_badge, status: tx.status, decision: tx.guardian_decision, opsDecision: tx.ops_decision, created: formatTransactionTime(tx.created_at), reason: "", senderName: tx.victim_name, ageGroup: tx.victim_age_group })) }));
     }
     setApiConnected(true);
   }, [authUser, role]);
@@ -147,9 +172,16 @@ export function Workspace({
     let stopped = false;
     const connect = () => {
       if (stopped) return;
-      socket = new WebSocket(`${wsBase}/ws/events?role=${role}`);
-      socket.onopen = () => setApiConnected(true);
-      socket.onmessage = (message: MessageEvent<string>) => {
+      const connection = new WebSocket(`${wsBase}/ws/events?role=${role}`);
+      socket = connection;
+      connection.onopen = () => {
+        if (stopped) {
+          connection.close(1000, "Workspace unmounted");
+          return;
+        }
+        setApiConnected(true);
+      };
+      connection.onmessage = (message: MessageEvent<string>) => {
         try {
           const event = JSON.parse(message.data) as RealtimeEvent;
           if (event.event === "DEMO_DATA_RESET") {
@@ -159,11 +191,17 @@ export function Workspace({
           void refreshWorkspace().catch(() => setApiConnected(false));
         } catch { /* Ignore malformed realtime frames. */ }
       };
-      socket.onclose = () => { if (!stopped) { setApiConnected(false); retryId = window.setTimeout(connect, 2500); } };
-      socket.onerror = () => socket?.close();
+      connection.onclose = () => { if (!stopped) { setApiConnected(false); retryId = window.setTimeout(connect, 2500); } };
+      connection.onerror = () => setApiConnected(false);
     };
-    connect();
-    return () => { stopped = true; if (retryId) window.clearTimeout(retryId); socket?.close(); };
+    // Let React Strict Mode's development-only setup/cleanup pass finish first.
+    const connectId = window.setTimeout(connect, 0);
+    return () => {
+      stopped = true;
+      if (connectId) window.clearTimeout(connectId);
+      if (retryId) window.clearTimeout(retryId);
+      if (socket?.readyState === WebSocket.OPEN) socket.close(1000, "Workspace unmounted");
+    };
   }, [ready, role, refreshWorkspace]);
   useEffect(() => {
     if (!toast) return;
@@ -337,7 +375,7 @@ export function Workspace({
         : "Vận hành gian lận";
   if (!ready || !authUser) {
     return (
-      <main className="app-shell mobile-app" aria-busy="true">
+      <main className="app-shell mobile-app consumer-shell" aria-busy="true">
         <section className="main-area">
           <div className="content-wrap">
             <p role="status">Đang xác minh phiên đăng nhập…</p>
@@ -348,7 +386,7 @@ export function Workspace({
   }
   return (
     <main
-      className={`app-shell ${role === "fraud_ops" ? "ops-shell" : "mobile-app"}`}
+      className={`app-shell ${role === "fraud_ops" ? "ops-shell" : "mobile-app consumer-shell"}`}
     >
       <section className="main-area">
         {role !== "fraud_ops" && (
@@ -421,6 +459,7 @@ export function Workspace({
           ) : (
             <FraudOpsWorkspace
               data={data}
+              operatorName={authUser.name}
               apiConnected={apiConnected}
               incidents={visibleIncidents}
               filter={filter}

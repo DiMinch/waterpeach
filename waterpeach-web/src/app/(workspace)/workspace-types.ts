@@ -1,4 +1,6 @@
 ﻿export type Role = "victim" | "guardian" | "fraud_ops";
+import type { OpsDecision } from "@/types/api";
+
 export type GuardianPage = "alerts" | "feed" | "family" | "profile";
 export type Decision = "flag_scam" | "approve_safe" | "hold_verify";
 export type TxStatus = "cooling_off" | "blocked" | "released" | "completed";
@@ -18,6 +20,7 @@ export type Tx = {
   reason: string;
   senderName?: string;
   ageGroup?: string;
+  opsDecision?: OpsDecision;
 };
 
 export type ScamResult = {

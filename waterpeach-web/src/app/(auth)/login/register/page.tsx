@@ -47,13 +47,13 @@ export default function RegisterPage() {
 
   return (
     <div className="login-form-wrap">
-      <Link className="login-back" href="/login/victim">
+      <Link className="login-back" href="/login">
         <ArrowLeft size={15} /> Quay lại đăng nhập
       </Link>
       <div className="login-role-icon large victim"><Wallet size={24} /></div>
       <div className="login-kicker">TẠO TÀI KHOẢN WATERPEACH</div>
       <h2>Đăng ký tài khoản</h2>
-      <p className="login-intro">Tạo tài khoản an toàn bằng số điện thoại của bác.</p>
+      <p className="login-intro">Tạo tài khoản an toàn bằng số điện thoại của bạn.</p>
       <form className="login-form" onSubmit={(event) => void submit(event)}>
         <label>
           Họ và tên

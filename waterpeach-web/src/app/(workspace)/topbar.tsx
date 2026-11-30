@@ -57,15 +57,6 @@ export function Topbar({
             <b>{roleLabel}</b>
           </div>
         </div>
-        <div className="top-actions">
-          <button className="reset-demo-top" onClick={resetDemo}>
-            Đặt lại dữ liệu demo
-          </button>
-          <span className="connection-tag" aria-label={apiConnected ? "Đã kết nối" : "Dữ liệu trải nghiệm"}>
-            <i />
-            {apiConnected ? "Đã kết nối" : "Bản trải nghiệm"}
-          </span>
-        </div>
       </header>
       <div className="topbar-spacer" aria-hidden="true" />
     </>

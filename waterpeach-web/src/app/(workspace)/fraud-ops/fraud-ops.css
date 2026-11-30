@@ -138,6 +138,11 @@
     background: #2d9b70;
     box-shadow: 0 0 0 3px #e8f5ee;
   }
+  .ops-system-status.is-disconnected i,
+  .ops-ai-status.is-disconnected i {
+    background: #c94f50;
+    box-shadow: 0 0 0 3px #fdeaea;
+  }
 
   .ops-admin-header {
     position: sticky;

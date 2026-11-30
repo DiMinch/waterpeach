@@ -6,7 +6,13 @@ import Link from "next/link";
 import { fmt, riskLabel, statusText, tacticLabel } from "../workspace-utils";
 import { WorkspaceMobileNav } from "../mobile-nav";
 import type { Persisted, ScamResult } from "../workspace-types";
-import type { AccountLookupResponse, AddMemberRequest, FamilyLink, UpdateSettingsRequest, UserSearchResponse } from "@/types/api";
+import type {
+  AccountLookupResponse,
+  AddMemberRequest,
+  FamilyLink,
+  UpdateSettingsRequest,
+  UserSearchResponse,
+} from "@/types/api";
 import { request } from "@/lib/api-client";
 import {
   House,
@@ -72,14 +78,16 @@ export function VictimPanel(p: VictimProps) {
   >("home");
   const [showScam, setShowScam] = useState(false);
   const [search, setSearch] = useState("");
-  const [memberLookup, setMemberLookup] = useState<UserSearchResponse | null>(null);
+  const [memberLookup, setMemberLookup] = useState<UserSearchResponse | null>(
+    null,
+  );
   const [memberLookupBusy, setMemberLookupBusy] = useState(false);
   const [memberLookupError, setMemberLookupError] = useState("");
 
   async function lookupGuardian(): Promise<void> {
     if (memberPhone.replace(/\D/g, "").length < 9) {
       setMemberLookup(null);
-      setMemberLookupError("Bác nhập số điện thoại để tra cứu nhé.");
+      setMemberLookupError("Nhập số điện thoại để tra cứu.");
       return;
     }
     setMemberLookupBusy(true);
@@ -95,7 +103,9 @@ export function VictimPanel(p: VictimProps) {
     } catch (lookupError) {
       setMemberLookup(null);
       setMemberLookupError(
-        lookupError instanceof Error ? lookupError.message : "Không thể tra cứu số này.",
+        lookupError instanceof Error
+          ? lookupError.message
+          : "Không thể tra cứu số này.",
       );
     } finally {
       setMemberLookupBusy(false);
@@ -120,12 +130,12 @@ export function VictimPanel(p: VictimProps) {
           <div className="section-row">
             <div>
               <span className="eyebrow">TÀI KHOẢN</span>
-              <h2 id="profile-title">Hồ sơ của bác</h2>
+              <h2 id="profile-title">Hồ sơ của bạn</h2>
               <p>Thông tin tài khoản và phiên đăng nhập</p>
             </div>
           </div>
           <div className="profile-settings-list">
-            <button onClick={() => p.toast("Thông tin hồ sơ của Bác Minh.")}>
+            <button onClick={() => p.toast("Thông tin hồ sơ của bạn.")}>
               <UserCircle2 />
               <span>
                 Hồ sơ của tôi<small>Thông tin cá nhân và tài khoản</small>
@@ -172,6 +182,13 @@ export function VictimPanel(p: VictimProps) {
       {/* Trang tổng quan: số dư, hoạt động gần đây và lối tắt an toàn. */}
       {screen === "home" && (
         <>
+          <div className="page-heading victim-home-heading">
+            <div>
+              <span className="eyebrow">TÀI KHOẢN CỦA BẠN</span>
+              <h1>Tổng quan</h1>
+              <p>Theo dõi số dư, giao dịch và các tính năng bảo vệ.</p>
+            </div>
+          </div>
           <div className="bank-hero">
             <div className="bank-hero-top">
               <span>
@@ -231,7 +248,7 @@ export function VictimPanel(p: VictimProps) {
           <div className="section-row">
             <div>
               <h2>Giao dịch gần đây</h2>
-              <p>Lịch sử giao dịch của riêng bác</p>
+              <p>Lịch sử giao dịch của bạn</p>
             </div>
             <button
               className="text-btn"
@@ -289,7 +306,7 @@ export function VictimPanel(p: VictimProps) {
               <ShieldCheck size={20} />
             </span>
             <div>
-              <b>Gia đình luôn bên bác</b>
+              <b>Gia đình luôn bên bạn</b>
               <p>
                 {p.data.guardians.length} người thân đang trong Vòng tròn tin
                 cậy
@@ -314,45 +331,128 @@ export function VictimPanel(p: VictimProps) {
               <h2>Vòng tròn tin cậy</h2>
               <p>Chỉ nhận cảnh báo giao dịch cần kiểm tra</p>
             </div>
-          <span className="count-pill">{p.circleMembers.length} / 3</span>
+            <span className="count-pill">{p.circleMembers.length} / 3</span>
           </div>
-          {p.circleMembers.length ? p.circleMembers.map((member, i) => (
-            <div className="member-row" key={member.link_id}>
-              <span className={`member-avatar m${i}`}>
-                {member.guardian_name.slice(0, 1)}
-              </span>
-              <div>
-                <b>{member.guardian_name} · {member.relationship}</b>
-                <small>Đã liên kết · Chỉ xem cảnh báo</small>
+          {p.circleMembers.length ? (
+            p.circleMembers.map((member, i) => (
+              <div className="member-row" key={member.link_id}>
+                <span className={`member-avatar m${i}`}>
+                  {member.guardian_name.slice(0, 1)}
+                </span>
+                <div>
+                  <b>
+                    {member.guardian_name} · {member.relationship}
+                  </b>
+                  <small>Đã liên kết · Chỉ xem cảnh báo</small>
+                </div>
+                <button
+                  className="remove-btn"
+                  onClick={() => void p.removeGuardian(member.link_id)}
+                >
+                  Gỡ
+                </button>
               </div>
-              <button
-                className="remove-btn"
-                onClick={() => void p.removeGuardian(member.link_id)}
-              >
-                Gỡ
-              </button>
+            ))
+          ) : (
+            <div className="ops-empty-state">
+              Chưa có người thân trong vòng tròn tin cậy.
             </div>
-          )) : <div className="ops-empty-state">Chưa có người thân trong vòng tròn tin cậy.</div>}
-          <form className="trusted-circle-invite" onSubmit={(event) => { event.preventDefault(); if (!memberName.trim() || !memberPhone.trim() || !relationship.trim() || !memberLookup?.can_add_as_guardian) return; void p.addGuardian({ victim_id: p.userId, guardian_name: memberName.trim(), guardian_phone: memberLookup.phone, relationship: relationship.trim() }).then(() => { setMemberName(""); setMemberPhone(""); setRelationship(""); setMemberLookup(null); }).catch(() => undefined); }}>
-            <label>Tên người thân<input value={memberName} onChange={(event) => setMemberName(event.target.value)} required /></label>
-            <label>Số điện thoại<input value={memberPhone} onChange={(event) => { setMemberPhone(event.target.value); setMemberLookup(null); setMemberLookupError(""); }} inputMode="tel" autoComplete="tel" required /></label>
-            <button className="login-quick-toggle" type="button" onClick={() => void lookupGuardian()} disabled={memberLookupBusy}>
+          )}
+          <form
+            className="trusted-circle-invite"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (
+                !memberName.trim() ||
+                !memberPhone.trim() ||
+                !relationship.trim() ||
+                !memberLookup?.can_add_as_guardian
+              )
+                return;
+              void p
+                .addGuardian({
+                  victim_id: p.userId,
+                  guardian_name: memberName.trim(),
+                  guardian_phone: memberLookup.phone,
+                  relationship: relationship.trim(),
+                })
+                .then(() => {
+                  setMemberName("");
+                  setMemberPhone("");
+                  setRelationship("");
+                  setMemberLookup(null);
+                })
+                .catch(() => undefined);
+            }}
+          >
+            <label>
+              Tên người thân
+              <input
+                value={memberName}
+                onChange={(event) => setMemberName(event.target.value)}
+                required
+              />
+            </label>
+            <label>
+              Số điện thoại
+              <input
+                value={memberPhone}
+                onChange={(event) => {
+                  setMemberPhone(event.target.value);
+                  setMemberLookup(null);
+                  setMemberLookupError("");
+                }}
+                inputMode="tel"
+                autoComplete="tel"
+                required
+              />
+            </label>
+            <button
+              className="login-quick-toggle"
+              type="button"
+              onClick={() => void lookupGuardian()}
+              disabled={memberLookupBusy}
+            >
               {memberLookupBusy ? "Đang tra cứu…" : "Tra cứu số điện thoại"}
             </button>
             {(memberLookup || memberLookupError) && (
-              <small className={memberLookup?.can_add_as_guardian ? "member-lookup-result positive" : "member-lookup-result"} role="status">
+              <small
+                className={
+                  memberLookup?.can_add_as_guardian
+                    ? "member-lookup-result positive"
+                    : "member-lookup-result"
+                }
+                role="status"
+              >
                 {memberLookup?.hint ?? memberLookupError}
               </small>
             )}
-            <label>Mối quan hệ<input value={relationship} onChange={(event) => setRelationship(event.target.value)} placeholder="Con gái, vợ, anh trai…" required /></label>
-            <button className="add-member" type="submit" disabled={!memberLookup?.can_add_as_guardian || memberLookupBusy || p.circleMembers.length >= 3}>
-              <Plus size={17} /> {memberLookup?.found ? "Thêm người thân" : "Gửi lời mời"}
+            <label>
+              Mối quan hệ
+              <input
+                value={relationship}
+                onChange={(event) => setRelationship(event.target.value)}
+                placeholder="Con gái, vợ, anh trai…"
+                required
+              />
+            </label>
+            <button
+              className="add-member"
+              type="submit"
+              disabled={
+                !memberLookup?.can_add_as_guardian ||
+                memberLookupBusy ||
+                p.circleMembers.length >= 3
+              }
+            >
+              <Plus size={17} />{" "}
+              {memberLookup?.found ? "Thêm người thân" : "Gửi lời mời"}
             </button>
           </form>
           <div className="privacy-box">
             <LockKeyhole size={17} />
             <span>
-              <b>Quyền riêng tư của bác</b>
+              <b>Quyền riêng tư của bạn</b>
               <small>
                 Người thân không xem được số dư hay giao dịch thường ngày.
               </small>
@@ -366,7 +466,7 @@ export function VictimPanel(p: VictimProps) {
           <div className="section-row">
             <div>
               <h2>Cài đặt bảo vệ</h2>
-              <p>Bác có thể thay đổi bất cứ lúc nào</p>
+              <p>Bạn có thể thay đổi bất cứ lúc nào</p>
             </div>
             <ShieldCheck color="#2b9273" />
           </div>
@@ -377,19 +477,33 @@ export function VictimPanel(p: VictimProps) {
             </span>
             <button
               className={`switch ${p.protect ? "on" : ""}`}
-              onClick={() => { const value = !p.protect; p.setProtect(value); void p.saveProtectionSettings({ victim_id: p.userId, sensitive_hours_enabled: value }); }}
+              onClick={() => {
+                const value = !p.protect;
+                p.setProtect(value);
+                void p.saveProtectionSettings({
+                  victim_id: p.userId,
+                  sensitive_hours_enabled: value,
+                });
+              }}
             >
               <i />
             </button>
           </div>
           <label className="setting-row threshold-setting">
             <span>
-              <b>Hạn mức cần người thân xác minh</b>
+              <b>Hạn mức cần xác minh</b>
               <small>Khoản tiền cao hơn sẽ được kiểm tra thêm</small>
             </span>
             <select
               value={p.threshold}
-              onChange={(e) => { const value = Number(e.target.value); p.setThreshold(value); void p.saveProtectionSettings({ victim_id: p.userId, protection_threshold: value }); }}
+              onChange={(e) => {
+                const value = Number(e.target.value);
+                p.setThreshold(value);
+                void p.saveProtectionSettings({
+                  victim_id: p.userId,
+                  protection_threshold: value,
+                });
+              }}
             >
               <option value="3000000">3 triệu đồng</option>
               <option value="5000000">5 triệu đồng</option>
@@ -407,9 +521,9 @@ export function VictimPanel(p: VictimProps) {
           <div className="privacy-box">
             <LockKeyhole size={17} />
             <span>
-              <b>Bác luôn là người quyết định</b>
+              <b>Bạn luôn là người quyết định</b>
               <small>
-                Gia đình chỉ nhận thông báo để hỗ trợ bác, không thể tự ý xem
+                Gia đình chỉ nhận thông báo để hỗ trợ bạn, không thể tự ý xem
                 tài khoản.
               </small>
             </span>
@@ -429,12 +543,23 @@ function TransferCard(p: VictimProps) {
   async function lookupAccount() {
     if (!p.account.trim() || !p.bank) return;
     try {
-      const result = await request<AccountLookupResponse>(`/transactions/lookup-account?bank=${encodeURIComponent(p.bank)}&account=${encodeURIComponent(p.account)}&sender_id=${encodeURIComponent(p.userId)}`);
+      const result = await request<AccountLookupResponse>(
+        `/transactions/lookup-account?bank=${encodeURIComponent(p.bank)}&account=${encodeURIComponent(p.account)}&sender_id=${encodeURIComponent(p.userId)}`,
+      );
       setLookup(result);
-      setLookupMessage(result.warning_banner ?? (result.is_familiar_recipient ? "Người nhận đã có trong danh sách quen thuộc." : "Đây là người nhận mới."));
+      setLookupMessage(
+        result.warning_banner ??
+          (result.is_familiar_recipient
+            ? "Người nhận đã có trong danh sách quen thuộc."
+            : "Đây là người nhận mới."),
+      );
     } catch (error) {
       setLookup(null);
-      setLookupMessage(error instanceof Error ? `Chưa tra cứu được người nhận: ${error.message}` : "Chưa tra cứu được người nhận.");
+      setLookupMessage(
+        error instanceof Error
+          ? `Chưa tra cứu được người nhận: ${error.message}`
+          : "Chưa tra cứu được người nhận.",
+      );
     }
   }
   return (
@@ -442,10 +567,10 @@ function TransferCard(p: VictimProps) {
       <div className="section-row">
         <div>
           <h2>Chuyển tiền an toàn</h2>
-          <p>Waterpeach sẽ cùng bác kiểm tra trước khi chuyển</p>
+          <p>Waterpeach sẽ giúp bạn kiểm tra trước khi chuyển</p>
         </div>
         <span className="secure-pill">
-          <ShieldCheck size={14} /> Bảo vệ bật
+          <ShieldCheck size={13} /> Bảo vệ
         </span>
       </div>
       <form onSubmit={p.submitTransfer}>
@@ -454,13 +579,28 @@ function TransferCard(p: VictimProps) {
           <input
             required
             value={p.account}
-            onChange={(e) => { p.setAccount(e.target.value); setLookup(null); setLookupMessage(""); }}
+            onChange={(e) => {
+              p.setAccount(e.target.value);
+              setLookup(null);
+              setLookupMessage("");
+            }}
             placeholder="Nhập số tài khoản"
             inputMode="numeric"
           />
           <small>Nhập số tài khoản ngân hàng nhận</small>
-          <button type="button" className="login-quick-toggle" onClick={() => void lookupAccount()}>Tra cứu người nhận</button>
-          {lookupMessage && <small role="status">{lookupMessage}{lookup ? ` · ${lookup.account_holder_name}` : ""}</small>}
+          <button
+            type="button"
+            className="login-quick-toggle"
+            onClick={() => void lookupAccount()}
+          >
+            Tra cứu người nhận
+          </button>
+          {lookupMessage && (
+            <small role="status">
+              {lookupMessage}
+              {lookup ? ` · ${lookup.account_holder_name}` : ""}
+            </small>
+          )}
         </label>
         <label className="field-label">
           Ngân hàng nhận
@@ -496,14 +636,14 @@ function TransferCard(p: VictimProps) {
           <textarea
             value={p.note}
             onChange={(e) => p.setNote(e.target.value)}
-            placeholder="Bác chuyển tiền cho việc gì?"
+            placeholder="Bạn chuyển tiền cho việc gì?"
             rows={2}
           />
         </label>
         <div className="transfer-tip">
           <Shield size={17} />
           <span>
-            <b>Bác cứ bình tĩnh, chúng tôi sẽ kiểm tra giúp.</b>
+            <b>Bạn cứ bình tĩnh, chúng tôi sẽ kiểm tra giúp.</b>
             <small>
               Nếu thấy bất thường, giao dịch sẽ tạm giữ để người thân xác minh.
             </small>
@@ -530,7 +670,7 @@ function ScamCard(p: VictimProps & { close: () => void }) {
           <X size={18} />
         </button>
       </div>
-      <p className="muted">Gửi ảnh chụp hoặc dán tin nhắn bác đang lo lắng.</p>
+      <p className="muted">Gửi ảnh chụp hoặc dán tin nhắn bạn đang lo lắng.</p>
       <form onSubmit={p.analyzeScam}>
         <label className="upload-area">
           <input

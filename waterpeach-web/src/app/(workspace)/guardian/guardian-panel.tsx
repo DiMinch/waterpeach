@@ -118,6 +118,17 @@ export function GuardianPanel({
   );
   return (
     <div className="guardian-view">
+      <WorkspaceMobileNav
+        label="Điều hướng Người thân"
+        activeId={activePage}
+        items={navigation.map((item) => ({
+          id: item.id,
+          label: item.label,
+          icon: item.icon,
+          href: item.href,
+          badge: item.id === "alerts" ? pending.length : undefined,
+        }))}
+      />
       {/* Thẻ số liệu và giao dịch đang chờ người giám hộ xác minh. */}
       {activePage === "alerts" && (
         <>
@@ -286,20 +297,7 @@ export function GuardianPanel({
               </span>
             </div>
           </section>
-          <section className="white-card privacy-card" id="guardian-family">
-            <span className="privacy-icon">
-              <LockKeyhole />
-            </span>
-            <h3>Riêng tư theo thiết kế</h3>
-            <p>
-              Anh chỉ thấy cảnh báo cần xác minh. Số dư và giao dịch thường ngày
-              của bố luôn riêng tư.
-            </p>
-            <div className="privacy-proof">
-              <Check size={15} /> Không xem số dư <Check size={15} /> Không theo
-              dõi thường ngày
-            </div>
-          </section>
+
         </div>
       )}
       {/* Hồ sơ, bảo mật, chính sách và đăng xuất. */}
@@ -329,17 +327,6 @@ export function GuardianPanel({
           )}
         </section>
       )}
-      <WorkspaceMobileNav
-        label="Điều hướng Người thân"
-        activeId={activePage}
-        items={navigation.map((item) => ({
-          id: item.id,
-          label: item.label,
-          icon: item.icon,
-          href: item.href,
-          badge: item.id === "alerts" ? pending.length : undefined,
-        }))}
-      />
     </div>
   );
 }

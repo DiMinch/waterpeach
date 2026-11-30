@@ -30,6 +30,7 @@ import type {
   IncidentQueueResponse,
   IncidentBrief,
   OpsCopilotBrief,
+  TransactionDetail,
 } from "@/types/api";
 import type { Persisted, Tx } from "@/app/(workspace)/workspace-types";
 
@@ -77,6 +78,7 @@ type CopilotMessage = {
 
 export function FraudOpsWorkspace({
   data,
+  operatorName,
   apiConnected,
   incidents,
   filter,
@@ -91,6 +93,7 @@ export function FraudOpsWorkspace({
   onError,
 }: {
   data: Persisted;
+  operatorName: string;
   apiConnected: boolean;
   incidents: Tx[];
   filter: string;
@@ -130,6 +133,9 @@ export function FraudOpsWorkspace({
   const [incidentBrief, setIncidentBrief] = useState<IncidentBrief | null>(
     null,
   );
+  const selectedBrief = incidentBrief?.tx_id === selected?.id ? incidentBrief : null;
+  const [incidentDetail, setIncidentDetail] = useState<TransactionDetail | null>(null);
+  const selectedDetail = incidentDetail?.tx_id === selected?.id ? incidentDetail : null;
   const [blacklist, setBlacklist] = useState<BlacklistListResponse["entries"]>(
     [],
   );
@@ -137,9 +143,17 @@ export function FraudOpsWorkspace({
   const [actionLoading, setActionLoading] = useState(false);
   const [opsStats, setOpsStats] = useState<IncidentQueueResponse["stats"] | null>(null);
   const count = data.transactions.length;
-  const [script, setScript] = useState(
-    "Chào bác Minh, cháu là Linh từ bộ phận Bảo vệ Khách hàng. Giao dịch của bác đang được tạm giữ để bảo vệ tài sản. Bác vui lòng ngắt cuộc gọi hiện tại và gọi cho người thân bằng số đã lưu để xác minh nhé.",
-  );
+  const [scriptEdit, setScriptEdit] = useState<{ txId: string; value: string } | null>(null);
+  const script = scriptEdit && selected && scriptEdit.txId === selected.id
+    ? scriptEdit.value
+    : selectedBrief?.deescalation_copilot.call_script ?? "";
+  const operatorInitials = operatorName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(-2)
+    .map((part) => part[0])
+    .join("")
+    .toLocaleUpperCase("vi-VN");
   const filtered = incidents.filter(
     (tx) =>
       (riskFilter === "all" ||
@@ -186,6 +200,23 @@ export function FraudOpsWorkspace({
     return () => {
       cancelled = true;
     };
+  }, [activePage, apiConnected, incidents, selected?.id, onError]);
+  useEffect(() => {
+    if (
+      !apiConnected ||
+      activePage !== "queue" ||
+      !selected?.id ||
+      !incidents.some((tx) => tx.id === selected.id)
+    ) return;
+    let cancelled = false;
+    request<TransactionDetail>(`/transactions/${encodeURIComponent(selected.id)}`)
+      .then((detail) => {
+        if (!cancelled) setIncidentDetail(detail);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) onError(error instanceof Error ? `Không tải được chi tiết giao dịch: ${error.message}` : "Không tải được chi tiết giao dịch.");
+      });
+    return () => { cancelled = true; };
   }, [activePage, apiConnected, incidents, selected?.id, onError]);
   useEffect(() => {
     if (!apiConnected) return;
@@ -256,13 +287,13 @@ export function FraudOpsWorkspace({
           recipient_account: selected.account,
           transfer_note: selected.note,
           ai_risk_score: selected.score,
-          scam_category: "SUSPICIOUS_TRANSFER",
+          scam_category: selectedDetail?.ai_analysis.scam_category ?? "SUSPICIOUS_TRANSFER",
           guardian_decision: selected.decision,
           matched_reports_count:
-            incidentBrief?.network_threat_intel.matched_reports_count ?? 0,
+            selectedBrief?.network_threat_intel.matched_reports_count ?? 0,
           scam_summary:
-            incidentBrief?.tx_id === selected.id
-              ? incidentBrief.case_summary
+            selectedBrief
+              ? selectedBrief.case_summary
               : selected.reason,
           operator_question: question,
           chat_history: historyPayload,
@@ -339,16 +370,16 @@ export function FraudOpsWorkspace({
           );
         })}
         <div className="ops-sidebar-bottom">
-          <div className="ops-system-status">
+          <div className={`ops-system-status ${apiConnected ? "is-connected" : "is-disconnected"}`}>
             <i />
-            Hệ thống đang hoạt động
+            {apiConnected ? "Máy chủ đang hoạt động" : "Mất kết nối máy chủ"}
           </div>
           <button
             className="ops-side-link"
             onClick={() => setProfileOpen(!profileOpen)}
           >
             <UserCircle2 size={19} />
-            <span>Chị Linh · Vận hành</span>
+            <span>{operatorName} · Vận hành</span>
             <ChevronRight size={16} />
           </button>
         </div>
@@ -397,9 +428,9 @@ export function FraudOpsWorkspace({
             placeholder="Tìm vụ việc, tài khoản…"
           />
         </label>
-        <span className="ops-ai-status">
+        <span className={`ops-ai-status ${apiConnected ? "is-connected" : "is-disconnected"}`}>
           <i />
-          Hệ thống AI sẵn sàng
+          {apiConnected ? "Máy chủ đã kết nối" : "Chưa kết nối máy chủ"}
         </span>
         <button
           aria-label="Mở hàng đợi vụ việc"
@@ -409,7 +440,7 @@ export function FraudOpsWorkspace({
         >
           <Bell size={19} />
         </button>
-        <span className="ops-admin-avatar">CL</span>
+        <span className="ops-admin-avatar">{operatorInitials}</span>
       </div>
       {/* Tổng quan: chỉ số vận hành, phân bố rủi ro, tóm tắt AI và vụ việc gần đây. */}
       {activePage === "overview" && (
@@ -711,7 +742,7 @@ export function FraudOpsWorkspace({
                       <td>
                         <b>{tx.id}</b>
                       </td>
-                      <td>Khách hàng · Gia đình</td>
+                      <td>{tx.senderName ?? "Khách hàng"}</td>
                       <td>{tx.note || "Giao dịch đáng ngờ"}</td>
                       <td>
                         <span
@@ -963,11 +994,11 @@ export function FraudOpsWorkspace({
               ["Tổng số vụ việc", incidents.length],
               [
                 "Gian lận đã xác nhận",
-                incidents.filter((tx) => tx.decision === "flag_scam").length + (opsStats?.auto_resolved_count ?? 0),
+                incidents.filter((tx) => tx.opsDecision === "confirmed_fraud").length,
               ],
               [
                 "Đã xác nhận an toàn",
-                incidents.filter((tx) => tx.decision === "approve_safe").length,
+                opsStats?.auto_resolved_count ?? incidents.filter((tx) => tx.opsDecision === "false_positive").length,
               ],
               [
                 "Giao dịch đã chặn",
@@ -1179,7 +1210,7 @@ export function FraudOpsWorkspace({
                   <div className="case-tabs">
                     {[
                       ["brief", "Tổng hợp AI"],
-                      ["timeline", "Diễn biến"],
+                      ["timeline", "Tình trạng"],
                       ["evidence", "Tình báo gian lận"],
                     ].map(([id, label]) => (
                       <button
@@ -1213,8 +1244,8 @@ export function FraudOpsWorkspace({
                           <p>
                             Độ tin cậy phân tích{" "}
                             <b>
-                              {incidentBrief
-                                ? `${Math.round(incidentBrief.confidence_score * 100)}%`
+                              {selectedBrief
+                                ? `${Math.round(selectedBrief.confidence_score * 100)}%`
                                 : "—"}
                             </b>
                           </p>
@@ -1229,8 +1260,8 @@ export function FraudOpsWorkspace({
                           <span>DO AI TẠO</span>
                         </div>
                         <p>
-                          {incidentBrief && incidentBrief.tx_id === selected?.id
-                            ? incidentBrief.case_summary
+                          {selectedBrief
+                            ? selectedBrief.case_summary
                             : selected?.reason ||
                               "Đang tải phân tích từ máy chủ…"}
                         </p>
@@ -1246,7 +1277,7 @@ export function FraudOpsWorkspace({
                         </div>
                         <div>
                           <small>NGÂN HÀNG</small>
-                          <b>{selected?.bank ?? "—"}</b>
+                          <b>{selectedDetail?.recipient_bank ?? selected?.bank ?? "—"}</b>
                         </div>
                         <div>
                           <small>PHẢN HỒI GIA ĐÌNH</small>
@@ -1269,17 +1300,17 @@ export function FraudOpsWorkspace({
                       </div>
                       <div className="copilot-block">
                         <div className="block-heading">
-                          <MessageCircle size={15} /> TRỢ LÝ HỖ TRỢ TRẤN AN{" "}
-                          <span>CHO KHÁCH HÀNG 65+</span>
+                          <MessageCircle size={15} /> GỢI Ý TRAO ĐỔI VỚI KHÁCH HÀNG
                         </div>
                         <textarea
                           value={script}
-                          onChange={(e) => setScript(e.target.value)}
+                          onChange={(e) => selected && setScriptEdit({ txId: selected.id, value: e.target.value })}
                           rows={3}
                         />
                         <div className="copilot-actions">
                           <button
                             className="copy-btn"
+                            disabled={!script}
                             onClick={() => {
                               void navigator.clipboard?.writeText(script);
                               setCopied(true);
@@ -1293,53 +1324,29 @@ export function FraudOpsWorkspace({
                             )}{" "}
                             {copied ? "Đã sao chép" : "Sao chép kịch bản"}
                           </button>
-                          <button
-                            className="refresh-btn"
-                            onClick={() =>
-                              setScript(
-                                "Chào bác Minh, chúng cháu đang hỗ trợ bảo vệ giao dịch của bác. Bác hãy bình tĩnh, không cung cấp mã OTP và gọi cho anh Nam bằng số điện thoại đã lưu nhé.",
-                              )
-                            }
-                          >
-                            ↻ Tạo gợi ý khác
-                          </button>
+                          {!script && <small>Đang chờ gợi ý từ phân tích vụ việc…</small>}
                         </div>
                       </div>
                     </>
                   )}
                   {tab === "timeline" && (
                     <div className="timeline">
-                      {[
-                        [
-                          "10:42",
-                          "Hệ thống phát hiện giao dịch rủi ro",
-                          "AI chấm điểm 94/100 · RỦI RO NGHIÊM TRỌNG",
-                        ],
-                        [
-                          "10:42",
-                          "Giao dịch chuyển sang tạm giữ",
-                          "Cơ chế tạm giữ an toàn đã được kích hoạt",
-                        ],
-                        [
-                          "10:43",
-                          "Thông báo gửi tới Anh Nam",
-                          "Đang chờ xác minh từ gia đình",
-                        ],
-                        [
-                          "—",
-                          "Fraud Ops tiếp nhận vụ việc",
-                          "Chờ nhân viên xử lý",
-                        ],
-                      ].map(([time, title, detail]) => (
-                        <div className="timeline-item" key={title}>
-                          <span>{time}</span>
-                          <i />
-                          <div>
-                            <b>{title}</b>
-                            <small>{detail}</small>
-                          </div>
-                        </div>
-                      ))}
+                      <div className="timeline-item">
+                        <span>{selected?.created ?? "—"}</span><i />
+                        <div><b>Giao dịch được ghi nhận</b><small>{selected ? `${fmt(selected.amount)} · ${selected.recipient}` : "Chưa chọn vụ việc"}</small></div>
+                      </div>
+                      <div className="timeline-item">
+                        <span>Hiện tại</span><i />
+                        <div><b>Ý kiến người thân</b><small>{selected?.decision === "flag_scam" ? "Đã báo giao dịch có dấu hiệu lừa đảo" : selected?.decision === "approve_safe" ? "Đã xác nhận giao dịch an toàn" : selected?.decision === "hold_verify" ? "Yêu cầu xác minh thêm" : "Đang chờ xác minh"}</small></div>
+                      </div>
+                      <div className="timeline-item">
+                        <span>Hiện tại</span><i />
+                        <div><b>Trạng thái xử lý</b><small>{selected ? statusText(selected.status) : "Chưa chọn vụ việc"} · Rủi ro {selected?.score ?? "—"}/100</small></div>
+                      </div>
+                      <div className="timeline-item">
+                        <span>Máy chủ</span><i />
+                        <div><b>Đánh giá tình báo</b><small>{selectedBrief ? `${selectedBrief.network_threat_intel.matched_reports_count} báo cáo trùng khớp` : "Chưa có phân tích cho vụ việc này"}</small></div>
+                      </div>
                     </div>
                   )}
                   {tab === "evidence" && (
@@ -1349,7 +1356,7 @@ export function FraudOpsWorkspace({
                         <div>
                           <b>Tình báo gian lận</b>
                           <small>
-                            {incidentBrief
+                            {selectedBrief
                               ? "Kết quả tra cứu từ máy chủ"
                               : "Đang tải dữ liệu"}
                           </small>
@@ -1357,12 +1364,12 @@ export function FraudOpsWorkspace({
                       </div>
                       <div className="threat-row">
                         <span>STK NGÂN HÀNG</span>
-                        <b>{selected?.account}</b>
+                        <b>{selectedDetail?.recipient_account ?? selected?.account}</b>
                         <small>
-                          {incidentBrief?.network_threat_intel
+                          {selectedBrief?.network_threat_intel
                             .blacklist_status === "confirmed_blacklisted"
                             ? "ĐÃ XÁC NHẬN CẢNH BÁO"
-                            : incidentBrief?.network_threat_intel
+                            : selectedBrief?.network_threat_intel
                                   .blacklist_status === "suspected"
                               ? "ĐANG ĐƯỢC XÁC MINH"
                               : "Chưa có báo cáo trùng khớp"}
@@ -1370,25 +1377,23 @@ export function FraudOpsWorkspace({
                       </div>
                       <div className="threat-row">
                         <span>PHƯƠNG THỨC</span>
-                        <b>Giả danh cơ quan chức năng</b>
+                        <b>{selectedDetail ? scamPatternText(selectedDetail.ai_analysis.scam_category) : "Đang tải phân loại…"}</b>
                         <small>
                           Số báo cáo trùng khớp:{" "}
-                          {incidentBrief?.network_threat_intel
+                          {selectedBrief?.network_threat_intel
                             .matched_reports_count ?? "—"}
                         </small>
                       </div>
                       <div className="threat-row">
                         <span>HÀNH VI ĐÁNG NGỜ</span>
-                        <b>{selected?.note}</b>
-                        <small>
-                          Tài khoản nhận mới · Yêu cầu chuyển tiền gấp
-                        </small>
+                        <b>{selectedDetail?.transfer_note || "Không có nội dung chuyển khoản"}</b>
+                        <small>{selectedDetail?.ai_analysis.detected_signals.join(" · ") || "Không có dấu hiệu bổ sung từ phân tích"}</small>
                       </div>
                       <div className="threat-note">
                         <LockKeyhole size={15} />
-                        {incidentBrief?.network_threat_intel.matched_entities
+                        {selectedBrief?.network_threat_intel.matched_entities
                           .length
-                          ? `Đối tượng trùng khớp: ${incidentBrief.network_threat_intel.matched_entities.join(", ")}`
+                          ? `Đối tượng trùng khớp: ${selectedBrief.network_threat_intel.matched_entities.join(", ")}`
                           : "Máy chủ chưa ghi nhận đối tượng trùng khớp."}
                       </div>
                     </div>
