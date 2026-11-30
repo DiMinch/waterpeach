@@ -1,8 +1,10 @@
 ﻿"use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import type {
   UserProfile,
+  AuthUser,
   TrustedCircleResponse,
   GuardianAlertsResponse,
   SafetyFeedResponse,
@@ -18,6 +20,7 @@ import { GuardianPanel } from "./guardian/guardian-panel";
 import { Topbar } from "./topbar";
 import { VictimPanel } from "./victim/victim-panel";
 import { request } from "@/lib/api-client";
+import { clearAuthSession, getAuthUser } from "@/lib/auth";
 import { Check, X } from "lucide-react";
 import type {
   Decision,
@@ -44,6 +47,8 @@ export function Workspace({
   role: Role;
   guardianPage?: GuardianPage;
 }) {
+  const router = useRouter();
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [data, setData] = useState<Persisted>(emptyData);
   const [ready, setReady] = useState(false);
   const [toast, setToast] = useState("");
@@ -66,15 +71,42 @@ export function Workspace({
   const [circleMembers, setCircleMembers] = useState<FamilyLink[]>([]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setReady(true), 0);
-    return () => window.clearTimeout(timer);
-  }, []);
+    const storedUser = getAuthUser();
+    if (!storedUser) {
+      router.replace("/login");
+      return;
+    }
+    const rolePath: Record<Role, string> = {
+      victim: "/victim",
+      guardian: "/guardian",
+      fraud_ops: "/fraud-ops",
+    };
+    if (storedUser.role !== role) {
+      router.replace(rolePath[storedUser.role]);
+      return;
+    }
+    let active = true;
+    void request<AuthUser>("/auth/me")
+      .then((currentUser) => {
+        if (!active) return;
+        setAuthUser(currentUser);
+        setReady(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        clearAuthSession();
+        router.replace("/login");
+      });
+    return () => { active = false; };
+  }, [role, router]);
   const refreshWorkspace = useCallback(async () => {
+    if (!authUser) return;
+    const userId = authUser.user_id;
     if (role === "victim") {
       const [profile, circle, feed] = await Promise.all([
-        request<UserProfile>("/users/usr_minh_01/profile"),
-        request<TrustedCircleResponse>("/family/trusted-circle?victim_id=usr_minh_01"),
-        request<SafetyFeedResponse>("/family/safety-feed?family_member_id=usr_minh_01"),
+        request<UserProfile>(`/users/${encodeURIComponent(userId)}/profile`),
+        request<TrustedCircleResponse>(`/family/trusted-circle?victim_id=${encodeURIComponent(userId)}`),
+        request<SafetyFeedResponse>(`/family/safety-feed?family_member_id=${encodeURIComponent(userId)}`),
       ]);
       setData((current) => ({ ...current, balance: profile.balance,
         guardians: circle.members.map((m) => `${m.guardian_name} · ${m.relationship}`),
@@ -85,8 +117,8 @@ export function Workspace({
       setCircleMembers(circle.members);
     } else if (role === "guardian") {
       const [alerts, feed] = await Promise.all([
-        request<GuardianAlertsResponse>("/guardian/alerts?guardian_id=usr_nam_02"),
-        request<SafetyFeedResponse>("/family/safety-feed?family_member_id=usr_nam_02"),
+        request<GuardianAlertsResponse>(`/guardian/alerts?guardian_id=${encodeURIComponent(userId)}`),
+        request<SafetyFeedResponse>(`/family/safety-feed?family_member_id=${encodeURIComponent(userId)}`),
       ]);
       setData((current) => ({ ...current, transactions: alerts.alerts.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: tx.recipient_bank, amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.risk_level, status: tx.status, decision: tx.guardian_decision, created: formatTransactionTime(tx.created_at), reason: tx.reasoning_for_guardian })), feed: feed.items.map((item) => item.summary) }));
     } else {
@@ -94,7 +126,7 @@ export function Workspace({
       setData((current) => ({ ...current, transactions: queue.incidents.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: "", amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.priority_badge, status: tx.status, decision: tx.guardian_decision, created: formatTransactionTime(tx.created_at), reason: "Chưa có phần giải thích chi tiết cho giao dịch này.", senderName: tx.victim_name, ageGroup: tx.victim_age_group })) }));
     }
     setApiConnected(true);
-  }, [role]);
+  }, [authUser, role]);
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
@@ -179,7 +211,7 @@ export function Workspace({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            sender_id: "usr_minh_01",
+            sender_id: authUser?.user_id ?? "usr_minh_01",
             recipient_name: "Người nhận mới",
             recipient_account: account,
             recipient_bank: bank,
@@ -208,7 +240,7 @@ export function Workspace({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          guardian_id: "usr_nam_02",
+          guardian_id: authUser?.user_id ?? "usr_nam_02",
           decision,
           note: "Đã xác minh với người thân.",
         }),
@@ -236,7 +268,7 @@ export function Workspace({
     let result: ScamResult;
     try {
       const form = new FormData();
-      form.append("submitted_by", "usr_minh_01"); form.append("raw_text", scamText); form.append("share_to_family", "true");
+      form.append("submitted_by", authUser?.user_id ?? "usr_minh_01"); form.append("raw_text", scamText); form.append("share_to_family", "true");
       if (scamFile) form.append("file", scamFile);
       result = await request<ScamResult>("/scam-check/analyze", { method: "POST", body: form });
     } catch (error) {
@@ -257,7 +289,10 @@ export function Workspace({
     try {
       await request("/family/members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(member) });
       await refreshWorkspace(); setToast("Đã thêm người thân vào Vòng tròn tin cậy.");
-    } catch (error) { setToast(error instanceof Error ? `Không thể thêm người thân: ${error.message}` : "Không thể thêm người thân."); }
+    } catch (error) {
+      setToast(error instanceof Error ? `Không thể thêm người thân: ${error.message}` : "Không thể thêm người thân.");
+      throw error;
+    }
   }
   async function removeGuardian(linkId: string) {
     try { await request(`/family/members/${encodeURIComponent(linkId)}`, { method: "DELETE" }); await refreshWorkspace(); }
@@ -274,7 +309,7 @@ export function Workspace({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ops_id: "usr_linh_03",
+          ops_id: authUser?.user_id ?? "usr_linh_03",
           action: "cancel_and_refund",
           add_to_blacklist: true,
           notes:
@@ -300,6 +335,17 @@ export function Workspace({
       : role === "guardian"
         ? "Người thân"
         : "Vận hành gian lận";
+  if (!ready || !authUser) {
+    return (
+      <main className="app-shell mobile-app" aria-busy="true">
+        <section className="main-area">
+          <div className="content-wrap">
+            <p role="status">Đang xác minh phiên đăng nhập…</p>
+          </div>
+        </section>
+      </main>
+    );
+  }
   return (
     <main
       className={`app-shell ${role === "fraud_ops" ? "ops-shell" : "mobile-app"}`}
@@ -335,6 +381,7 @@ export function Workspace({
           {/* Chọn giao diện theo vai trò; mỗi vai trò có panel và điều hướng riêng. */}
           {role === "victim" ? (
       <VictimPanel
+              userId={authUser?.user_id ?? "usr_minh_01"}
               data={data}
               amount={amount}
               setAmount={setAmount}
@@ -362,13 +409,13 @@ export function Workspace({
               saveProtectionSettings={saveProtectionSettings}
               circleMembers={circleMembers}
               toast={setToast}
-              logout={() => sessionStorage.removeItem("waterpeach-demo-role")}
+              logout={clearAuthSession}
             />
           ) : role === "guardian" ? (
             <GuardianPanel
               data={data}
               decide={decide}
-              logout={() => sessionStorage.removeItem("waterpeach-demo-role")}
+              logout={clearAuthSession}
               page={guardianPage ?? "alerts"}
             />
           ) : (

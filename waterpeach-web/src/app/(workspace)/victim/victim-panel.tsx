@@ -6,7 +6,7 @@ import Link from "next/link";
 import { fmt, riskLabel, statusText, tacticLabel } from "../workspace-utils";
 import { WorkspaceMobileNav } from "../mobile-nav";
 import type { Persisted, ScamResult } from "../workspace-types";
-import type { AccountLookupResponse, AddMemberRequest, FamilyLink, UpdateSettingsRequest } from "@/types/api";
+import type { AccountLookupResponse, AddMemberRequest, FamilyLink, UpdateSettingsRequest, UserSearchResponse } from "@/types/api";
 import { request } from "@/lib/api-client";
 import {
   House,
@@ -32,6 +32,7 @@ import {
   X,
 } from "lucide-react";
 type VictimProps = {
+  userId: string;
   data: Persisted;
   amount: string;
   setAmount: (v: string) => void;
@@ -71,6 +72,35 @@ export function VictimPanel(p: VictimProps) {
   >("home");
   const [showScam, setShowScam] = useState(false);
   const [search, setSearch] = useState("");
+  const [memberLookup, setMemberLookup] = useState<UserSearchResponse | null>(null);
+  const [memberLookupBusy, setMemberLookupBusy] = useState(false);
+  const [memberLookupError, setMemberLookupError] = useState("");
+
+  async function lookupGuardian(): Promise<void> {
+    if (memberPhone.replace(/\D/g, "").length < 9) {
+      setMemberLookup(null);
+      setMemberLookupError("Bác nhập số điện thoại để tra cứu nhé.");
+      return;
+    }
+    setMemberLookupBusy(true);
+    setMemberLookupError("");
+    try {
+      const result = await request<UserSearchResponse>(
+        `/users/search?phone=${encodeURIComponent(memberPhone)}&victim_id=${encodeURIComponent(p.userId)}`,
+      );
+      setMemberLookup(result);
+      if (result.user?.role === "guardian" && result.can_add_as_guardian) {
+        setMemberName(result.user.name);
+      }
+    } catch (lookupError) {
+      setMemberLookup(null);
+      setMemberLookupError(
+        lookupError instanceof Error ? lookupError.message : "Không thể tra cứu số này.",
+      );
+    } finally {
+      setMemberLookupBusy(false);
+    }
+  }
   return (
     <div className="victim-view">
       <WorkspaceMobileNav
@@ -303,11 +333,21 @@ export function VictimPanel(p: VictimProps) {
               </button>
             </div>
           )) : <div className="ops-empty-state">Chưa có người thân trong vòng tròn tin cậy.</div>}
-          <form className="trusted-circle-invite" onSubmit={(event) => { event.preventDefault(); if (!memberName.trim() || !memberPhone.trim() || !relationship.trim()) return; void p.addGuardian({ victim_id: "usr_minh_01", guardian_name: memberName.trim(), guardian_phone: memberPhone.replace(/\s/g, ""), relationship: relationship.trim() }).then(() => { setMemberName(""); setMemberPhone(""); setRelationship(""); }); }}>
+          <form className="trusted-circle-invite" onSubmit={(event) => { event.preventDefault(); if (!memberName.trim() || !memberPhone.trim() || !relationship.trim() || !memberLookup?.can_add_as_guardian) return; void p.addGuardian({ victim_id: p.userId, guardian_name: memberName.trim(), guardian_phone: memberLookup.phone, relationship: relationship.trim() }).then(() => { setMemberName(""); setMemberPhone(""); setRelationship(""); setMemberLookup(null); }).catch(() => undefined); }}>
             <label>Tên người thân<input value={memberName} onChange={(event) => setMemberName(event.target.value)} required /></label>
-            <label>Số điện thoại<input value={memberPhone} onChange={(event) => setMemberPhone(event.target.value)} inputMode="tel" pattern="0[0-9]{9,10}" required /></label>
+            <label>Số điện thoại<input value={memberPhone} onChange={(event) => { setMemberPhone(event.target.value); setMemberLookup(null); setMemberLookupError(""); }} inputMode="tel" autoComplete="tel" required /></label>
+            <button className="login-quick-toggle" type="button" onClick={() => void lookupGuardian()} disabled={memberLookupBusy}>
+              {memberLookupBusy ? "Đang tra cứu…" : "Tra cứu số điện thoại"}
+            </button>
+            {(memberLookup || memberLookupError) && (
+              <small className={memberLookup?.can_add_as_guardian ? "member-lookup-result positive" : "member-lookup-result"} role="status">
+                {memberLookup?.hint ?? memberLookupError}
+              </small>
+            )}
             <label>Mối quan hệ<input value={relationship} onChange={(event) => setRelationship(event.target.value)} placeholder="Con gái, vợ, anh trai…" required /></label>
-            <button className="add-member" type="submit"><Plus size={17} /> Mời người thân</button>
+            <button className="add-member" type="submit" disabled={!memberLookup?.can_add_as_guardian || memberLookupBusy || p.circleMembers.length >= 3}>
+              <Plus size={17} /> {memberLookup?.found ? "Thêm người thân" : "Gửi lời mời"}
+            </button>
           </form>
           <div className="privacy-box">
             <LockKeyhole size={17} />
@@ -337,7 +377,7 @@ export function VictimPanel(p: VictimProps) {
             </span>
             <button
               className={`switch ${p.protect ? "on" : ""}`}
-              onClick={() => { const value = !p.protect; p.setProtect(value); void p.saveProtectionSettings({ victim_id: "usr_minh_01", sensitive_hours_enabled: value }); }}
+              onClick={() => { const value = !p.protect; p.setProtect(value); void p.saveProtectionSettings({ victim_id: p.userId, sensitive_hours_enabled: value }); }}
             >
               <i />
             </button>
@@ -349,7 +389,7 @@ export function VictimPanel(p: VictimProps) {
             </span>
             <select
               value={p.threshold}
-              onChange={(e) => { const value = Number(e.target.value); p.setThreshold(value); void p.saveProtectionSettings({ victim_id: "usr_minh_01", protection_threshold: value }); }}
+              onChange={(e) => { const value = Number(e.target.value); p.setThreshold(value); void p.saveProtectionSettings({ victim_id: p.userId, protection_threshold: value }); }}
             >
               <option value="3000000">3 triệu đồng</option>
               <option value="5000000">5 triệu đồng</option>
@@ -389,7 +429,7 @@ function TransferCard(p: VictimProps) {
   async function lookupAccount() {
     if (!p.account.trim() || !p.bank) return;
     try {
-      const result = await request<AccountLookupResponse>(`/transactions/lookup-account?bank=${encodeURIComponent(p.bank)}&account=${encodeURIComponent(p.account)}&sender_id=usr_minh_01`);
+      const result = await request<AccountLookupResponse>(`/transactions/lookup-account?bank=${encodeURIComponent(p.bank)}&account=${encodeURIComponent(p.account)}&sender_id=${encodeURIComponent(p.userId)}`);
       setLookup(result);
       setLookupMessage(result.warning_banner ?? (result.is_familiar_recipient ? "Người nhận đã có trong danh sách quen thuộc." : "Đây là người nhận mới."));
     } catch (error) {

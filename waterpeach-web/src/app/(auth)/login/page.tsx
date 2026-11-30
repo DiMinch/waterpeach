@@ -37,8 +37,9 @@ export default function LoginPage() {
     <div className="role-picker">
       <div className="login-kicker">CHÀO MỪNG ĐẾN VỚI WATERPEACH</div>
       <h2>Đăng nhập hoặc tạo tài khoản</h2>
-      <p>Dùng số điện thoại hoặc email để tiếp tục.</p>
-      <Link className="login-submit" href="/login/victim">Tiếp tục với tài khoản</Link>
+      <p>Dùng số điện thoại để đăng nhập hoặc đăng ký tài khoản mới.</p>
+      <Link className="login-submit" href="/login/victim">Đăng nhập</Link>
+      <Link className="login-quick-toggle" href="/login/register">Tạo tài khoản mới</Link>
       <button className="login-quick-toggle" type="button" onClick={() => setQuickLogin((open) => !open)}>
         {quickLogin ? "Ẩn đăng nhập nhanh" : "Đăng nhập nhanh"}
       </button>

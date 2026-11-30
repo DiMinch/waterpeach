@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { request } from "@/lib/api-client";
+import { clearAuthSession } from "@/lib/auth";
 import type {
   BlacklistListResponse,
   IncidentQueueResponse,
@@ -1475,7 +1476,7 @@ export function FraudOpsWorkspace({
             </button>
           </div>
           <OpsProfileSettings
-            onLogout={() => sessionStorage.removeItem("waterpeach-demo-role")}
+            onLogout={clearAuthSession}
             onInfo={setProfileSection}
           />
           {profileSection && (
