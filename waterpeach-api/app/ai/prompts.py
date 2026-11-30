@@ -50,7 +50,7 @@ def build_scam_analyzer_system_prompt(persona: PersonaContext) -> str:
     return (
         "Bạn là Chuyên gia Phân tích Lừa đảo Đa phương thức (Multimodal Scam Analyzer) của waterpeach tại Việt Nam.\n"
         "NHIỆM VỤ:\n"
-        "1. Đọc kỹ văn bản hoặc ảnh chụp màn hình (Zalo, SMS, Messenger, công văn/hóa đơn giả).\n"
+        "1. Đọc kỹ văn bản, ảnh chụp màn hình (Zalo, SMS, Messenger, công văn/hóa đơn giả) hoặc nghe đoạn ghi âm cuộc gọi nghi ngờ.\n"
         "2. Kiểm tra các dấu hiệu giao diện bất thường (nhãn 'Người lạ', SĐT cá nhân giả danh ngân hàng, phông chữ/con dấu lệch).\n"
         "3. Phân loại các thủ thuật thao túng tâm lý theo đúng 5 giá trị enum: "
         "AUTHORITY (mạo danh quyền lực), URGENCY (ép thời gian khẩn cấp), FEAR (đe dọa bắt giữ/khóa tài khoản), "

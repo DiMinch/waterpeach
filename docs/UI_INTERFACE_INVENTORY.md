@@ -1,149 +1,92 @@
 # Danh mục thông tin giao diện Waterpeach
 
-**Mục đích:** Tài liệu này thống kê các màn hình, thông tin, thao tác và nguồn dữ liệu đang có trong frontend Waterpeach để đội ngũ tiện demo, rà soát và phát triển tiếp.
+**Mục đích:** Tài liệu này thống kê đầy đủ các màn hình, thông tin, thao tác và luồng dữ liệu thực tế của frontend Waterpeach để đội ngũ tiện demo, kiểm thử và đối chiếu với đặc tả Proposal.
 
-**Phạm vi:** Các route đăng nhập và ba khu vực Victim, Guardian, Fraud Ops. Ghi nhận theo source frontend hiện tại; trường nào chưa có dữ liệu thật được đánh dấu rõ.
+**Phạm vi:** Các route xác thực (`/login`, `/register`), ba khu vực người dùng (`/victim`, `/guardian`, `/fraud-ops`) và màn trình diễn hợp nhất (`/demo` — Split-View & B2B SDK Playground).
 
 ## 1. Tổng quan cấu trúc
 
 | Khu vực | Route | Component chính | Mục đích |
 |---|---|---|---|
-| Chọn vai trò / đăng nhập | `/login`, `/login/victim`, `/login/guardian`, `/login/fraud-ops` | `LoginScreen` | Chọn vai trò và vào workspace demo |
-| Người được bảo vệ | `/victim` | `VictimPanel` trong `workspace.tsx` | Xem số dư demo, chuyển khoản, quản lý bảo vệ và người thân |
-| Người thân | `/guardian` | `GuardianPanel` trong `workspace.tsx` | Xem cảnh báo giao dịch và bảng tin an toàn gia đình |
-| Fraud Ops | `/fraud-ops` | `FraudOpsWorkspace` | Theo dõi incident, tra cứu entity và hỗ trợ xử lý gian lận |
+| Đăng nhập | `/login`, `/login/victim`, `/login/guardian`, `/login/fraud-ops` | `LoginPage` + các page theo vai trò | Xác thực qua `POST /api/v1/auth/login` bằng SĐT & mật khẩu, lưu token + `AuthUser` |
+| Đăng ký tự phục vụ | `/register` | `RegisterPage` | Đăng ký tài khoản bảo vệ mới (`POST /api/v1/auth/register`) theo nhóm tuổi |
+| Người được bảo vệ | `/victim` | `VictimPanel` trong `workspace.tsx` | Số dư thật, tra cứu STK, chuyển tiền có Cầu dao xã hội, kiểm tra lừa đảo & Vòng tròn tin cậy |
+| Người giám hộ | `/guardian`, `/guardian/feed`, `/guardian/family`, `/guardian/profile` | `GuardianPanel` trong `workspace.tsx` | Nhận cảnh báo real-time, quyết định 1-chạm (Đỏ/Vàng/Xanh), xem Bảng tin & người thân được bảo vệ |
+| Fraud Ops | `/fraud-ops`, `/overview`, `/queue`, `/threats`, `/scams`, `/copilot`, `/reports` | `FraudOpsWorkspace` | Hàng đợi ưu tiên AI, Case Brief & De-escalation Copilot, Threat Blacklist, Entity Verifier, Báo cáo lừa đảo |
+| Live Demo & B2B SDK | `/demo` | `DemoSplitViewPage` | Split-View 2 điện thoại song song (Victim + Guardian), 3 kịch bản 1-chạm, Reset Demo & B2B Risk API Playground |
 
-Các route login được đặt trong route group `(auth)`; ba workspace được đặt trong `(workspace)`. Route group không xuất hiện trong URL. Fraud Ops có component và stylesheet riêng; Victim và Guardian dùng workspace chung.
+Các route xác thực đặt trong route group `(auth)`; các workspace và `/demo` đặt trong `(workspace)`. Toàn bộ các vai trò kết nối WebSocket (`WS /api/v1/ws/events?role=...`) để đồng bộ sự kiện thời gian thực.
 
-## 2. Đăng nhập và chọn vai trò
+## 2. Đăng nhập & Đăng ký
 
-| Thành phần | Thông tin / hành vi |
+| Thành phần | Hành vi hiện tại |
 |---|---|
-| Chọn role | Người được bảo vệ, Người giám hộ, Nhân viên giám sát |
-| Trường đăng nhập | Tài khoản (điện thoại/email), mật khẩu |
-| Tiện ích | Hiện/ẩn mật khẩu, ghi nhớ đăng nhập, link quên mật khẩu |
-| Xác thực demo | Kiểm tra các trường không rỗng, lưu role vào `sessionStorage`, chuyển tới route workspace tương ứng |
-| Giới hạn hiện tại | Chưa có xác thực tài khoản thật; quên mật khẩu chỉ báo tài khoản demo chưa hỗ trợ |
+| Xác thực thật | Cả `/login` và `/login/{victim,guardian,fraud-ops}` đều gọi `POST /api/v1/auth/login`, lưu `waterpeach-access-token` và `waterpeach-user` vào `sessionStorage` |
+| Đăng nhập nhanh | Điền sẵn SĐT seed (`0901 234 567`, `0987 001 122`, `0909 888 777`) và gọi `/auth/login` thật khi bấm Đăng nhập |
+| Đăng ký mới (`/register`) | Tạo user vai trò `victim` kèm `age_group` (`55_plus_senior`, `26_55_adult`, `18_25_student`, `under_18`) qua `POST /api/v1/auth/register` |
+| Dữ liệu động | Mọi workspace đọc `user_id` và tên từ `AuthUser` đang đăng nhập (chỉ fallback về tài khoản mặc định khi mở trực tiếp chưa qua login) |
 
-## 3. Victim App
+## 3. Victim App (`/victim`)
 
 ### Navigation
+Tổng quan, Chuyển tiền, Người thân và Hồ sơ (Cài đặt bảo mật truy cập từ Hồ sơ).
 
-Tổng quan, Chuyển tiền, Người thân và Hồ sơ. Cài đặt bảo mật được truy cập từ mục Hồ sơ.
+### Màn hình & Tính năng End-to-End
+- **Tổng quan:** Hiển thị số dư khả dụng thật (`GET /users/{user_id}/profile`), banner cảnh báo + đồng hồ đếm ngược (`CountdownBadge`) khi có giao dịch đang `cooling_off`, và danh sách giao dịch gần đây kèm lý do từ AI.
+- **Chuyển tiền an toàn:**
+  - Nút **Tra cứu người nhận** gọi `GET /transactions/lookup-account`, hiển thị tên chủ tài khoản nhận (`account_holder_name`), trạng thái người quen/lạ và cảnh báo Threat Blacklist.
+  - Checkbox **"Đang nghe điện thoại trong lúc chuyển"** (`in_active_call`) gửi kèm telemetry vào `POST /transactions/transfer`.
+  - Khi kích hoạt Cầu dao xã hội (`cooling_off`), đồng hồ đếm ngược hiển thị trực tiếp thời gian còn lại theo `cooling_off_expires_at`.
+- **Kiểm tra lừa đảo đa phương thức (`ScamCard`):**
+  - Gửi ảnh chụp màn hình, đoạn ghi âm (`WAV`/`MP3`) hoặc văn bản tới `POST /scam-check/analyze`.
+  - Hiển thị điểm rủi ro, phân loại kịch bản, thủ thuật thao túng tâm lý (`tactics_detected`), thực thể trích xuất (`IOCs`), kết quả **Giám định ảnh kỹ thuật số (`forensic_analysis`: điểm ELA, dấu hiệu chỉnh sửa, phần mềm như Canva/Photoshop)** và **Lời khuyên cho gia đình (`advice_for_family`)**.
+- **Vòng tròn tin cậy (`Trusted Circle`):**
+  - Kiểm tra SĐT người thân trước khi mời qua `GET /users/search` (gợi ý tên nếu đã có tài khoản hoặc trạng thái hợp lệ).
+  - Thêm/gỡ thành viên qua `POST /family/members` và `DELETE /family/members/{link_id}`.
+- **Cài đặt bảo vệ:** Cập nhật ngưỡng bảo vệ & giờ nhạy cảm xuống DB qua `PUT /family/settings`.
 
-### Màn hình và thông tin
-
-| Màn hình / khu vực | Nội dung |
-|---|---|
-| Tổng quan | Số dư khả dụng, tài khoản ngân hàng, trạng thái bảo vệ, thao tác nhanh, giao dịch gần đây |
-| Chuyển tiền | Tài khoản nhận, số tiền, nội dung chuyển khoản; gửi yêu cầu chuyển tiền qua API khi kết nối |
-| Kiểm tra lừa đảo | Nhập nội dung hoặc tải ảnh, xem điểm rủi ro, verdict, phân loại, thủ đoạn, thực thể trích xuất và lời khuyên |
-| Vòng tròn tin cậy | Danh sách người thân, thêm thành viên, thông tin quyền riêng tư |
-| Bảo mật trong Hồ sơ | Bật/tắt bảo vệ, chọn hạn mức cần xác minh, hiển thị thông tin bảo vệ gia đình |
-| Hồ sơ | Hồ sơ của tôi, Bảo mật, Thay đổi mật khẩu, Chính sách, Đăng xuất |
-
-### Hành động chính
-
-- Tạo giao dịch chuyển tiền.
-- Kiểm tra nội dung/ảnh có dấu hiệu lừa đảo và gửi cảnh báo cho gia đình.
-- Thêm người thân vào vòng tròn tin cậy.
-- Thay đổi mức bảo vệ và hạn mức trong giao diện.
-
-### Dữ liệu
-
-Hồ sơ và giao dịch gần đây có thể tải từ API. Khi API không khả dụng, workspace dùng dữ liệu demo lưu trong `localStorage`. Một số thao tác cài đặt hiện chỉ cập nhật state giao diện; đổi mật khẩu chưa được hỗ trợ với tài khoản demo.
-
-## 4. Guardian Hub
+## 4. Guardian Hub (`/guardian`)
 
 ### Navigation
+Cảnh báo (`/guardian`), Bảng tin (`/guardian/feed`), Gia đình (`/guardian/family`) và Hồ sơ (`/guardian/profile`).
 
-Cảnh báo, Bảng tin, Gia đình và Hồ sơ.
+### Tính năng End-to-End
+- **Tóm tắt & Danh sách người thân được bảo vệ:** Tải từ `GET /guardian/protected-members`, hiển thị đúng số lượng, tên, quan hệ và số cảnh báo đang chờ (tuyệt đối không hiển thị số dư hoặc giao dịch `completed` thường ngày theo chuẩn Privacy-First).
+- **Cảnh báo & Quyết định 1-chạm (`POST /guardian/transactions/{tx_id}/decision`):**
+  - Hiển thị đồng hồ đếm ngược `CountdownBadge`.
+  - **Nút Đỏ (`flag_scam`):** Chặn & hoàn tiền, đẩy case lên Fraud Ops qua WebSocket.
+  - **Nút Vàng (`hold_verify`):** Gia hạn thêm 30 phút và hiển thị **3 câu hỏi xác minh nhẹ nhàng (`suggested_verification_questions`)** ngay trên thẻ cảnh báo; thẻ vẫn giữ mở để người giám hộ bấm Đỏ/Xanh tiếp.
+  - **Nút Xanh (`approve_safe`):** Giải ngân giao dịch tức thì và tự đóng cảnh báo giả phía Fraud Ops.
+- **Bảng tin an toàn gia đình:** Hiển thị các cảnh báo lừa đảo được chia sẻ từ `GET /family/safety-feed`.
 
-### Màn hình và thông tin
+## 5. Fraud Ops Future Workspace (`/fraud-ops`)
 
-| Khu vực | Nội dung |
-|---|---|
-| Tóm tắt | Số cảnh báo đang chờ, số vụ đã xử lý và thông tin người thân được bảo vệ |
-| Cảnh báo | Người được bảo vệ, người nhận, số tiền, điểm/mức rủi ro, lý do cảnh báo, trạng thái và thời gian xử lý |
-| Bảng tin an toàn | Tóm tắt báo cáo lừa đảo được chia sẻ trong gia đình |
-| Quyền riêng tư | Cam kết chỉ nhận cảnh báo cần xác minh; không xem số dư hay giao dịch thường ngày |
-| Hồ sơ | Hồ sơ của tôi, Bảo mật, Thay đổi mật khẩu, Chính sách, Đăng xuất |
+### Các khu vực & Tích hợp Backend
+- **Overview (`/fraud-ops`):** KPI real-time từ `GET /ops/incidents`, phân bố rủi ro, hoạt động Threat Blacklist và tóm tắt vận hành AI.
+- **Incident Queue (`/fraud-ops/queue`):**
+  - Hàng đợi ưu tiên AI + tín hiệu gia đình; xem `GET /ops/incidents/{tx_id}/brief` (Case Summary, Network Threat Intel).
+  - **AI De-escalation Copilot:** Tự động nạp `call_script`, trạng thái tâm lý (`victim_psychological_state`), tin nhắn hướng dẫn (`guidance_sms`) và 3 câu hỏi xác minh (`verification_questions`) từ AI backend.
+  - **Hành động ngăn chặn 1-chạm (`POST /ops/incidents/{tx_id}/action`):** Hỗ trợ đầy đủ **Chặn & theo dõi** (`blacklist_recipient` — hoạt động cho cả case `cooling_off` và `blocked` đang chờ `ops_decision === "pending"`), **Mở khóa** (`release_transaction`) và **Xuất báo cáo tra soát** (`export_report` tải JSON).
+- **Tình báo gian lận (`/fraud-ops/threats`):**
+  - Bảng Threat Blacklist (`GET /ops/blacklist`).
+  - Form bổ sung thủ công thực thể vào Blacklist (`POST /ops/blacklist`).
+  - Công cụ **Tra cứu Pháp nhân** (`POST /ai/verify-entity`) kết hợp VietQR MST, PhishVN URL Lexical Check và Google Search Grounding.
+- **Báo cáo lừa đảo (`/fraud-ops/scams`):** Bảng báo cáo đa phương thức toàn hệ thống từ `GET /ops/scam-reports` kèm thực thể IOC trích xuất.
+- **AI Copilot (`/fraud-ops/copilot`):** Trò chuyện nhiều lượt có ngữ cảnh (`chat_history`) qua `POST /ai/ops-copilot`, hiển thị rõ nhãn khi chạy chế độ dự phòng (`used_fallback`).
 
-### Hành động cảnh báo
+## 6. Live Demo & B2B SDK Playground (`/demo`)
 
-| Quyết định | Ý nghĩa nghiệp vụ |
-|---|---|
-| Báo lừa đảo | Yêu cầu chặn giao dịch và chuyển vụ việc tới Fraud Ops |
-| Xác nhận an toàn | Xác nhận giao dịch hợp lệ |
-| Cần xác minh thêm | Gia hạn thời gian xác minh |
+- **Top Control Bar:** 3 nút chạy nhanh **Kịch bản mẫu (`POST /demo/scenario/{1|2|3}`)** và nút **Reset Demo (`POST /demo/reset`)**.
+- **Split-View:** Đặt 2 khung điện thoại **Bác Minh** và **Anh Nam** cạnh nhau, cập nhật đồng bộ qua WebSocket để quan sát Cầu dao xã hội theo thời gian thực.
+- **B2B SDK Playground:** Gửi request `POST /api/v1/risk/evaluate` kèm header `X-API-Key` và xem payload `RiskEvaluateResponse` trả về trực tiếp.
 
-Thông tin guardian được thiết kế theo nguyên tắc privacy-first; giao diện không trình bày số dư của người được bảo vệ.
+## 7. File nguồn tham chiếu
 
-## 5. Fraud Ops Dashboard
-
-### Bố cục
-
-- Sidebar desktop: Overview, Incident Queue, Threat Intelligence, Scam Reports, AI Copilot, Incident Reports; trạng thái hệ thống và hồ sơ operator.
-- Header quản trị: breadcrumb, tìm kiếm, trạng thái AI, thông báo và avatar.
-- Tablet/mobile: sidebar thu gọn thành drawer; bảng có thể cuộn ngang khi cần.
-
-### Các khu vực
-
-| Trang | Thông tin và tương tác |
-|---|---|
-| Overview | KPI tổng incident, critical threats, pending review, confirmed fraud, blocked transactions; phân bố mức rủi ro; recent incidents; threat activity; AI operations summary |
-| Incident Queue | KPI queue, lọc trạng thái, lọc risk level, tìm kiếm, danh sách incident và chi tiết case cạnh bên |
-| Incident Detail | Tóm tắt vụ việc, điểm/mức rủi ro, thông tin giao dịch, quyết định guardian, AI brief, timeline, threat intelligence và copilot script |
-| Threat Intelligence | Danh sách entity bị gắn cờ, loại entity suy ra từ giá trị và trạng thái hiện có |
-| Scam Reports | Danh sách incident hiện có với người báo cáo hiển thị theo dữ liệu demo, loại/tóm tắt, điểm rủi ro và trạng thái |
-| AI Copilot | Context incident đang chọn, gợi ý bước rà soát và ô nhập câu hỏi demo |
-| Incident Reports | Tổng incident, confirmed fraud, false positives, blocked transactions và phân bố risk score |
-| Hồ sơ | Hồ sơ của tôi, Bảo mật, Thay đổi mật khẩu, Chính sách, Đăng xuất |
-
-### Mức risk score trên giao diện
-
-| Mức | Ngưỡng đang dùng trong UI |
-|---|---:|
-| Critical | 85 trở lên |
-| High | 60–84 |
-| Medium | 35–59 |
-| Low | Dưới 35 |
-
-### Thao tác an toàn
-
-Thao tác “Chặn & theo dõi” hiển thị hộp thoại xác nhận trước khi cập nhật trạng thái demo. Copilot chỉ đưa gợi ý; các hành động vận hành vẫn cần người dùng xác nhận.
-
-### Giới hạn dữ liệu hiện tại
-
-- KPI được tính từ incident trong workspace; không có chuỗi thời gian để tính xu hướng.
-- Entity trong danh sách blacklist demo chưa có report count, first/last seen và lịch sử xác minh đầy đủ; giao diện dùng dấu gạch hoặc ghi chưa có dữ liệu.
-- Scam Reports hiện hiển thị incident có sẵn, chưa phải kho báo cáo scam riêng.
-- Copilot hiện phản hồi demo theo mẫu, chưa gọi AI backend.
-- Hành động chặn ở luồng đang có cập nhật state demo; chưa đại diện cho quyết định xử lý giao dịch production.
-
-## 6. Trạng thái dữ liệu và giao diện chung
-
-| Trạng thái | Hành vi hiện tại |
-|---|---|
-| API khả dụng | Có thể tải hồ sơ, cảnh báo, bảng tin, incident queue và gửi một số request theo API |
-| API ngoại tuyến | Hiển thị trạng thái demo và dùng dữ liệu seed/localStorage ở các phần workspace hỗ trợ fallback |
-| Danh sách trống | Một số màn hình có thông báo rỗng; kiểm tra dữ liệu theo từng khu vực trước demo |
-| Xử lý form | Có state bận ở một số luồng như chuyển tiền và scam check |
-| Thành công/lỗi | Toast hoặc thông báo theo từng tương tác; chưa có một component trạng thái dùng chung toàn bộ app |
-
-## 7. Design system và responsive
-
-- Tokens màu, spacing, radius, shadow được khai báo trong `globals.css`.
-- Font hiện có trong dự án là Quicksand; Fraud Ops khai báo ưu tiên `Be Vietnam Pro` và fallback về system font. Be Vietnam Pro chưa được đóng gói trong repo.
-- Victim/Guardian sử dụng breakpoint mobile của stylesheet chung.
-- Fraud Ops có stylesheet riêng `fraud-ops.css`: sidebar desktop, drawer mobile, KPI grid linh hoạt, bảng cuộn ngang trên màn hình hẹp.
-- Kiểm tra trực quan ở trình duyệt theo các kích thước laptop/tablet/mobile vẫn nên thực hiện trước khi demo chính thức.
-
-## 8. File nguồn tham chiếu
-
-- `waterpeach-web/src/app/login-screen.tsx`
-- `waterpeach-web/src/app/workspace.tsx`
+- `waterpeach-web/src/app/(auth)/login/page.tsx` & `waterpeach-web/src/app/(auth)/register/page.tsx`
+- `waterpeach-web/src/lib/auth-session.ts` & `waterpeach-web/src/lib/api-client.ts`
+- `waterpeach-web/src/app/(workspace)/workspace.tsx` & `waterpeach-web/src/app/(workspace)/countdown-badge.tsx`
+- `waterpeach-web/src/app/(workspace)/victim/victim-panel.tsx`
+- `waterpeach-web/src/app/(workspace)/guardian/guardian-panel.tsx`
 - `waterpeach-web/src/app/(workspace)/fraud-ops/fraud-ops-workspace.tsx`
-- `waterpeach-web/src/app/(workspace)/fraud-ops/fraud-ops.css`
-- `waterpeach-web/src/types/api.ts`
-- `docs/API_CONTRACT.md`
+- `waterpeach-web/src/app/(workspace)/demo/page.tsx`
+- `waterpeach-web/src/types/api.ts` & `docs/API_CONTRACT.md`
