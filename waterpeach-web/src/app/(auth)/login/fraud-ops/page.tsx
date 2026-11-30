@@ -15,10 +15,16 @@ import {
 
 export default function FraudOpsLoginPage() {
   const router = useRouter();
-  const [identifier, setIdentifier] = useState("linh.ops@example.com");
-  const [password, setPassword] = useState("waterpeach-demo");
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [quickLogin, setQuickLogin] = useState(false);
+  function prefillDemo() {
+    setIdentifier("linh.ops@example.com");
+    setPassword("waterpeach-demo");
+    setQuickLogin(true);
+  }
   function enterDemo(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!identifier.trim() || !password.trim()) {
@@ -28,7 +34,6 @@ export default function FraudOpsLoginPage() {
     sessionStorage.setItem("waterpeach-demo-role", "fraud-ops");
     router.push("/fraud-ops");
   }
-  // Mẫu đăng nhập dành cho nhân viên giám sát gian lận.
   return (
     <div className="login-form-wrap">
       <Link className="login-back" href="/login">
@@ -43,6 +48,7 @@ export default function FraudOpsLoginPage() {
         Nhập thông tin để mở không gian làm việc của bạn.
       </p>
       <form className="login-form" onSubmit={enterDemo}>
+        {quickLogin && <div className="login-demo-note"><LockKeyhole size={16} /><span><b>Tài khoản trải nghiệm</b></span></div>}
         <label>
           Tài khoản
           <span className="login-input-wrap">
@@ -99,7 +105,8 @@ export default function FraudOpsLoginPage() {
           Tiếp tục <ArrowRight size={17} />
         </button>
       </form>
-      <div className="login-demo-note">
+      {!quickLogin && <button className="login-quick-toggle" type="button" onClick={prefillDemo}>Đăng nhập nhanh · Điền tài khoản trải nghiệm</button>}
+      {quickLogin && <div className="login-demo-note">
         <LockKeyhole size={16} />
         <span>
           <b>Tài khoản trải nghiệm</b>
@@ -107,7 +114,7 @@ export default function FraudOpsLoginPage() {
             Thông tin đăng nhập mẫu không được gửi tới máy chủ.
           </small>
         </span>
-      </div>
+      </div>}
     </div>
   );
 }
