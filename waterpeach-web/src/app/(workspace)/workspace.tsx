@@ -110,14 +110,23 @@ export function Workspace({
     if (!ready) return;
     const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8000/api/v1";
     const wsBase = apiBase.replace(/^http/, "ws");
-    let socket: WebSocket | undefined;
+    let socket: WebSocket | null = null;
+    let connectId: number | undefined;
     let retryId: number | undefined;
     let stopped = false;
     const connect = () => {
       if (stopped) return;
-      socket = new WebSocket(`${wsBase}/ws/events?role=${role}`);
-      socket.onopen = () => setApiConnected(true);
-      socket.onmessage = (message: MessageEvent<string>) => {
+      const activeSocket = new WebSocket(`${wsBase}/ws/events?role=${role}`);
+      socket = activeSocket;
+      activeSocket.onopen = () => {
+        if (stopped || socket !== activeSocket) {
+          activeSocket.close(1000, "Workspace changed");
+          return;
+        }
+        setApiConnected(true);
+      };
+      activeSocket.onmessage = (message: MessageEvent<string>) => {
+        if (stopped || socket !== activeSocket) return;
         try {
           const event = JSON.parse(message.data) as RealtimeEvent;
           if (event.event === "DEMO_DATA_RESET") {
@@ -127,11 +136,36 @@ export function Workspace({
           void refreshWorkspace().catch(() => setApiConnected(false));
         } catch { /* Ignore malformed realtime frames. */ }
       };
-      socket.onclose = () => { if (!stopped) { setApiConnected(false); retryId = window.setTimeout(connect, 2500); } };
-      socket.onerror = () => socket?.close();
+      activeSocket.onclose = () => {
+        if (socket === activeSocket) socket = null;
+        if (!stopped) {
+          setApiConnected(false);
+          retryId = window.setTimeout(connect, 2500);
+        }
+      };
+      activeSocket.onerror = () => {
+        if (!stopped && socket === activeSocket) setApiConnected(false);
+      };
     };
-    connect();
-    return () => { stopped = true; if (retryId) window.clearTimeout(retryId); socket?.close(); };
+    // Defer the initial handshake so an immediate effect cleanup cannot close a CONNECTING socket.
+    connectId = window.setTimeout(connect, 0);
+    return () => {
+      stopped = true;
+      if (connectId !== undefined) window.clearTimeout(connectId);
+      if (retryId !== undefined) window.clearTimeout(retryId);
+      if (!socket) return;
+
+      const closingSocket = socket;
+      closingSocket.onmessage = null;
+      closingSocket.onerror = null;
+      closingSocket.onclose = null;
+      if (closingSocket.readyState === WebSocket.OPEN) {
+        closingSocket.close(1000, "Workspace changed");
+      } else if (closingSocket.readyState === WebSocket.CONNECTING) {
+        closingSocket.onopen = () => closingSocket.close(1000, "Workspace changed");
+      }
+      socket = null;
+    };
   }, [ready, role, refreshWorkspace]);
   useEffect(() => {
     if (!toast) return;
