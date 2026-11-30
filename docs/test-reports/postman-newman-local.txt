@@ -4,78 +4,78 @@ waterpeach - Demo Scenarios
 
 □ 00. Health & Reset
 └ Health
-  GET http://127.0.0.1:8765/health [200 OK, 181B, 35ms]
+  GET http://127.0.0.1:8765/health [200 OK, 181B, 32ms]
   √  HTTP 200
   √  status ok
 
 └ Readiness (DB + Redis)
-  GET http://127.0.0.1:8765/health/ready [200 OK, 213B, 10ms]
+  GET http://127.0.0.1:8765/health/ready [200 OK, 213B, 6ms]
   √  HTTP 200
   √  database ok
   √  redis not failing
 
 └ Reset demo data
-  POST http://127.0.0.1:8765/api/v1/demo/reset [200 OK, 181B, 57ms]
+  POST http://127.0.0.1:8765/api/v1/demo/reset [200 OK, 182B, 34ms]
   √  HTTP 200
   √  reset with seed data
 
 └ Bác Minh profile (seed balance)
-  GET http://127.0.0.1:8765/api/v1/users/usr_minh_01/profile [200 OK, 1.06kB, 16ms]
+  GET http://127.0.0.1:8765/api/v1/users/usr_minh_01/profile [200 OK, 1.74kB, 8ms]
   √  HTTP 200
   √  Balance = 85,000,000
 
 □ 01. Kịch bản 1 - Giả danh Công an (chặn)
 └ 1.1 Chạy kịch bản 1 (chuyển 25tr)
-  POST http://127.0.0.1:8765/api/v1/demo/scenario/1 [200 OK, 1.56kB, 33ms]
+  POST http://127.0.0.1:8765/api/v1/demo/scenario/1 [200 OK, 1.56kB, 16ms]
   √  HTTP 200
   √  cooling_off
   √  risk HIGH/CRITICAL
   √  guardian notified
 
 └ 1.2 Số dư bị tạm giữ 25tr
-  GET http://127.0.0.1:8765/api/v1/users/usr_minh_01/profile [200 OK, 1.2kB, 7ms]
+  GET http://127.0.0.1:8765/api/v1/users/usr_minh_01/profile [200 OK, 1.74kB, 7ms]
   √  HTTP 200
   √  Balance = 60,000,000
 
 └ 1.3 Anh Nam xem cảnh báo (Privacy-First)
-  GET http://127.0.0.1:8765/api/v1/guardian/alerts?guardian_id=usr_nam_02 [200 OK, 780B, 17ms]
+  GET http://127.0.0.1:8765/api/v1/guardian/alerts?guardian_id=usr_nam_02 [200 OK, 780B, 9ms]
   √  HTTP 200
   √  alert for tx1
   √  no balance field
   √  no completed tx
 
 └ 1.4 Anh Nam bấm Đỏ (flag_scam)
-  POST http://127.0.0.1:8765/api/v1/guardian/transactions/tx_1ee41078/decision [200 OK, 330B, 20ms]
+  POST http://127.0.0.1:8765/api/v1/guardian/transactions/tx_df27d33c/decision [200 OK, 330B, 16ms]
   √  HTTP 200
   √  blocked
   √  ops still pending
 
 └ 1.5 Hoàn tiền tạm giữ
-  GET http://127.0.0.1:8765/api/v1/users/usr_minh_01/profile [200 OK, 1.19kB, 7ms]
+  GET http://127.0.0.1:8765/api/v1/users/usr_minh_01/profile [200 OK, 1.74kB, 7ms]
   √  HTTP 200
   √  Balance = 85,000,000
 
 └ 1.6 Chị Linh xem hàng đợi
-  GET http://127.0.0.1:8765/api/v1/ops/incidents [200 OK, 1.7kB, 9ms]
+  GET http://127.0.0.1:8765/api/v1/ops/incidents [200 OK, 4.94kB, 8ms]
   √  HTTP 200
   √  incident in queue
 
 └ 1.7 AI Case Brief + Copilot
-  GET http://127.0.0.1:8765/api/v1/ops/incidents/tx_1ee41078/brief [200 OK, 1.73kB, 15ms]
+  GET http://127.0.0.1:8765/api/v1/ops/incidents/tx_df27d33c/brief [200 OK, 1.73kB, 11ms]
   √  HTTP 200
   √  case summary
   √  call script
   √  verification questions
 
 └ 1.8 Chị Linh xác nhận lừa đảo + Blacklist
-  POST http://127.0.0.1:8765/api/v1/ops/incidents/tx_1ee41078/action [200 OK, 3.55kB, 23ms]
+  POST http://127.0.0.1:8765/api/v1/ops/incidents/tx_df27d33c/action [200 OK, 3.55kB, 19ms]
   √  HTTP 200
   √  confirmed_fraud
   √  recipient blacklisted
   √  incident report
 
 └ 1.9 Tra cứu STK lừa đảo → cảnh báo
-  GET http://127.0.0.1:8765/api/v1/transactions/lookup-account?bank=Techcombank&account=190388889999&sender_id=usr_minh_01 [200 OK, 436B, 8ms]
+  GET http://127.0.0.1:8765/api/v1/transactions/lookup-account?bank=Techcombank&account=190388889999&sender_id=usr_minh_01 [200 OK, 436B, 7ms]
   √  HTTP 200
   √  confirmed_blacklisted
   √  warning banner
@@ -87,41 +87,41 @@ waterpeach - Demo Scenarios
   √  blacklist_hit
 
 └ 1.11 Không bị trừ tiền
-  GET http://127.0.0.1:8765/api/v1/users/usr_minh_01/profile [200 OK, 1.32kB, 8ms]
+  GET http://127.0.0.1:8765/api/v1/users/usr_minh_01/profile [200 OK, 1.74kB, 8ms]
   √  HTTP 200
   √  Balance = 85,000,000
 
 □ 02. Kịch bản 2 - Mua xe hợp lệ (giảm cảnh báo giả)
 └ 2.1 Chạy kịch bản 2 (chuyển 18tr)
-  POST http://127.0.0.1:8765/api/v1/demo/scenario/2 [200 OK, 1.34kB, 19ms]
+  POST http://127.0.0.1:8765/api/v1/demo/scenario/2 [200 OK, 1.34kB, 16ms]
   √  HTTP 200
   √  cooling_off
 
 └ 2.2 Anh Nam bấm Xanh (approve_safe)
-  POST http://127.0.0.1:8765/api/v1/guardian/transactions/tx_c66d47da/decision [200 OK, 341B, 13ms]
+  POST http://127.0.0.1:8765/api/v1/guardian/transactions/tx_9111f9ed/decision [200 OK, 341B, 10ms]
   √  HTTP 200
   √  released
   √  auto-closed as false_positive
 
 └ 2.3 Thống kê Fraud Ops
-  GET http://127.0.0.1:8765/api/v1/ops/incidents [200 OK, 2.43kB, 5ms]
+  GET http://127.0.0.1:8765/api/v1/ops/incidents [200 OK, 5.67kB, 6ms]
   √  HTTP 200
   √  auto_resolved_count >= 1
   √  false_positive_reduction_pct > 0
 
 └ 2.4 Tiền đã chuyển cho người bán
-  GET http://127.0.0.1:8765/api/v1/users/usr_minh_01/profile [200 OK, 1.48kB, 5ms]
+  GET http://127.0.0.1:8765/api/v1/users/usr_minh_01/profile [200 OK, 1.76kB, 6ms]
   √  HTTP 200
   √  Balance = 67,000,000
 
 └ 2.5 Quyết định lại → 409
-  POST http://127.0.0.1:8765/api/v1/guardian/transactions/tx_c66d47da/decision [409 Conflict, 238B, 9ms]
+  POST http://127.0.0.1:8765/api/v1/guardian/transactions/tx_9111f9ed/decision [409 Conflict, 238B, 7ms]
   √  HTTP 409
   √  TX_NOT_PENDING
 
 □ 03. Kịch bản 3 - Quét tin nhắn shipper/thuế
 └ 3.1 Chạy kịch bản 3
-  POST http://127.0.0.1:8765/api/v1/demo/scenario/3 [200 OK, 1.22kB, 24ms]
+  POST http://127.0.0.1:8765/api/v1/demo/scenario/3 [200 OK, 1.22kB, 17ms]
   √  HTTP 200
   √  not SAFE
   √  risk_score >= 70
@@ -129,17 +129,17 @@ waterpeach - Demo Scenarios
   √  shared to family
 
 └ 3.2 Bảng tin an toàn của Anh Nam
-  GET http://127.0.0.1:8765/api/v1/family/safety-feed?family_member_id=usr_nam_02 [200 OK, 1.44kB, 16ms]
+  GET http://127.0.0.1:8765/api/v1/family/safety-feed?family_member_id=usr_nam_02 [200 OK, 1.44kB, 9ms]
   √  HTTP 200
   √  feed has the report
 
 └ 3.3 Threat Blacklist (suspected)
-  GET http://127.0.0.1:8765/api/v1/ops/blacklist?status=suspected [200 OK, 1.33kB, 6ms]
+  GET http://127.0.0.1:8765/api/v1/ops/blacklist?status=suspected [200 OK, 2.49kB, 5ms]
   √  HTTP 200
   √  phone 0987654321 suspected
 
 └ 3.4 Tự quét một tin nhắn (multipart)
-  POST http://127.0.0.1:8765/api/v1/scam-check/analyze [200 OK, 686B, 14ms]
+  POST http://127.0.0.1:8765/api/v1/scam-check/analyze [200 OK, 686B, 12ms]
   √  HTTP 200
   √  benign text not SCAM
 
@@ -149,14 +149,14 @@ waterpeach - Demo Scenarios
   √  HTTP 401
 
 └ 4.2 Đánh giá rủi ro (STK đã blacklist)
-  POST http://127.0.0.1:8765/api/v1/risk/evaluate [200 OK, 779B, 15ms]
+  POST http://127.0.0.1:8765/api/v1/risk/evaluate [200 OK, 779B, 16ms]
   √  HTTP 200
   √  partner ref echoed
   √  blocked by blacklist
 
 □ 05. Auth & tra cứu người dùng
 └ 5.1 Bác Minh đăng nhập
-  POST http://127.0.0.1:8765/api/v1/auth/login [200 OK, 526B, 48ms]
+  POST http://127.0.0.1:8765/api/v1/auth/login [200 OK, 526B, 34ms]
   √  HTTP 200
   √  victim user
   √  no balance in login
@@ -167,28 +167,28 @@ waterpeach - Demo Scenarios
   √  me = Bác Minh
 
 └ 5.3 Sai trang đăng nhập → 403
-  POST http://127.0.0.1:8765/api/v1/auth/login [403 Forbidden, 258B, 55ms]
+  POST http://127.0.0.1:8765/api/v1/auth/login [403 Forbidden, 258B, 33ms]
   √  HTTP 403
   √  ROLE_MISMATCH
 
 └ 5.4 Sai mật khẩu → 401
-  POST http://127.0.0.1:8765/api/v1/auth/login [401 Unauthorized, 252B, 33ms]
+  POST http://127.0.0.1:8765/api/v1/auth/login [401 Unauthorized, 252B, 60ms]
   √  HTTP 401
   √  INVALID_CREDENTIALS
 
 └ 5.5 Đăng ký người được bảo vệ mới
-  POST http://127.0.0.1:8765/api/v1/auth/register [201 Created, 502B, 40ms]
+  POST http://127.0.0.1:8765/api/v1/auth/register [201 Created, 502B, 45ms]
   √  HTTP 201
   √  victim role
   √  phone normalized
 
 └ 5.6 Đăng ký trùng SĐT → 409
-  POST http://127.0.0.1:8765/api/v1/auth/register [409 Conflict, 259B, 5ms]
+  POST http://127.0.0.1:8765/api/v1/auth/register [409 Conflict, 259B, 4ms]
   √  HTTP 409
   √  PHONE_IN_USE
 
 └ 5.7 Tìm SĐT Anh Nam (đã trong vòng tròn của Bác Minh)
-  GET http://127.0.0.1:8765/api/v1/users/search?phone=0987 001 122&victim_id=usr_minh_01 [200 OK, 396B, 8ms]
+  GET http://127.0.0.1:8765/api/v1/users/search?phone=0987 001 122&victim_id=usr_minh_01 [200 OK, 396B, 10ms]
   √  HTTP 200
   √  found Anh Nam
   √  already in circle
@@ -200,14 +200,14 @@ waterpeach - Demo Scenarios
   √  hint shown
 
 └ 5.9 Người thân của Anh Nam
-  GET http://127.0.0.1:8765/api/v1/guardian/protected-members?guardian_id=usr_nam_02 [200 OK, 595B, 8ms]
+  GET http://127.0.0.1:8765/api/v1/guardian/protected-members?guardian_id=usr_nam_02 [200 OK, 595B, 9ms]
   √  HTTP 200
   √  protects Bác Minh
   √  no balance
 
 □ 99. Cleanup
 └ Reset demo data
-  POST http://127.0.0.1:8765/api/v1/demo/reset [200 OK, 181B, 26ms]
+  POST http://127.0.0.1:8765/api/v1/demo/reset [200 OK, 182B, 31ms]
   √  HTTP 200
   √  reset
 
@@ -224,9 +224,9 @@ waterpeach - Demo Scenarios
 ├─────────────────────────┼──────────────────┼──────────────────┤
 │              assertions │               94 │                0 │
 ├─────────────────────────┴──────────────────┴──────────────────┤
-│ total run duration: 3.6s                                      │
+│ total run duration: 3.5s                                      │
 ├───────────────────────────────────────────────────────────────┤
-│ total data received: 26.49kB (approx)                         │
+│ total data received: 36.6kB (approx)                          │
 ├───────────────────────────────────────────────────────────────┤
-│ average response time: 17ms [min: 3ms, max: 57ms, s.d.: 14ms] │
+│ average response time: 15ms [min: 3ms, max: 60ms, s.d.: 12ms] │
 └───────────────────────────────────────────────────────────────┘
