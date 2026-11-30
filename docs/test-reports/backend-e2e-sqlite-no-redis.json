@@ -1,7 +1,7 @@
 {
   "base_url": "http://127.0.0.1:8765",
   "label": "sqlite-no-redis",
-  "started_at": "2026-11-30T12:22:31+07:00",
+  "started_at": "2026-11-30T13:20:50+07:00",
   "checks": [
     {
       "section": "0. Health",
@@ -19,7 +19,7 @@
       "section": "1. Demo reset",
       "name": "reset returns seed counts",
       "passed": true,
-      "detail": "{'reset': True, 'users': 7, 'transactions': 10}"
+      "detail": "{'reset': True, 'users': 11, 'transactions': 36}"
     },
     {
       "section": "1. Demo reset",
@@ -97,7 +97,7 @@
       "section": "2. Scenario 1 - police impersonation scam (block)",
       "name": "flag_scam -> blocked",
       "passed": true,
-      "detail": "{'tx_id': 'tx_195973ec', 'status': 'blocked', 'guardian_decision': 'flag_scam', 'ops_decision': 'pending', 'cooling_off_expires_at': '2026-11-30T12:37:32+07:00', 'suggested_verification_questions': []}"
+      "detail": "{'tx_id': 'tx_13a3ab2e', 'status': 'blocked', 'guardian_decision': 'flag_scam', 'ops_decision': 'pending', 'cooling_off_expires_at': '2026-11-30T13:35:51+07:00', 'suggested_verification_questions': []}"
     },
     {
       "section": "2. Scenario 1 - police impersonation scam (block)",
@@ -139,13 +139,13 @@
       "section": "2. Scenario 1 - police impersonation scam (block)",
       "name": "ops action -> confirmed_fraud",
       "passed": true,
-      "detail": "{'tx_id': 'tx_195973ec', 'sender_id': 'usr_minh_01', 'sender_name': 'Bác Minh', 'recipient_name': 'NGUYEN VAN A', 'recipient_account': '190388889999', 'recipient_bank': 'Techcombank', 'amount': 25000000, 'transfer_note': 'Nop tien tam giu xac minh ho so', 'status': 'blocked', 'cooling_off_expires_at"
+      "detail": "{'tx_id': 'tx_13a3ab2e', 'sender_id': 'usr_minh_01', 'sender_name': 'Bác Minh', 'recipient_name': 'NGUYEN VAN A', 'recipient_account': '190388889999', 'recipient_bank': 'Techcombank', 'amount': 25000000, 'transfer_note': 'Nop tien tam giu xac minh ho so', 'status': 'blocked', 'cooling_off_expires_at"
     },
     {
       "section": "2. Scenario 1 - police impersonation scam (block)",
       "name": "recipient confirmed_blacklisted",
       "passed": true,
-      "detail": "{'id': 'bl_147f168a', 'entity_type': 'bank_account', 'entity_value': '190388889999', 'report_count': 1, 'scam_pattern': 'POLICE_OR_AUTHORITY_IMPERSONATION', 'status': 'confirmed_blacklisted', 'created_at': '2026-11-30T12:22:33+07:00', 'updated_at': '2026-11-30T12:22:33+07:00'}"
+      "detail": "{'id': 'bl_9ec6abeb', 'entity_type': 'bank_account', 'entity_value': '190388889999', 'report_count': 1, 'scam_pattern': 'POLICE_OR_AUTHORITY_IMPERSONATION', 'status': 'confirmed_blacklisted', 'created_at': '2026-11-30T13:20:52+07:00', 'updated_at': '2026-11-30T13:20:52+07:00'}"
     },
     {
       "section": "2. Scenario 1 - police impersonation scam (block)",
@@ -199,13 +199,13 @@
       "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
       "name": "approve_safe -> released",
       "passed": true,
-      "detail": "{'tx_id': 'tx_b20b4498', 'status': 'released', 'guardian_decision': 'approve_safe', 'ops_decision': 'false_positive', 'cooling_off_expires_at': '2026-11-30T12:37:34+07:00', 'suggested_verification_questions': []}"
+      "detail": "{'tx_id': 'tx_93650bd5', 'status': 'released', 'guardian_decision': 'approve_safe', 'ops_decision': 'false_positive', 'cooling_off_expires_at': '2026-11-30T13:35:53+07:00', 'suggested_verification_questions': []}"
     },
     {
       "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
       "name": "Ops case auto-closed (false_positive)",
       "passed": true,
-      "detail": "{'tx_id': 'tx_b20b4498', 'status': 'released', 'guardian_decision': 'approve_safe', 'ops_decision': 'false_positive', 'cooling_off_expires_at': '2026-11-30T12:37:34+07:00', 'suggested_verification_questions': []}"
+      "detail": "{'tx_id': 'tx_93650bd5', 'status': 'released', 'guardian_decision': 'approve_safe', 'ops_decision': 'false_positive', 'cooling_off_expires_at': '2026-11-30T13:35:53+07:00', 'suggested_verification_questions': []}"
     },
     {
       "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
@@ -217,13 +217,13 @@
       "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
       "name": "auto_resolved_count increased",
       "passed": true,
-      "detail": "{'before': {'critical_queue_count': 2, 'auto_resolved_count': 1, 'false_positive_reduction_pct': 20.0}, 'after': {'critical_queue_count': 2, 'auto_resolved_count': 2, 'false_positive_reduction_pct': 33.3}}"
+      "detail": "{'before': {'critical_queue_count': 4, 'auto_resolved_count': 3, 'false_positive_reduction_pct': 21.4}, 'after': {'critical_queue_count': 4, 'auto_resolved_count': 4, 'false_positive_reduction_pct': 26.7}}"
     },
     {
       "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
       "name": "false_positive_reduction_pct > 0",
       "passed": true,
-      "detail": "{'critical_queue_count': 2, 'auto_resolved_count': 2, 'false_positive_reduction_pct': 33.3}"
+      "detail": "{'critical_queue_count': 4, 'auto_resolved_count': 4, 'false_positive_reduction_pct': 26.7}"
     },
     {
       "section": "3. Scenario 2 - legitimate purchase (false-positive reduction)",
@@ -289,7 +289,7 @@
       "section": "4. Scenario 3 - shipper/tax SMS scam check",
       "name": "phone 0987654321 is suspected in blacklist",
       "passed": true,
-      "detail": "['0592000111', '0987654321', '1903777666555', 'http://quatang-trian.vip', 'http://thue-xacminh-vn.xyz']"
+      "detail": "['0561000112299', '0567888999', '0583222444', '0592000111', '0881000334422', '0881000667755', '0987654321', '1903777666555', 'http://quatang-trian.vip', 'http://thue-xacminh-vn.xyz']"
     },
     {
       "section": "4. Scenario 3 - shipper/tax SMS scam check",
@@ -313,13 +313,13 @@
       "section": "5. Hold-verify, low-risk transfer and Privacy-First",
       "name": "hold_verify keeps cooling_off",
       "passed": true,
-      "detail": "{'tx_id': 'tx_5ed7753e', 'status': 'cooling_off', 'guardian_decision': 'hold_verify', 'ops_decision': 'pending', 'cooling_off_expires_at': '2026-11-30T13:07:35+07:00', 'suggested_verification_questions': ['Bác có đang nói chuyện điện thoại với người lạ trong lúc bấm chuyển khoản không?', 'Người yêu "
+      "detail": "{'tx_id': 'tx_ae0c816a', 'status': 'cooling_off', 'guardian_decision': 'hold_verify', 'ops_decision': 'pending', 'cooling_off_expires_at': '2026-11-30T14:05:54+07:00', 'suggested_verification_questions': ['Bác có đang nói chuyện điện thoại với người lạ trong lúc bấm chuyển khoản không?', 'Người yêu "
     },
     {
       "section": "5. Hold-verify, low-risk transfer and Privacy-First",
       "name": "hold_verify extends expiry",
       "passed": true,
-      "detail": "('2026-11-30T12:37:35+07:00', '2026-11-30T13:07:35+07:00')"
+      "detail": "('2026-11-30T13:35:54+07:00', '2026-11-30T14:05:54+07:00')"
     },
     {
       "section": "5. Hold-verify, low-risk transfer and Privacy-First",
@@ -373,7 +373,7 @@
       "section": "6. Account lookup and Trusted Circle",
       "name": "add member -> 201",
       "passed": true,
-      "detail": "{\"link_id\":\"lnk_b4a1b91a\",\"guardian_id\":\"usr_af476ecf\",\"guardian_name\":\"Chị Hoa\",\"guardian_phone\":\"0912345678\",\"relationship\":\"Con gái\",\"privacy_mode\":\"alert_only\",\"status\":\"active\"}"
+      "detail": "{\"link_id\":\"lnk_5e1f036d\",\"guardian_id\":\"usr_5df3c427\",\"guardian_name\":\"Chị Hoa\",\"guardian_phone\":\"0912345678\",\"relationship\":\"Con gái\",\"privacy_mode\":\"alert_only\",\"status\":\"active\"}"
     },
     {
       "section": "6. Account lookup and Trusted Circle",
@@ -385,7 +385,7 @@
       "section": "6. Account lookup and Trusted Circle",
       "name": "remove member -> 200",
       "passed": true,
-      "detail": "{\"deleted\":true,\"link_id\":\"lnk_b4a1b91a\"}"
+      "detail": "{\"deleted\":true,\"link_id\":\"lnk_5e1f036d\"}"
     },
     {
       "section": "6. Account lookup and Trusted Circle",
@@ -409,7 +409,7 @@
       "section": "7. B2B Partner Risk API",
       "name": "valid key -> 200",
       "passed": true,
-      "detail": "{\"tx_id\":\"tx_cedc95ab\",\"partner_tx_ref\":\"PARTNER-0001\",\"status\":\"blocked\",\"cooling_off_seconds\":0,\"blacklist_hit\":true,\"ai_analysis\":{\"risk_score\":100,\"risk_level\":\"CRITICAL\",\"scam_category\":\"GENERAL_TRANSFER\",\"reasoning_for_victim\":\"Bác đang thực hiện chuyển khoản 9,000,000đ. Nếu có dấu hiệu vượt n"
+      "detail": "{\"tx_id\":\"tx_d21f4a15\",\"partner_tx_ref\":\"PARTNER-0001\",\"status\":\"blocked\",\"cooling_off_seconds\":0,\"blacklist_hit\":true,\"ai_analysis\":{\"risk_score\":100,\"risk_level\":\"CRITICAL\",\"scam_category\":\"GENERAL_TRANSFER\",\"reasoning_for_victim\":\"Bác đang thực hiện chuyển khoản 9,000,000đ. Nếu có dấu hiệu vượt n"
     },
     {
       "section": "7. B2B Partner Risk API",
@@ -421,7 +421,7 @@
       "section": "7. B2B Partner Risk API",
       "name": "blacklisted recipient -> blocked + blacklist_hit",
       "passed": true,
-      "detail": "{'tx_id': 'tx_cedc95ab', 'partner_tx_ref': 'PARTNER-0001', 'status': 'blocked', 'cooling_off_seconds': 0, 'blacklist_hit': True, 'ai_analysis': {'risk_score': 100, 'risk_level': 'CRITICAL', 'scam_category': 'GENERAL_TRANSFER', 'reasoning_for_victim': 'Bác đang thực hiện chuyển khoản 9,000,000đ. Nếu "
+      "detail": "{'tx_id': 'tx_d21f4a15', 'partner_tx_ref': 'PARTNER-0001', 'status': 'blocked', 'cooling_off_seconds': 0, 'blacklist_hit': True, 'ai_analysis': {'risk_score': 100, 'risk_level': 'CRITICAL', 'scam_category': 'GENERAL_TRANSFER', 'reasoning_for_victim': 'Bác đang thực hiện chuyển khoản 9,000,000đ. Nếu "
     },
     {
       "section": "8. AI direct endpoints",
@@ -453,297 +453,297 @@
       "method": "GET",
       "path": "/health",
       "status": 200,
-      "ms": 53.77109999972163
+      "ms": 56.06719999923371
     },
     {
       "method": "GET",
       "path": "/health/ready",
       "status": 200,
-      "ms": 7.560099999864178
+      "ms": 4.081099999893922
     },
     {
       "method": "POST",
       "path": "/api/v1/demo/reset",
       "status": 200,
-      "ms": 65.25349999992613
+      "ms": 30.424200000197743
     },
     {
       "method": "GET",
       "path": "/api/v1/users/usr_minh_01/profile",
       "status": 200,
-      "ms": 10.5742999994618
+      "ms": 9.549499998684041
     },
     {
       "method": "POST",
       "path": "/api/v1/demo/scenario/1",
       "status": 200,
-      "ms": 26.193900000180292
+      "ms": 24.365499999476015
     },
     {
       "method": "GET",
       "path": "/api/v1/users/usr_minh_01/profile",
       "status": 200,
-      "ms": 6.443100000069535
+      "ms": 5.161400000361027
     },
     {
       "method": "GET",
       "path": "/api/v1/guardian/alerts",
       "status": 200,
-      "ms": 13.402300000052492
+      "ms": 12.765899999067187
     },
     {
       "method": "POST",
-      "path": "/api/v1/guardian/transactions/tx_195973ec/decision",
+      "path": "/api/v1/guardian/transactions/tx_13a3ab2e/decision",
       "status": 200,
-      "ms": 17.36709999931918
+      "ms": 20.763099999385304
     },
     {
       "method": "GET",
       "path": "/api/v1/users/usr_minh_01/profile",
       "status": 200,
-      "ms": 4.993000000467873
+      "ms": 5.813499999931082
     },
     {
       "method": "GET",
       "path": "/api/v1/ops/incidents",
       "status": 200,
-      "ms": 10.44590000037715
+      "ms": 5.422700000053737
     },
     {
       "method": "GET",
-      "path": "/api/v1/ops/incidents/tx_195973ec/brief",
+      "path": "/api/v1/ops/incidents/tx_13a3ab2e/brief",
       "status": 200,
-      "ms": 14.227200000277662
+      "ms": 14.965900001698174
     },
     {
       "method": "POST",
-      "path": "/api/v1/ops/incidents/tx_195973ec/action",
+      "path": "/api/v1/ops/incidents/tx_13a3ab2e/action",
       "status": 200,
-      "ms": 19.554500000595
+      "ms": 22.07070000076783
     },
     {
       "method": "POST",
-      "path": "/api/v1/ops/incidents/tx_195973ec/action",
+      "path": "/api/v1/ops/incidents/tx_13a3ab2e/action",
       "status": 200,
-      "ms": 12.718599999971048
+      "ms": 13.918300001023454
     },
     {
       "method": "POST",
-      "path": "/api/v1/ops/incidents/tx_195973ec/action",
+      "path": "/api/v1/ops/incidents/tx_13a3ab2e/action",
       "status": 403,
-      "ms": 4.16029999996681
+      "ms": 4.2779000013979385
     },
     {
       "method": "POST",
       "path": "/api/v1/transactions/transfer",
       "status": 201,
-      "ms": 16.062400000009802
+      "ms": 16.20840000032331
     },
     {
       "method": "GET",
       "path": "/api/v1/users/usr_minh_01/profile",
       "status": 200,
-      "ms": 5.747900000642403
+      "ms": 5.797899999379297
     },
     {
       "method": "GET",
       "path": "/api/v1/ops/incidents",
       "status": 200,
-      "ms": 6.346500000290689
+      "ms": 4.8659999993105885
     },
     {
       "method": "POST",
       "path": "/api/v1/demo/scenario/2",
       "status": 200,
-      "ms": 15.55350000035105
+      "ms": 17.788799999834737
     },
     {
       "method": "POST",
-      "path": "/api/v1/guardian/transactions/tx_b20b4498/decision",
+      "path": "/api/v1/guardian/transactions/tx_93650bd5/decision",
       "status": 200,
-      "ms": 11.521999999786203
+      "ms": 15.047999999296735
     },
     {
       "method": "GET",
       "path": "/api/v1/users/usr_minh_01/profile",
       "status": 200,
-      "ms": 6.204599999364291
+      "ms": 5.626599999231985
     },
     {
       "method": "GET",
       "path": "/api/v1/ops/incidents",
       "status": 200,
-      "ms": 4.786599999533792
+      "ms": 6.175099999381928
     },
     {
       "method": "POST",
-      "path": "/api/v1/guardian/transactions/tx_b20b4498/decision",
+      "path": "/api/v1/guardian/transactions/tx_93650bd5/decision",
       "status": 409,
-      "ms": 7.910199999969336
+      "ms": 7.571000000098138
     },
     {
       "method": "POST",
-      "path": "/api/v1/ops/incidents/tx_b20b4498/action",
+      "path": "/api/v1/ops/incidents/tx_93650bd5/action",
       "status": 409,
-      "ms": 7.065300000249408
+      "ms": 7.219400000394671
     },
     {
       "method": "POST",
       "path": "/api/v1/demo/scenario/3",
       "status": 200,
-      "ms": 23.144499999943946
+      "ms": 21.390199999586912
     },
     {
       "method": "GET",
       "path": "/api/v1/family/safety-feed",
       "status": 200,
-      "ms": 14.962600000217208
+      "ms": 14.383399999132962
     },
     {
       "method": "GET",
       "path": "/api/v1/ops/blacklist",
       "status": 200,
-      "ms": 5.897100000765931
+      "ms": 5.982999999105232
     },
     {
       "method": "POST",
       "path": "/api/v1/scam-check/analyze",
       "status": 200,
-      "ms": 12.927400000080524
+      "ms": 13.049400000454625
     },
     {
       "method": "POST",
       "path": "/api/v1/scam-check/analyze",
       "status": 400,
-      "ms": 6.357500000376604
+      "ms": 6.557800001246505
     },
     {
       "method": "POST",
       "path": "/api/v1/transactions/transfer",
       "status": 201,
-      "ms": 16.761699999733537
+      "ms": 14.786499999900116
     },
     {
       "method": "POST",
-      "path": "/api/v1/guardian/transactions/tx_5ed7753e/decision",
+      "path": "/api/v1/guardian/transactions/tx_ae0c816a/decision",
       "status": 200,
-      "ms": 19.13070000045991
+      "ms": 15.530200000284822
     },
     {
       "method": "POST",
       "path": "/api/v1/transactions/transfer",
       "status": 201,
-      "ms": 14.337499999783176
+      "ms": 15.23550000092655
     },
     {
       "method": "GET",
       "path": "/api/v1/guardian/alerts",
       "status": 200,
-      "ms": 7.746899999801826
+      "ms": 8.918999999877997
     },
     {
       "method": "POST",
-      "path": "/api/v1/guardian/transactions/tx_5ed7753e/decision",
+      "path": "/api/v1/guardian/transactions/tx_ae0c816a/decision",
       "status": 403,
-      "ms": 3.9748999997755163
+      "ms": 5.864199998541153
     },
     {
       "method": "POST",
       "path": "/api/v1/transactions/transfer",
       "status": 400,
-      "ms": 4.7115999996094615
+      "ms": 4.7493000001850305
     },
     {
       "method": "GET",
       "path": "/api/v1/transactions/lookup-account",
       "status": 200,
-      "ms": 6.895800000165764
+      "ms": 7.25619999866467
     },
     {
       "method": "GET",
       "path": "/api/v1/family/trusted-circle",
       "status": 200,
-      "ms": 5.943999999544758
+      "ms": 5.136100000527222
     },
     {
       "method": "POST",
       "path": "/api/v1/family/members",
       "status": 201,
-      "ms": 14.118799999778275
+      "ms": 13.71139999901061
     },
     {
       "method": "POST",
       "path": "/api/v1/family/members",
       "status": 409,
-      "ms": 8.210299999518611
+      "ms": 6.71179999881133
     },
     {
       "method": "DELETE",
-      "path": "/api/v1/family/members/lnk_b4a1b91a",
+      "path": "/api/v1/family/members/lnk_5e1f036d",
       "status": 200,
-      "ms": 14.420699999391218
+      "ms": 13.058200000159559
     },
     {
       "method": "PUT",
       "path": "/api/v1/family/settings",
       "status": 200,
-      "ms": 8.697399999618938
+      "ms": 11.104999999588472
     },
     {
       "method": "POST",
       "path": "/api/v1/risk/evaluate",
       "status": 401,
-      "ms": 2.5335999998787884
+      "ms": 2.204300000812509
     },
     {
       "method": "POST",
       "path": "/api/v1/risk/evaluate",
       "status": 401,
-      "ms": 1.8000000000029104
+      "ms": 1.759999999194406
     },
     {
       "method": "POST",
       "path": "/api/v1/risk/evaluate",
       "status": 200,
-      "ms": 12.466799999856448
+      "ms": 13.609399999040761
     },
     {
       "method": "POST",
       "path": "/api/v1/ai/verify-entity",
       "status": 200,
-      "ms": 2.6196999997409876
+      "ms": 2.714199999900302
     },
     {
       "method": "POST",
       "path": "/api/v1/demo/reset",
       "status": 200,
-      "ms": 27.283299999908195
+      "ms": 35.02610000032291
     }
   ],
   "events_all": [
     {
       "event": "DEMO_DATA_RESET",
-      "timestamp": "2026-11-30T12:22:32+07:00",
+      "timestamp": "2026-11-30T13:20:51+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "users": 7,
-        "transactions": 10
+        "users": 11,
+        "transactions": 36
       }
     },
     {
       "event": "TX_COOLING_OFF_TRIGGERED",
-      "timestamp": "2026-11-30T12:22:32+07:00",
+      "timestamp": "2026-11-30T13:20:51+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_195973ec",
+        "tx_id": "tx_13a3ab2e",
         "status": "cooling_off",
         "risk_level": "CRITICAL",
         "victim_id": "usr_minh_01",
@@ -754,14 +754,14 @@
     },
     {
       "event": "GUARDIAN_DECISION_MADE",
-      "timestamp": "2026-11-30T12:22:33+07:00",
+      "timestamp": "2026-11-30T13:20:52+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_195973ec",
+        "tx_id": "tx_13a3ab2e",
         "status": "blocked",
         "risk_level": "CRITICAL",
         "victim_id": "usr_minh_01",
@@ -772,12 +772,12 @@
     },
     {
       "event": "OPS_INCIDENT_ESCALATED",
-      "timestamp": "2026-11-30T12:22:33+07:00",
+      "timestamp": "2026-11-30T13:20:52+07:00",
       "target_roles": [
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_195973ec",
+        "tx_id": "tx_13a3ab2e",
         "status": "blocked",
         "risk_level": "CRITICAL",
         "victim_id": "usr_minh_01",
@@ -788,14 +788,14 @@
     },
     {
       "event": "OPS_CONTAINMENT_EXECUTED",
-      "timestamp": "2026-11-30T12:22:33+07:00",
+      "timestamp": "2026-11-30T13:20:52+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_195973ec",
+        "tx_id": "tx_13a3ab2e",
         "status": "blocked",
         "risk_level": "CRITICAL",
         "victim_id": "usr_minh_01",
@@ -807,14 +807,14 @@
     },
     {
       "event": "OPS_INCIDENT_ESCALATED",
-      "timestamp": "2026-11-30T12:22:34+07:00",
+      "timestamp": "2026-11-30T13:20:53+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_94517dec",
+        "tx_id": "tx_66902183",
         "status": "blocked",
         "risk_level": "CRITICAL",
         "victim_id": "usr_minh_01",
@@ -825,14 +825,14 @@
     },
     {
       "event": "TX_COOLING_OFF_TRIGGERED",
-      "timestamp": "2026-11-30T12:22:34+07:00",
+      "timestamp": "2026-11-30T13:20:53+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_b20b4498",
+        "tx_id": "tx_93650bd5",
         "status": "cooling_off",
         "risk_level": "HIGH",
         "victim_id": "usr_minh_01",
@@ -843,14 +843,14 @@
     },
     {
       "event": "GUARDIAN_DECISION_MADE",
-      "timestamp": "2026-11-30T12:22:34+07:00",
+      "timestamp": "2026-11-30T13:20:53+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_b20b4498",
+        "tx_id": "tx_93650bd5",
         "status": "released",
         "risk_level": "HIGH",
         "victim_id": "usr_minh_01",
@@ -861,13 +861,13 @@
     },
     {
       "event": "FAMILY_SCAM_ALERT_SHARED",
-      "timestamp": "2026-11-30T12:22:34+07:00",
+      "timestamp": "2026-11-30T13:20:53+07:00",
       "target_roles": [
         "victim",
         "guardian"
       ],
       "payload": {
-        "report_id": "rep_ef23ce9f",
+        "report_id": "rep_848e72cb",
         "submitted_by": "usr_minh_01",
         "submitted_by_name": "Bác Minh",
         "verdict": "HIGH_RISK_SCAM",
@@ -877,14 +877,14 @@
     },
     {
       "event": "TX_COOLING_OFF_TRIGGERED",
-      "timestamp": "2026-11-30T12:22:35+07:00",
+      "timestamp": "2026-11-30T13:20:54+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_5ed7753e",
+        "tx_id": "tx_ae0c816a",
         "status": "cooling_off",
         "risk_level": "HIGH",
         "victim_id": "usr_minh_01",
@@ -895,14 +895,14 @@
     },
     {
       "event": "GUARDIAN_DECISION_MADE",
-      "timestamp": "2026-11-30T12:22:35+07:00",
+      "timestamp": "2026-11-30T13:20:54+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_5ed7753e",
+        "tx_id": "tx_ae0c816a",
         "status": "cooling_off",
         "risk_level": "HIGH",
         "victim_id": "usr_minh_01",
@@ -913,14 +913,14 @@
     },
     {
       "event": "OPS_INCIDENT_ESCALATED",
-      "timestamp": "2026-11-30T12:22:35+07:00",
+      "timestamp": "2026-11-30T13:20:54+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_cedc95ab",
+        "tx_id": "tx_d21f4a15",
         "status": "blocked",
         "risk_level": "CRITICAL",
         "victim_id": "usr_minh_01",
@@ -931,42 +931,42 @@
     },
     {
       "event": "DEMO_DATA_RESET",
-      "timestamp": "2026-11-30T12:22:36+07:00",
+      "timestamp": "2026-11-30T13:20:55+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "users": 7,
-        "transactions": 10
+        "users": 11,
+        "transactions": 36
       }
     }
   ],
   "events_guardian": [
     {
       "event": "DEMO_DATA_RESET",
-      "timestamp": "2026-11-30T12:22:32+07:00",
+      "timestamp": "2026-11-30T13:20:51+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "users": 7,
-        "transactions": 10
+        "users": 11,
+        "transactions": 36
       }
     },
     {
       "event": "TX_COOLING_OFF_TRIGGERED",
-      "timestamp": "2026-11-30T12:22:32+07:00",
+      "timestamp": "2026-11-30T13:20:51+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_195973ec",
+        "tx_id": "tx_13a3ab2e",
         "status": "cooling_off",
         "risk_level": "CRITICAL",
         "victim_id": "usr_minh_01",
@@ -977,14 +977,14 @@
     },
     {
       "event": "GUARDIAN_DECISION_MADE",
-      "timestamp": "2026-11-30T12:22:33+07:00",
+      "timestamp": "2026-11-30T13:20:52+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_195973ec",
+        "tx_id": "tx_13a3ab2e",
         "status": "blocked",
         "risk_level": "CRITICAL",
         "victim_id": "usr_minh_01",
@@ -995,14 +995,14 @@
     },
     {
       "event": "OPS_CONTAINMENT_EXECUTED",
-      "timestamp": "2026-11-30T12:22:33+07:00",
+      "timestamp": "2026-11-30T13:20:52+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_195973ec",
+        "tx_id": "tx_13a3ab2e",
         "status": "blocked",
         "risk_level": "CRITICAL",
         "victim_id": "usr_minh_01",
@@ -1014,14 +1014,14 @@
     },
     {
       "event": "OPS_INCIDENT_ESCALATED",
-      "timestamp": "2026-11-30T12:22:34+07:00",
+      "timestamp": "2026-11-30T13:20:53+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_94517dec",
+        "tx_id": "tx_66902183",
         "status": "blocked",
         "risk_level": "CRITICAL",
         "victim_id": "usr_minh_01",
@@ -1032,14 +1032,14 @@
     },
     {
       "event": "TX_COOLING_OFF_TRIGGERED",
-      "timestamp": "2026-11-30T12:22:34+07:00",
+      "timestamp": "2026-11-30T13:20:53+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_b20b4498",
+        "tx_id": "tx_93650bd5",
         "status": "cooling_off",
         "risk_level": "HIGH",
         "victim_id": "usr_minh_01",
@@ -1050,14 +1050,14 @@
     },
     {
       "event": "GUARDIAN_DECISION_MADE",
-      "timestamp": "2026-11-30T12:22:34+07:00",
+      "timestamp": "2026-11-30T13:20:53+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_b20b4498",
+        "tx_id": "tx_93650bd5",
         "status": "released",
         "risk_level": "HIGH",
         "victim_id": "usr_minh_01",
@@ -1068,13 +1068,13 @@
     },
     {
       "event": "FAMILY_SCAM_ALERT_SHARED",
-      "timestamp": "2026-11-30T12:22:34+07:00",
+      "timestamp": "2026-11-30T13:20:53+07:00",
       "target_roles": [
         "victim",
         "guardian"
       ],
       "payload": {
-        "report_id": "rep_ef23ce9f",
+        "report_id": "rep_848e72cb",
         "submitted_by": "usr_minh_01",
         "submitted_by_name": "Bác Minh",
         "verdict": "HIGH_RISK_SCAM",
@@ -1084,14 +1084,14 @@
     },
     {
       "event": "TX_COOLING_OFF_TRIGGERED",
-      "timestamp": "2026-11-30T12:22:35+07:00",
+      "timestamp": "2026-11-30T13:20:54+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_5ed7753e",
+        "tx_id": "tx_ae0c816a",
         "status": "cooling_off",
         "risk_level": "HIGH",
         "victim_id": "usr_minh_01",
@@ -1102,14 +1102,14 @@
     },
     {
       "event": "GUARDIAN_DECISION_MADE",
-      "timestamp": "2026-11-30T12:22:35+07:00",
+      "timestamp": "2026-11-30T13:20:54+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_5ed7753e",
+        "tx_id": "tx_ae0c816a",
         "status": "cooling_off",
         "risk_level": "HIGH",
         "victim_id": "usr_minh_01",
@@ -1120,14 +1120,14 @@
     },
     {
       "event": "OPS_INCIDENT_ESCALATED",
-      "timestamp": "2026-11-30T12:22:35+07:00",
+      "timestamp": "2026-11-30T13:20:54+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "tx_id": "tx_cedc95ab",
+        "tx_id": "tx_d21f4a15",
         "status": "blocked",
         "risk_level": "CRITICAL",
         "victim_id": "usr_minh_01",
@@ -1138,15 +1138,15 @@
     },
     {
       "event": "DEMO_DATA_RESET",
-      "timestamp": "2026-11-30T12:22:36+07:00",
+      "timestamp": "2026-11-30T13:20:55+07:00",
       "target_roles": [
         "victim",
         "guardian",
         "fraud_ops"
       ],
       "payload": {
-        "users": 7,
-        "transactions": 10
+        "users": 11,
+        "transactions": 36
       }
     }
   ],
@@ -1167,7 +1167,7 @@
       }
     },
     "scenario1_transaction": {
-      "tx_id": "tx_195973ec",
+      "tx_id": "tx_13a3ab2e",
       "sender_id": "usr_minh_01",
       "sender_name": "Bác Minh",
       "recipient_name": "NGUYEN VAN A",
@@ -1176,7 +1176,7 @@
       "amount": 25000000,
       "transfer_note": "Nop tien tam giu xac minh ho so",
       "status": "cooling_off",
-      "cooling_off_expires_at": "2026-11-30T12:37:32+07:00",
+      "cooling_off_expires_at": "2026-11-30T13:35:51+07:00",
       "ai_risk_score": 100,
       "ai_analysis": {
         "risk_score": 100,
@@ -1198,11 +1198,11 @@
       "ops_decision": "pending",
       "blacklist_hit": false,
       "guardian_notified": true,
-      "created_at": "2026-11-30T12:22:32+07:00"
+      "created_at": "2026-11-30T13:20:51+07:00"
     },
     "guardian_alerts": [
       {
-        "tx_id": "tx_195973ec",
+        "tx_id": "tx_13a3ab2e",
         "victim_id": "usr_minh_01",
         "victim_name": "Bác Minh",
         "relationship": "Con trai",
@@ -1212,16 +1212,16 @@
         "recipient_bank": "Techcombank",
         "is_new_recipient": true,
         "status": "cooling_off",
-        "cooling_off_expires_at": "2026-11-30T12:37:32+07:00",
+        "cooling_off_expires_at": "2026-11-30T13:35:51+07:00",
         "ai_risk_score": 100,
         "risk_level": "CRITICAL",
         "reasoning_for_guardian": "Phát hiện nội dung chuyển khoản chứa cụm từ nhạy cảm (tam giu, xac minh ho so) thường gặp trong kịch bản giả danh cơ quan công quyền.",
         "guardian_decision": "pending",
-        "created_at": "2026-11-30T12:22:32+07:00"
+        "created_at": "2026-11-30T13:20:51+07:00"
       }
     ],
     "scenario1_brief": {
-      "tx_id": "tx_195973ec",
+      "tx_id": "tx_13a3ab2e",
       "priority_badge": "CRITICAL_GUARDIAN_FLAGGED",
       "case_summary": "Bác Minh thực hiện chuyển 25,000,000đ tới NGUYEN VAN A (190388889999) với nội dung 'Nop tien tam giu xac minh ho so'. Người giám hộ đã bấm CHẶN KHẨN CẤP nghi ngờ lừa đảo.",
       "recommended_action": "confirm_fraud_and_blacklist",
@@ -1245,7 +1245,7 @@
       "used_fallback": true
     },
     "scenario2_transaction": {
-      "tx_id": "tx_b20b4498",
+      "tx_id": "tx_93650bd5",
       "sender_id": "usr_minh_01",
       "sender_name": "Bác Minh",
       "recipient_name": "CUA HANG XE MAY HONDA PHAT TIEN",
@@ -1254,7 +1254,7 @@
       "amount": 18000000,
       "transfer_note": "Thanh toan mua xe may Vision",
       "status": "cooling_off",
-      "cooling_off_expires_at": "2026-11-30T12:37:34+07:00",
+      "cooling_off_expires_at": "2026-11-30T13:35:53+07:00",
       "ai_risk_score": 70,
       "ai_analysis": {
         "risk_score": 70,
@@ -1273,15 +1273,15 @@
       "ops_decision": "pending",
       "blacklist_hit": false,
       "guardian_notified": true,
-      "created_at": "2026-11-30T12:22:34+07:00"
+      "created_at": "2026-11-30T13:20:53+07:00"
     },
     "ops_stats": {
-      "critical_queue_count": 2,
-      "auto_resolved_count": 2,
-      "false_positive_reduction_pct": 33.3
+      "critical_queue_count": 4,
+      "auto_resolved_count": 4,
+      "false_positive_reduction_pct": 26.7
     },
     "scenario3_report": {
-      "report_id": "rep_ef23ce9f",
+      "report_id": "rep_848e72cb",
       "verdict": "HIGH_RISK_SCAM",
       "risk_score": 100,
       "scam_category": "IMPERSONATION_OR_PHISHING_SCAM",
@@ -1312,7 +1312,7 @@
       "blacklisted_entities_count": 3,
       "shared_to_family": true,
       "used_fallback": true,
-      "created_at": "2026-11-30T12:22:34+07:00"
+      "created_at": "2026-11-30T13:20:53+07:00"
     },
     "benign_scam_check": {
       "verdict": "SAFE",
@@ -1320,7 +1320,7 @@
       "used_fallback": true
     },
     "b2b_evaluate": {
-      "tx_id": "tx_cedc95ab",
+      "tx_id": "tx_d21f4a15",
       "partner_tx_ref": "PARTNER-0001",
       "status": "blocked",
       "cooling_off_seconds": 0,
