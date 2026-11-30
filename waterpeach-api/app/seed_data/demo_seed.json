@@ -1,0 +1,391 @@
+{
+  "version": 1,
+  "description": "Dữ liệu demo waterpeach. POST /api/v1/demo/reset và scripts/seed_db.py đều nạp đúng file này. Thời gian ghi bằng days_ago / hours_ago (tính lùi từ lúc nạp). password là mật khẩu demo, được băm khi nạp.",
+  "users": [
+    {
+      "id": "usr_minh_01",
+      "name": "Bác Minh",
+      "role": "victim",
+      "phone": "0901234567",
+      "password": "waterpeach-demo",
+      "account_number": "1012345678",
+      "bank_name": "MoMo / Vietcombank",
+      "balance": 85000000,
+      "age_group": "55_plus_senior",
+      "avatar": "/avatars/minh.png",
+      "protection_threshold": 5000000,
+      "sensitive_hours_enabled": true
+    },
+    {
+      "id": "usr_nam_02",
+      "name": "Anh Nam",
+      "role": "guardian",
+      "phone": "0987001122",
+      "password": "waterpeach-demo",
+      "age_group": "26_55_adult",
+      "avatar": "/avatars/nam.png"
+    },
+    {
+      "id": "usr_linh_03",
+      "name": "Chị Linh",
+      "role": "fraud_ops",
+      "phone": "0909888777",
+      "password": "waterpeach-demo",
+      "age_group": "26_55_adult",
+      "avatar": "/avatars/linh.png"
+    },
+    {
+      "id": "usr_hanh_04",
+      "name": "Cô Hạnh",
+      "role": "victim",
+      "phone": "0938112233",
+      "password": "waterpeach-demo",
+      "account_number": "2203456789",
+      "bank_name": "MoMo / Agribank",
+      "balance": 42000000,
+      "age_group": "55_plus_senior",
+      "avatar": "/avatars/hanh.png",
+      "protection_threshold": 3000000,
+      "sensitive_hours_enabled": true
+    },
+    {
+      "id": "usr_tuan_05",
+      "name": "Anh Tuấn",
+      "role": "guardian",
+      "phone": "0977445566",
+      "password": "waterpeach-demo",
+      "age_group": "26_55_adult",
+      "avatar": "/avatars/tuan.png"
+    },
+    {
+      "id": "usr_bay_06",
+      "name": "Ông Bảy",
+      "role": "victim",
+      "phone": "0965778899",
+      "password": "waterpeach-demo",
+      "account_number": "3304567890",
+      "bank_name": "MoMo / BIDV",
+      "balance": 120000000,
+      "age_group": "55_plus_senior",
+      "avatar": "/avatars/bay.png",
+      "protection_threshold": 10000000,
+      "sensitive_hours_enabled": false
+    },
+    {
+      "id": "usr_thu_07",
+      "name": "Chị Thu",
+      "role": "guardian",
+      "phone": "0944556677",
+      "password": "waterpeach-demo",
+      "age_group": "26_55_adult",
+      "avatar": "/avatars/thu.png"
+    }
+  ],
+  "family_links": [
+    {
+      "id": "lnk_01",
+      "victim_id": "usr_minh_01",
+      "guardian_id": "usr_nam_02",
+      "relationship": "Con trai",
+      "guardian_relationship": "child_of_victim"
+    },
+    {
+      "id": "lnk_02",
+      "victim_id": "usr_hanh_04",
+      "guardian_id": "usr_tuan_05",
+      "relationship": "Con trai",
+      "guardian_relationship": "child_of_victim"
+    },
+    {
+      "id": "lnk_03",
+      "victim_id": "usr_bay_06",
+      "guardian_id": "usr_thu_07",
+      "relationship": "Con gái",
+      "guardian_relationship": "child_of_victim"
+    }
+  ],
+  "transactions": [
+    {
+      "id": "tx_seed_01",
+      "sender_id": "usr_minh_01",
+      "recipient_name": "SIEU THI CO.OPMART",
+      "recipient_account": "0451000654321",
+      "recipient_bank": "BIDV",
+      "amount": 450000,
+      "transfer_note": "Thanh toan Co.opmart",
+      "status": "completed",
+      "is_new_recipient": false,
+      "ai_risk_score": 5,
+      "ai_analysis": {"risk_score": 5, "risk_level": "LOW", "scam_category": "NONE"},
+      "days_ago": 2
+    },
+    {
+      "id": "tx_seed_02",
+      "sender_id": "usr_minh_01",
+      "recipient_name": "NGUYEN THI LAN",
+      "recipient_account": "1903456789012",
+      "recipient_bank": "Techcombank",
+      "amount": 2000000,
+      "transfer_note": "Tien cho chau di hoc",
+      "status": "completed",
+      "is_new_recipient": false,
+      "ai_risk_score": 5,
+      "ai_analysis": {"risk_score": 5, "risk_level": "LOW", "scam_category": "NONE"},
+      "days_ago": 4
+    },
+    {
+      "id": "tx_seed_03",
+      "sender_id": "usr_minh_01",
+      "recipient_name": "EVN HCMC",
+      "recipient_account": "0011002233445",
+      "recipient_bank": "Vietcombank",
+      "amount": 850000,
+      "transfer_note": "Tien dien thang 11",
+      "status": "completed",
+      "is_new_recipient": false,
+      "ai_risk_score": 5,
+      "ai_analysis": {"risk_score": 5, "risk_level": "LOW", "scam_category": "NONE"},
+      "days_ago": 6
+    },
+    {
+      "id": "tx_seed_04",
+      "sender_id": "usr_minh_01",
+      "recipient_name": "VNPT HCM",
+      "recipient_account": "0071000555666",
+      "recipient_bank": "Vietcombank",
+      "amount": 260000,
+      "transfer_note": "Cuoc internet thang 11",
+      "status": "completed",
+      "is_new_recipient": false,
+      "ai_risk_score": 4,
+      "ai_analysis": {"risk_score": 4, "risk_level": "LOW", "scam_category": "NONE"},
+      "days_ago": 9
+    },
+    {
+      "id": "tx_seed_05",
+      "sender_id": "usr_minh_01",
+      "recipient_name": "BACH HOA XANH",
+      "recipient_account": "0601000778899",
+      "recipient_bank": "Sacombank",
+      "amount": 320000,
+      "transfer_note": "Mua do an",
+      "status": "completed",
+      "is_new_recipient": false,
+      "ai_risk_score": 3,
+      "ai_analysis": {"risk_score": 3, "risk_level": "LOW", "scam_category": "NONE"},
+      "days_ago": 11
+    },
+    {
+      "id": "tx_seed_06",
+      "sender_id": "usr_hanh_04",
+      "recipient_name": "CHO BEN THANH - SAP 12",
+      "recipient_account": "0441000223344",
+      "recipient_bank": "Agribank",
+      "amount": 1200000,
+      "transfer_note": "Tien hang vai",
+      "status": "completed",
+      "is_new_recipient": false,
+      "ai_risk_score": 6,
+      "ai_analysis": {"risk_score": 6, "risk_level": "LOW", "scam_category": "NONE"},
+      "days_ago": 3
+    },
+    {
+      "id": "tx_seed_07",
+      "sender_id": "usr_bay_06",
+      "recipient_name": "BENH VIEN CHO RAY",
+      "recipient_account": "0021000334455",
+      "recipient_bank": "Vietcombank",
+      "amount": 3500000,
+      "transfer_note": "Vien phi tai kham",
+      "status": "completed",
+      "is_new_recipient": false,
+      "ai_risk_score": 8,
+      "ai_analysis": {"risk_score": 8, "risk_level": "LOW", "scam_category": "NONE"},
+      "days_ago": 7
+    },
+    {
+      "id": "tx_hist_01",
+      "sender_id": "usr_hanh_04",
+      "recipient_name": "CONG TY DAU TU AN PHAT",
+      "recipient_account": "0123456789999",
+      "recipient_bank": "ACB",
+      "amount": 15000000,
+      "transfer_note": "Nap von goi dau tu 30 ngay",
+      "status": "blocked",
+      "is_new_recipient": true,
+      "ai_risk_score": 96,
+      "ai_analysis": {
+        "risk_score": 96,
+        "risk_level": "CRITICAL",
+        "scam_category": "INVESTMENT_SCAM",
+        "reasoning_for_victim": "Cô ơi, tài khoản nhận này đã bị nhiều người báo là lừa đảo đầu tư. Hệ thống đã chặn để bảo vệ tiền của cô.",
+        "reasoning_for_guardian": "STK nhận nằm trong Threat Blacklist (7 báo cáo, lừa đảo đầu tư lợi nhuận cao). Nội dung 'nap von goi dau tu' khớp mẫu.",
+        "detected_signals": ["CONFIRMED_BLACKLIST_HIT", "FIRST_TIME_PAYEE", "THRESHOLD_EXCEEDED"]
+      },
+      "guardian_decision": "flag_scam",
+      "guardian_note": "Mẹ bị dụ vào nhóm Zalo đầu tư",
+      "ops_decision": "confirmed_fraud",
+      "ops_notes": "Xác nhận lừa đảo đầu tư, đã khóa STK nhận.",
+      "days_ago": 5
+    },
+    {
+      "id": "tx_hist_02",
+      "sender_id": "usr_bay_06",
+      "recipient_name": "DAI LY TOYOTA LY THUONG KIET",
+      "recipient_account": "0071000777888",
+      "recipient_bank": "Vietcombank",
+      "amount": 45000000,
+      "transfer_note": "Dat coc xe Vios",
+      "status": "released",
+      "is_new_recipient": true,
+      "ai_risk_score": 58,
+      "ai_analysis": {
+        "risk_score": 58,
+        "risk_level": "MEDIUM",
+        "scam_category": "NONE",
+        "reasoning_for_victim": "Ông ơi, đây là khoản chuyển lớn cho người nhận mới. Hệ thống tạm giữ để Chị Thu xác nhận giúp ông.",
+        "reasoning_for_guardian": "Số tiền lớn, người nhận mới nhưng là đại lý ô tô có pháp nhân rõ ràng; nội dung đặt cọc hợp lý.",
+        "detected_signals": ["FIRST_TIME_PAYEE", "THRESHOLD_EXCEEDED"]
+      },
+      "guardian_decision": "approve_safe",
+      "ops_decision": "false_positive",
+      "days_ago": 3
+    },
+    {
+      "id": "tx_hist_03",
+      "sender_id": "usr_hanh_04",
+      "recipient_name": "NGUYEN VAN HUNG",
+      "recipient_account": "1903777666555",
+      "recipient_bank": "Techcombank",
+      "amount": 8000000,
+      "transfer_note": "Phi giai ngan khoan vay",
+      "status": "blocked",
+      "is_new_recipient": true,
+      "ai_risk_score": 88,
+      "ai_analysis": {
+        "risk_score": 88,
+        "risk_level": "CRITICAL",
+        "scam_category": "LOAN_FEE_SCAM",
+        "reasoning_for_victim": "Cô ơi, vay tiền thật không bắt đóng phí trước. Hệ thống tạm giữ để Anh Tuấn kiểm tra giúp cô.",
+        "reasoning_for_guardian": "Yêu cầu nộp 'phí giải ngân' trước khi nhận khoản vay là kịch bản lừa đảo vay tiền phổ biến; người nhận là cá nhân mới.",
+        "detected_signals": ["FIRST_TIME_PAYEE", "THRESHOLD_EXCEEDED", "SUSPICIOUS_NOTE_KEYWORDS"]
+      },
+      "guardian_decision": "flag_scam",
+      "guardian_note": "Mẹ nói có người gọi mời vay",
+      "ops_decision": "pending",
+      "hours_ago": 20
+    }
+  ],
+  "scam_reports": [
+    {
+      "id": "sr_seed_01",
+      "submitted_by": "usr_bay_06",
+      "raw_text": "Nhom VIP Dau Tu An Phat: lai 3%/ngay, cam ket hoan von. Nap toi thieu 10 trieu vao STK 0123456789999 ACB, xem chi tiet tai https://an-phat-invest.top. Ho tro: 0592000111.",
+      "ai_verdict": "HIGH_RISK_SCAM",
+      "risk_score": 95,
+      "scam_category": "INVESTMENT_SCAM",
+      "summary": "Mời đầu tư lợi nhuận 3%/ngày, cam kết hoàn vốn, yêu cầu nạp tiền vào tài khoản cá nhân.",
+      "advice_for_family": "Không có khoản đầu tư hợp pháp nào cam kết lãi 3%/ngày. Rời nhóm và không chuyển tiền.",
+      "tactics_detected": [
+        {"tactic": "GREED", "evidence": "lai 3%/ngay, cam ket hoan von"},
+        {"tactic": "URGENCY", "evidence": "Nap toi thieu 10 trieu"}
+      ],
+      "extracted_entities": {
+        "bank_accounts": ["0123456789999"],
+        "phones": ["0592000111"],
+        "urls": ["https://an-phat-invest.top"]
+      },
+      "shared_to_family": true,
+      "days_ago": 6
+    },
+    {
+      "id": "sr_seed_02",
+      "submitted_by": "usr_hanh_04",
+      "raw_text": "Tai chinh Nhanh 24h: Ho so vay 50 trieu cua chi da duoc duyet. Vui long chuyen phi giai ngan 8.000.000d vao STK 1903777666555 Techcombank truoc 17h hom nay de nhan tien.",
+      "ai_verdict": "HIGH_RISK_SCAM",
+      "risk_score": 90,
+      "scam_category": "LOAN_FEE_SCAM",
+      "summary": "Báo khoản vay đã được duyệt nhưng đòi chuyển phí giải ngân trước, có hạn chót gấp.",
+      "advice_for_family": "Công ty tài chính thật trừ phí vào khoản vay, không bắt chuyển trước. Đừng chuyển tiền.",
+      "tactics_detected": [
+        {"tactic": "URGENCY", "evidence": "truoc 17h hom nay"},
+        {"tactic": "GREED", "evidence": "Ho so vay 50 trieu da duoc duyet"}
+      ],
+      "extracted_entities": {
+        "bank_accounts": ["1903777666555"],
+        "phones": [],
+        "urls": []
+      },
+      "shared_to_family": true,
+      "hours_ago": 22
+    },
+    {
+      "id": "sr_seed_03",
+      "submitted_by": "usr_minh_01",
+      "raw_text": "Chuc mung quy khach trung thuong 1 xe SH tu chuong trinh tri an. Truy cap http://quatang-trian.vip va dong phi van chuyen 1.500.000d de nhan giai.",
+      "ai_verdict": "SUSPICIOUS",
+      "risk_score": 68,
+      "scam_category": "PRIZE_SCAM",
+      "summary": "Tin nhắn báo trúng thưởng xe máy, yêu cầu vào link lạ và đóng phí nhận giải.",
+      "advice_for_family": "Chương trình thật không thu phí nhận thưởng. Bác đừng bấm vào link.",
+      "tactics_detected": [
+        {"tactic": "GREED", "evidence": "trung thuong 1 xe SH"},
+        {"tactic": "RECIPROCITY_COMMITMENT", "evidence": "chuong trinh tri an"}
+      ],
+      "extracted_entities": {
+        "bank_accounts": [],
+        "phones": [],
+        "urls": ["http://quatang-trian.vip"]
+      },
+      "shared_to_family": true,
+      "days_ago": 8
+    }
+  ],
+  "threat_blacklist": [
+    {
+      "id": "bl_seed_01",
+      "entity_type": "bank_account",
+      "entity_value": "0123456789999",
+      "report_count": 7,
+      "scam_pattern": "INVESTMENT_SCAM",
+      "status": "confirmed_blacklisted",
+      "days_ago": 6
+    },
+    {
+      "id": "bl_seed_02",
+      "entity_type": "url",
+      "entity_value": "https://an-phat-invest.top",
+      "report_count": 4,
+      "scam_pattern": "INVESTMENT_SCAM",
+      "status": "confirmed_blacklisted",
+      "days_ago": 6
+    },
+    {
+      "id": "bl_seed_03",
+      "entity_type": "phone",
+      "entity_value": "0592000111",
+      "report_count": 2,
+      "scam_pattern": "INVESTMENT_SCAM",
+      "status": "suspected",
+      "days_ago": 6
+    },
+    {
+      "id": "bl_seed_04",
+      "entity_type": "bank_account",
+      "entity_value": "1903777666555",
+      "report_count": 2,
+      "scam_pattern": "LOAN_FEE_SCAM",
+      "status": "suspected",
+      "hours_ago": 20
+    },
+    {
+      "id": "bl_seed_05",
+      "entity_type": "url",
+      "entity_value": "http://quatang-trian.vip",
+      "report_count": 1,
+      "scam_pattern": "PRIZE_SCAM",
+      "status": "suspected",
+      "days_ago": 8
+    }
+  ]
+}

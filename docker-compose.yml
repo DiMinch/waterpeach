@@ -52,6 +52,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
       B2B_API_KEY: ${B2B_API_KEY:-wp_dev_b2b_api_key}
+      AUTH_SECRET: ${AUTH_SECRET:-wp_dev_auth_secret_change_me}
       CORS_ORIGINS: '["http://localhost:${WEB_PORT:-3000}"]'
     ports:
       - "${API_PORT:-8000}:8000"

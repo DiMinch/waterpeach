@@ -19,3 +19,5 @@ class User(TimestampMixin, Base):
     protection_threshold: Mapped[int] = mapped_column(BigInteger, default=5_000_000)
     sensitive_hours_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     auto_trigger_high_risk: Mapped[bool] = mapped_column(Boolean, default=True)
+    # NULL = account cannot log in yet (e.g. a guardian invited by phone via Trusted Circle)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)

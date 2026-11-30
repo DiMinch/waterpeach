@@ -9,11 +9,20 @@ from httpx import AsyncClient
 from app.core.config import DEV_B2B_API_KEY
 from app.schemas.ai import GuardianRelationship
 from app.services.family_service import infer_guardian_relationship
+from app.services.seed_loader import load_seed_file
 
 API = "/api/v1"
 VICTIM = "usr_minh_01"
 GUARDIAN = "usr_nam_02"
 OPS = "usr_linh_03"
+SEED = load_seed_file()
+SEED_VICTIM_TXS = sum(1 for t in SEED["transactions"] if t["sender_id"] == VICTIM)
+SEED_OPEN_INCIDENTS = sum(
+    1
+    for t in SEED["transactions"]
+    if t["status"] == "blocked" and t.get("ops_decision", "pending") == "pending"
+)
+SEED_AUTO_RESOLVED = sum(1 for t in SEED["transactions"] if t.get("guardian_decision") == "approve_safe")
 
 Events = Callable[[], list[str]]
 
@@ -60,7 +69,7 @@ def transfer_body(**overrides: object) -> dict:
 async def test_profile_is_victim_only(api: AsyncClient) -> None:
     body = (await api.get(f"{API}/users/{VICTIM}/profile")).json()
     assert body["balance"] == 85_000_000
-    assert len(body["recent_transactions"]) == 3
+    assert len(body["recent_transactions"]) == SEED_VICTIM_TXS
     assert body["recent_transactions"][0]["created_at"].endswith("+07:00")
 
     guardian = await api.get(f"{API}/users/{GUARDIAN}/profile")
@@ -159,7 +168,8 @@ async def test_scenario_1_police_impersonation_end_to_end(api: AsyncClient, even
     assert alert["reasoning_for_guardian"]
 
     queue = (await api.get(f"{API}/ops/incidents")).json()
-    assert queue["incidents"][0]["priority_badge"] == "HIGH_RISK_PENDING"
+    incident = next(i for i in queue["incidents"] if i["tx_id"] == tx["tx_id"])
+    assert incident["priority_badge"] == "HIGH_RISK_PENDING"
 
     flagged = await decide(api, tx["tx_id"], "flag_scam")
     assert flagged.status_code == 200
@@ -169,7 +179,7 @@ async def test_scenario_1_police_impersonation_end_to_end(api: AsyncClient, even
 
     queue = (await api.get(f"{API}/ops/incidents", params={"filter": "active"})).json()
     assert queue["incidents"][0]["priority_badge"] == "CRITICAL_GUARDIAN_FLAGGED"
-    assert queue["stats"]["critical_queue_count"] == 1
+    assert queue["stats"]["critical_queue_count"] == SEED_OPEN_INCIDENTS + 1
 
     brief = (await api.get(f"{API}/ops/incidents/{tx['tx_id']}/brief")).json()
     assert brief["priority_badge"] == "CRITICAL_GUARDIAN_FLAGGED"
@@ -210,12 +220,13 @@ async def test_scenario_2_guardian_approves_false_positive(api: AsyncClient) -> 
     assert await balance(api) == 67_000_000  # held funds leave the account
 
     resolved = (await api.get(f"{API}/ops/incidents", params={"filter": "auto_resolved"})).json()
-    assert [i["tx_id"] for i in resolved["incidents"]] == [tx["tx_id"]]
-    assert resolved["incidents"][0]["priority_badge"] == "AUTO_RESOLVED_SAFE"
-    assert resolved["stats"]["auto_resolved_count"] == 1
-    assert resolved["stats"]["false_positive_reduction_pct"] == 100.0
+    assert tx["tx_id"] in [i["tx_id"] for i in resolved["incidents"]]
+    assert {i["priority_badge"] for i in resolved["incidents"]} == {"AUTO_RESOLVED_SAFE"}
+    assert resolved["stats"]["auto_resolved_count"] == SEED_AUTO_RESOLVED + 1
+    assert resolved["stats"]["false_positive_reduction_pct"] > 0
     active = (await api.get(f"{API}/ops/incidents", params={"filter": "active"})).json()
-    assert active["incidents"] == []
+    assert len(active["incidents"]) == SEED_OPEN_INCIDENTS  # only seeded open cases remain
+    assert tx["tx_id"] not in [i["tx_id"] for i in active["incidents"]]
 
 
 async def test_hold_verify_extends_cooling_off(api: AsyncClient) -> None:
@@ -272,7 +283,8 @@ async def test_scenario_3_scam_scan_feeds_blacklist_and_family(
     assert {"190388889999", "0987654321", "http://thue-xacminh-vn.xyz"} <= values
 
     feed = (await api.get(f"{API}/family/safety-feed", params={"family_member_id": GUARDIAN})).json()
-    assert [i["report_id"] for i in feed["items"]] == [report["report_id"]]
+    assert feed["items"][0]["report_id"] == report["report_id"]  # newest first
+    assert {i["submitted_by"] for i in feed["items"]} == {VICTIM}  # only Bác Minh's family
     ops_feed = await api.get(f"{API}/family/safety-feed", params={"family_member_id": OPS})
     assert ops_feed.status_code == 403
 
@@ -455,9 +467,12 @@ async def test_manual_blacklist(api: AsyncClient) -> None:
     assert invalid.json()["error_code"] == "INVALID_STATUS"
 
     phones = (await api.get(f"{API}/ops/blacklist", params={"entity_type": "phone"})).json()
-    assert [e["entity_value"] for e in phones["entries"]] == ["0912000111"]
+    phone_values = [e["entity_value"] for e in phones["entries"]]
+    assert "0912000111" in phone_values
+    assert {e["entity_type"] for e in phones["entries"]} == {"phone"}
     search = (await api.get(f"{API}/ops/blacklist", params={"q": "0123"})).json()
-    assert [e["entity_value"] for e in search["entries"]] == ["0123456789999"]
+    assert "0123456789999" in [e["entity_value"] for e in search["entries"]]
+    assert all("0123" in e["entity_value"] for e in search["entries"])
 
 
 # ----------------------------------------------------------------------------- b2b & demo
@@ -486,7 +501,11 @@ async def test_b2b_risk_evaluate(api: AsyncClient) -> None:
 async def test_demo_reset_and_invalid_scenario(api: AsyncClient, events: Events) -> None:
     await run_scenario(api, 1)
     reset = (await api.post(f"{API}/demo/reset")).json()
-    assert reset == {"reset": True, "users": 3, "transactions": 3}
+    assert reset == {
+        "reset": True,
+        "users": len(SEED["users"]),
+        "transactions": len(SEED["transactions"]),
+    }
     assert events()[-1] == "DEMO_DATA_RESET"
     assert await balance(api) == 85_000_000
     assert (await api.post(f"{API}/demo/scenario/4")).status_code == 422
