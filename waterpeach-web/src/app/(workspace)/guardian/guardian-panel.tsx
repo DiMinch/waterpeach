@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { fmt } from "../workspace-utils";
 import { WorkspaceMobileNav } from "../mobile-nav";
+import type { ProtectedMember } from "@/types/api";
 import type { Decision, GuardianPage, Persisted, Tx } from "../workspace-types";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -71,15 +72,20 @@ function ProfileSettings({
 
 export function GuardianPanel({
   data,
+  currentUserName,
+  protectedMembers,
   decide,
   logout,
   page,
 }: {
   data: Persisted;
+  currentUserName: string;
+  protectedMembers: ProtectedMember[];
   decide: (tx: Tx, decision: Decision) => void;
   logout: () => void;
   page: GuardianPage;
 }) {
+  const primaryMember = protectedMembers[0];
   const activePage = page;
   const [profileSection, setProfileSection] = useState("");
   const navigation: {
@@ -148,8 +154,12 @@ export function GuardianPanel({
                 <Users size={17} />
               </span>
               <small>Người thân được bảo vệ</small>
-              <b>01</b>
-              <span className="summary-caption">Bác Minh · Bố</span>
+              <b>{protectedMembers.length.toString().padStart(2, "0")}</b>
+              <span className="summary-caption">
+                {primaryMember
+                  ? `${primaryMember.victim_name} · ${primaryMember.relationship}`
+                  : "Chưa có thành viên liên kết"}
+              </span>
             </div>
           </div>
           <div className="guardian-section-head" id="guardian-alerts">
@@ -165,10 +175,18 @@ export function GuardianPanel({
             pending.map((tx) => (
               <div className="alert-card" key={tx.id}>
                 <div className="alert-top">
-                  <div className="alert-avatar">BM</div>
+                  <div className="alert-avatar">
+                    {(tx.victimName ?? "BM")
+                      .split(" ")
+                      .map((part) => part[0])
+                      .join("")
+                      .slice(0, 2)
+                      .toUpperCase()}
+                  </div>
                   <div>
                     <b>
-                      Bác Minh <span>· Bố</span>
+                      {tx.victimName ?? primaryMember?.victim_name ?? "Người thân"}{" "}
+                      <span>· {tx.relationship ?? primaryMember?.relationship ?? "Gia đình"}</span>
                     </b>
                     <small>Giao dịch cần kiểm tra · {tx.created}</small>
                   </div>
@@ -276,16 +294,40 @@ export function GuardianPanel({
       {/* Danh sách người thân liên kết cùng thông tin quyền riêng tư. */}
       {activePage === "family" && (
         <div className="guardian-family-page">
-          <section className="white-card guardian-member-card">
-            <span className="alert-avatar">BM</span>
-            <div>
-              <h2>Bác Minh</h2>
-              <p>Bố · Người thân được bảo vệ</p>
-              <span className="member-status">
-                <Check size={14} /> Đang liên kết
-              </span>
-            </div>
-          </section>
+          {protectedMembers.length ? (
+            protectedMembers.map((member) => (
+              <section className="white-card guardian-member-card" key={member.link_id}>
+                <span className="alert-avatar">
+                  {member.victim_name
+                    .split(" ")
+                    .map((part) => part[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()}
+                </span>
+                <div>
+                  <h2>{member.victim_name}</h2>
+                  <p>
+                    {member.relationship} · Người thân được bảo vệ
+                    {member.pending_alerts > 0
+                      ? ` (${member.pending_alerts} cảnh báo chờ)`
+                      : ""}
+                  </p>
+                  <span className="member-status">
+                    <Check size={14} /> Đang liên kết
+                  </span>
+                </div>
+              </section>
+            ))
+          ) : (
+            <section className="white-card guardian-member-card">
+              <span className="alert-avatar">WT</span>
+              <div>
+                <h2>Chưa có thành viên được liên kết</h2>
+                <p>Khi người thân mời bạn vào Vòng tròn tin cậy, thông tin sẽ hiển thị ở đây.</p>
+              </div>
+            </section>
+          )}
           <section className="white-card privacy-card" id="guardian-family">
             <span className="privacy-icon">
               <LockKeyhole />
@@ -308,8 +350,8 @@ export function GuardianPanel({
           <div className="section-row">
             <div>
               <span className="eyebrow">TÀI KHOẢN</span>
-              <h2>Hồ sơ của anh</h2>
-              <p>Anh Nam · Người thân được liên kết</p>
+              <h2>Hồ sơ của bạn</h2>
+              <p>{currentUserName} · Người thân được liên kết</p>
             </div>
           </div>
           <ProfileSettings
@@ -319,7 +361,7 @@ export function GuardianPanel({
           {profileSection && (
             <p className="profile-inline-message">
               {profileSection === "Hồ sơ của tôi"
-                ? "Anh Nam · Người thân được liên kết với Bác Minh."
+                ? `${currentUserName} · Đang bảo vệ ${protectedMembers.length} người thân.`
                 : profileSection === "Bảo mật"
                   ? "Phiên đăng nhập đang được bảo vệ an toàn."
                   : profileSection === "Chính sách"

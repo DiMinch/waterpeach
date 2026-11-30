@@ -13,8 +13,8 @@ import {
   UserRound,
   Wallet,
 } from "lucide-react";
-import { request } from "@/lib/api-client";
-import type { AuthResponse, UserRole } from "@/types/api";
+import { loginWithPassword, roleToPath } from "@/lib/auth-session";
+import type { UserRole } from "@/types/api";
 
 const demoAccounts: {
   role: UserRole;
@@ -22,34 +22,30 @@ const demoAccounts: {
   description: string;
   identifier: string;
   password: string;
-  path: string;
   icon: typeof Wallet;
 }[] = [
   {
     role: "victim",
     title: "Người được bảo vệ",
-    description: "Ngân hàng an toàn và bảo vệ tài chính cá nhân",
+    description: "Bác Minh · Ngân hàng an toàn và bảo vệ tài chính cá nhân",
     identifier: "0901 234 567",
     password: "waterpeach-demo",
-    path: "/victim",
     icon: Wallet,
   },
   {
     role: "guardian",
     title: "Người giám hộ",
-    description: "Theo dõi cảnh báo và hỗ trợ gia đình xác minh",
-    identifier: "0902 345 678",
+    description: "Anh Nam · Theo dõi cảnh báo và hỗ trợ gia đình xác minh",
+    identifier: "0987 001 122",
     password: "waterpeach-demo",
-    path: "/guardian",
     icon: HeartHandshake,
   },
   {
     role: "fraud_ops",
     title: "Nhân viên giám sát",
-    description: "Không gian điều tra và xử lý gian lận",
-    identifier: "0903 456 789",
+    description: "Chị Linh · Không gian điều tra và xử lý gian lận",
+    identifier: "0909 888 777",
     password: "waterpeach-demo",
-    path: "/fraud-ops",
     icon: Fingerprint,
   },
 ];
@@ -80,25 +76,20 @@ export default function LoginPage() {
       return;
     }
 
-    if (selectedDemo) {
-      sessionStorage.setItem("waterpeach-demo-role", selectedDemo.role === "fraud_ops" ? "fraud-ops" : selectedDemo.role);
-      router.push(selectedDemo.path);
-      return;
-    }
-
     setSubmitting(true);
     try {
-      const result = await request<AuthResponse>("/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: identifier.trim(), password }),
+      const result = await loginWithPassword({
+        phone: identifier.trim(),
+        password,
+        role: selectedDemo?.role,
       });
-      sessionStorage.setItem("waterpeach-access-token", result.access_token);
-      sessionStorage.setItem("waterpeach-demo-role", result.user.role === "fraud_ops" ? "fraud-ops" : result.user.role);
-      const destination = result.user.role === "fraud_ops" ? "/fraud-ops" : `/${result.user.role}`;
-      router.push(destination);
-    } catch {
-      setError("Không thể đăng nhập. Vui lòng kiểm tra số điện thoại, mật khẩu và kết nối máy chủ.");
+      router.push(roleToPath(result.user.role));
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Không thể đăng nhập. Vui lòng kiểm tra số điện thoại, mật khẩu và kết nối máy chủ.",
+      );
     } finally {
       setSubmitting(false);
     }
