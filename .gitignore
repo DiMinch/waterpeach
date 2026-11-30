@@ -9,6 +9,7 @@ waterpeach-web/.next/
 waterpeach-web/out/
 waterpeach-web/build/
 waterpeach-web/next-env.d.ts
+.vercel
 *.tsbuildinfo
 
 # Python / uv / FastAPI
