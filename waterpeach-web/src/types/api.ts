@@ -464,6 +464,73 @@ export interface IncidentReport {
   blacklist_entry: BlacklistEntry | null;
 }
 
+export type RecipientEntityType =
+  | "INDIVIDUAL"
+  | "MERCHANT_HKD"
+  | "CORPORATION"
+  | "UNKNOWN";
+
+export interface TaxLookupResult {
+  found: boolean;
+  tax_code: string;
+  legal_name: string | null;
+  status: string | null;
+  address: string | null;
+  error: string | null;
+}
+
+export interface UrlRiskResult {
+  url: string;
+  risk_score: number;
+  is_suspicious: boolean;
+  triggered_features: string[];
+}
+
+export interface CitationItem {
+  title: string;
+  url: string;
+}
+
+export interface WebGroundingIntel {
+  searched: boolean;
+  summary: string;
+  citations: CitationItem[];
+}
+
+export interface VerifyEntityRequest {
+  recipient_name?: string | null;
+  tax_code?: string | null;
+  url?: string | null;
+  phone?: string | null;
+  enable_web_search?: boolean;
+}
+
+export interface VerifyEntityResponse {
+  recipient_entity_type: RecipientEntityType;
+  tax_lookup: TaxLookupResult | null;
+  url_risk: UrlRiskResult | null;
+  web_grounding_intel: WebGroundingIntel | null;
+}
+
+export interface OpsScamReportItem {
+  report_id: string;
+  submitted_by: string;
+  submitted_by_name: string;
+  verdict: ScamVerdict;
+  risk_score: number;
+  scam_category: string;
+  summary: string;
+  advice_for_family: string;
+  tactics_detected: TacticDetected[];
+  extracted_entities: ExtractedEntities;
+  shared_to_family: boolean;
+  created_at: string;
+}
+
+export interface OpsScamReportListResponse {
+  items: OpsScamReportItem[];
+}
+
 export interface OpsActionResponse {
   transaction: TransactionDetail;
   blacklist_entry: BlacklistEntry | null;

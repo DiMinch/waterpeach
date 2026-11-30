@@ -288,6 +288,12 @@ async def test_scenario_3_scam_scan_feeds_blacklist_and_family(
     ops_feed = await api.get(f"{API}/family/safety-feed", params={"family_member_id": OPS})
     assert ops_feed.status_code == 403
 
+    ops_reports = await api.get(f"{API}/ops/scam-reports")
+    assert ops_reports.status_code == 200
+    items = ops_reports.json()["items"]
+    assert items[0]["report_id"] == report["report_id"]
+    assert "190388889999" in items[0]["extracted_entities"]["bank_accounts"]
+
     lookup = (
         await api.get(
             f"{API}/transactions/lookup-account",

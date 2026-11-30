@@ -25,12 +25,18 @@ import {
 } from "lucide-react";
 import { request } from "@/lib/api-client";
 import type {
+  BlacklistCreateRequest,
+  BlacklistEntry,
   BlacklistListResponse,
+  EntityType,
   IncidentQueueResponse,
   IncidentBrief,
   OpsAction,
   OpsActionResponse,
   OpsCopilotBrief,
+  OpsScamReportItem,
+  OpsScamReportListResponse,
+  VerifyEntityResponse,
 } from "@/types/api";
 import type { Persisted, Tx } from "@/app/(workspace)/workspace-types";
 
@@ -138,6 +144,18 @@ export function FraudOpsWorkspace({
   const [blacklist, setBlacklist] = useState<BlacklistListResponse["entries"]>(
     [],
   );
+  const [scamReports, setScamReports] = useState<OpsScamReportItem[]>([]);
+  const [blType, setBlType] = useState<EntityType>("bank_account");
+  const [blValue, setBlValue] = useState("");
+  const [blPattern, setBlPattern] = useState("MANUAL_REPORT");
+  const [blBusy, setBlBusy] = useState(false);
+  const [verifyName, setVerifyName] = useState("");
+  const [verifyTaxCode, setVerifyTaxCode] = useState("");
+  const [verifyUrl, setVerifyUrl] = useState("");
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyResult, setVerifyResult] = useState<VerifyEntityResponse | null>(
+    null,
+  );
   const [copilotLoading, setCopilotLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [opsStats, setOpsStats] = useState<IncidentQueueResponse["stats"] | null>(null);
@@ -224,6 +242,86 @@ export function FraudOpsWorkspace({
       cancelled = true;
     };
   }, [activePage, onError]);
+  useEffect(() => {
+    if (activePage !== "scams") return;
+    let cancelled = false;
+    request<OpsScamReportListResponse>("/ops/scam-reports")
+      .then((result) => {
+        if (!cancelled) setScamReports(result.items);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled)
+          onError(
+            error instanceof Error
+              ? `Không tải được báo cáo lừa đảo: ${error.message}`
+              : "Không tải được báo cáo lừa đảo.",
+          );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePage, onError]);
+
+  async function addManualBlacklist(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!blValue.trim() || blBusy) return;
+    setBlBusy(true);
+    try {
+      const payload: BlacklistCreateRequest = {
+        entity_type: blType,
+        entity_value: blValue.trim(),
+        scam_pattern: blPattern.trim() || "MANUAL_REPORT",
+        status: "confirmed_blacklisted",
+      };
+      const entry = await request<BlacklistEntry>("/ops/blacklist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      setBlacklist((prev) => [
+        entry,
+        ...prev.filter((item) => item.id !== entry.id),
+      ]);
+      setBlValue("");
+    } catch (error) {
+      onError(
+        error instanceof Error
+          ? `Không thể thêm vào danh sách đen: ${error.message}`
+          : "Không thể thêm vào danh sách đen.",
+      );
+    } finally {
+      setBlBusy(false);
+    }
+  }
+
+  async function runVerifyEntity(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if ((!verifyName.trim() && !verifyTaxCode.trim() && !verifyUrl.trim()) || verifyBusy) {
+      return;
+    }
+    setVerifyBusy(true);
+    try {
+      const res = await request<VerifyEntityResponse>("/ai/verify-entity", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipient_name: verifyName.trim() || null,
+          tax_code: verifyTaxCode.trim() || null,
+          url: verifyUrl.trim() || null,
+          enable_web_search: true,
+        }),
+      });
+      setVerifyResult(res);
+    } catch (error) {
+      onError(
+        error instanceof Error
+          ? `Không thể tra cứu pháp nhân: ${error.message}`
+          : "Không thể tra cứu pháp nhân.",
+      );
+    } finally {
+      setVerifyBusy(false);
+    }
+  }
   useEffect(() => {
     if (chatLogRef.current)
       chatLogRef.current.scrollTop = chatLogRef.current.scrollHeight;
@@ -636,6 +734,83 @@ export function FraudOpsWorkspace({
               <h2>Tình báo gian lận</h2>
             </div>
           </div>
+          <div className="ops-tools-grid">
+            <form className="ops-tool-card" onSubmit={addManualBlacklist}>
+              <h3>Thêm vào Threat Blacklist</h3>
+              <div className="ops-tool-fields">
+                <select
+                  value={blType}
+                  onChange={(e) => setBlType(e.target.value as EntityType)}
+                >
+                  <option value="bank_account">Số tài khoản</option>
+                  <option value="phone">Số điện thoại</option>
+                  <option value="url">Đường dẫn (URL)</option>
+                </select>
+                <input
+                  required
+                  value={blValue}
+                  onChange={(e) => setBlValue(e.target.value)}
+                  placeholder="STK / SĐT / URL nghi vấn"
+                />
+                <input
+                  value={blPattern}
+                  onChange={(e) => setBlPattern(e.target.value)}
+                  placeholder="Mã kịch bản (VD: POLICE_IMPERSONATION)"
+                />
+                <button type="submit" disabled={blBusy}>
+                  {blBusy ? "Đang lưu…" : "Thêm Blacklist"}
+                </button>
+              </div>
+            </form>
+            <form className="ops-tool-card" onSubmit={runVerifyEntity}>
+              <h3>Tra cứu Pháp nhân (VietQR MST &amp; PhishVN)</h3>
+              <div className="ops-tool-fields">
+                <input
+                  value={verifyName}
+                  onChange={(e) => setVerifyName(e.target.value)}
+                  placeholder="Tên người nhận / Công ty (VD: CONG TY CO PHAN FPT)"
+                />
+                <input
+                  value={verifyTaxCode}
+                  onChange={(e) => setVerifyTaxCode(e.target.value)}
+                  placeholder="Mã số thuế (VD: 0101248141)"
+                />
+                <input
+                  value={verifyUrl}
+                  onChange={(e) => setVerifyUrl(e.target.value)}
+                  placeholder="URL cần kiểm tra (VD: http://thue-vn.xyz)"
+                />
+                <button type="submit" disabled={verifyBusy}>
+                  {verifyBusy ? "Đang tra cứu…" : "Tra cứu Entity"}
+                </button>
+              </div>
+              {verifyResult && (
+                <div className="ops-verify-result">
+                  <b>Phân loại: {verifyResult.recipient_entity_type}</b>
+                  {verifyResult.tax_lookup && (
+                    <p>
+                      MST {verifyResult.tax_lookup.tax_code}:{" "}
+                      {verifyResult.tax_lookup.found
+                        ? `${verifyResult.tax_lookup.legal_name ?? ""} (${verifyResult.tax_lookup.status ?? ""})`
+                        : verifyResult.tax_lookup.error ?? "Không tìm thấy MST"}
+                    </p>
+                  )}
+                  {verifyResult.url_risk && (
+                    <p>
+                      PhishVN ({verifyResult.url_risk.risk_score}/100):{" "}
+                      {verifyResult.url_risk.is_suspicious
+                        ? `URL đáng ngờ (${verifyResult.url_risk.triggered_features.join(", ")})`
+                        : "Chưa thấy dấu hiệu phishing"}
+                    </p>
+                  )}
+                  {verifyResult.web_grounding_intel?.searched &&
+                    verifyResult.web_grounding_intel.summary && (
+                      <p>OSINT: {verifyResult.web_grounding_intel.summary}</p>
+                    )}
+                </div>
+              )}
+            </form>
+          </div>
           <div className="ops-table-wrap">
             <table>
               <thead>
@@ -699,43 +874,62 @@ export function FraudOpsWorkspace({
             <table>
               <thead>
                 <tr>
-                  <th>MÃ VỤ VIỆC</th>
-                  <th>NGƯỜI BÁO</th>
-                  <th>NỘI DUNG</th>
+                  <th>MÃ BÁO CÁO</th>
+                  <th>NGƯỜI GỬI</th>
+                  <th>KẾT LUẬN &amp; TÓM TẮT</th>
                   <th>RỦI RO</th>
-                  <th>TRẠNG THÁI</th>
+                  <th>THỰC THỂ TRÍCH XUẤT</th>
                   <th>THỜI GIAN</th>
                 </tr>
               </thead>
               <tbody>
-                {incidents
-                  .filter((tx) =>
-                    `${tx.id} ${tx.note} ${tx.recipient}`
+                {scamReports
+                  .filter((report) =>
+                    `${report.report_id} ${report.submitted_by_name} ${report.summary} ${report.scam_category}`
                       .toLowerCase()
                       .includes(query.toLowerCase()),
                   )
-                  .map((tx) => (
-                    <tr key={tx.id}>
+                  .map((report) => (
+                    <tr key={report.report_id}>
                       <td>
-                        <b>{tx.id}</b>
+                        <b>{report.report_id}</b>
                       </td>
-                      <td>Khách hàng · Gia đình</td>
-                      <td>{tx.note || "Giao dịch đáng ngờ"}</td>
+                      <td>
+                        {report.submitted_by_name}
+                        {report.shared_to_family ? " · Chia sẻ gia đình" : ""}
+                      </td>
+                      <td>
+                        <b>{report.verdict}</b> — {report.summary}
+                      </td>
                       <td>
                         <span
-                          className={`ops-risk-badge ${tx.score >= 85 ? "critical" : tx.score >= 60 ? "high" : "medium"}`}
+                          className={`ops-risk-badge ${report.risk_score >= 85 ? "critical" : report.risk_score >= 60 ? "high" : "medium"}`}
                         >
-                          {tx.score}
+                          {report.risk_score}
                         </span>
                       </td>
-                      <td>{statusText(tx.status)}</td>
-                      <td>{tx.created}</td>
+                      <td>
+                        {[
+                          ...report.extracted_entities.bank_accounts,
+                          ...report.extracted_entities.phones,
+                          ...report.extracted_entities.urls,
+                        ].join(", ") || "—"}
+                      </td>
+                      <td>
+                        {new Date(report.created_at).toLocaleString("vi-VN", {
+                          timeZone: "Asia/Ho_Chi_Minh",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          day: "2-digit",
+                          month: "2-digit",
+                        })}
+                      </td>
                     </tr>
                   ))}
               </tbody>
             </table>
-            {incidents.length === 0 && (
-              <div className="ops-empty-state">Chưa có báo cáo lừa đảo.</div>
+            {scamReports.length === 0 && (
+              <div className="ops-empty-state">Chưa có báo cáo lừa đảo nào được gửi.</div>
             )}
           </div>
         </section>

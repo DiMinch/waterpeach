@@ -9,11 +9,14 @@ from app.ai.ops_copilot import compute_priority_badge, generate_ops_copilot_brie
 from app.core.errors import conflict, forbidden
 from app.models import FamilyLink, ScamReport, Transaction, new_id, utcnow
 from app.schemas.ai import (
+    ExtractedEntities,
     GuardianDecision,
     GuardianRelationship,
     OpsCopilotRequest,
     PersonaContext,
     PriorityBadge,
+    ScamVerdict,
+    TacticDetected,
     TransactionStatus,
     VictimAgeGroup,
 )
@@ -35,6 +38,8 @@ from app.schemas.ops import (
     NetworkThreatIntel,
     OpsActionRequest,
     OpsActionResponse,
+    OpsScamReportItem,
+    OpsScamReportListResponse,
     OpsStats,
 )
 from app.services import blacklist_service, transaction_service
@@ -274,3 +279,28 @@ async def add_blacklist_entry(db: AsyncSession, req: BlacklistCreateRequest) -> 
     )
     await db.commit()
     return blacklist_service.to_entry(row)
+
+
+async def list_scam_reports(db: AsyncSession) -> OpsScamReportListResponse:
+    rows = (
+        await db.scalars(select(ScamReport).order_by(ScamReport.created_at.desc()).limit(50))
+    ).unique().all()
+    return OpsScamReportListResponse(
+        items=[
+            OpsScamReportItem(
+                report_id=r.id,
+                submitted_by=r.submitted_by,
+                submitted_by_name=r.submitter.name,
+                verdict=ScamVerdict(r.ai_verdict),
+                risk_score=r.risk_score,
+                scam_category=r.scam_category,
+                summary=r.summary,
+                advice_for_family=r.advice_for_family,
+                tactics_detected=[TacticDetected.model_validate(t) for t in (r.tactics_detected or [])],
+                extracted_entities=ExtractedEntities.model_validate(r.extracted_entities_json or {}),
+                shared_to_family=r.shared_to_family,
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
+    )

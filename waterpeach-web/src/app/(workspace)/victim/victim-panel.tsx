@@ -7,7 +7,7 @@ import { fmt, riskLabel, statusText, tacticLabel } from "../workspace-utils";
 import { CountdownBadge } from "../countdown-badge";
 import { WorkspaceMobileNav } from "../mobile-nav";
 import type { Persisted, ScamResult } from "../workspace-types";
-import type { AccountLookupResponse, AddMemberRequest, FamilyLink, UpdateSettingsRequest } from "@/types/api";
+import type { AccountLookupResponse, AddMemberRequest, FamilyLink, UpdateSettingsRequest, UserSearchResponse } from "@/types/api";
 import { request } from "@/lib/api-client";
 import {
   House,
@@ -73,6 +73,25 @@ export function VictimPanel(p: VictimProps) {
   const [memberName, setMemberName] = useState("");
   const [memberPhone, setMemberPhone] = useState("");
   const [relationship, setRelationship] = useState("");
+  const [phoneSearchHint, setPhoneSearchHint] = useState("");
+  async function lookupMemberPhone(rawPhone: string) {
+    const cleaned = rawPhone.replace(/\s/g, "");
+    if (cleaned.length < 9) {
+      setPhoneSearchHint("");
+      return;
+    }
+    try {
+      const res = await request<UserSearchResponse>(
+        `/users/search?phone=${encodeURIComponent(cleaned)}&victim_id=${encodeURIComponent(p.currentUserId)}`,
+      );
+      setPhoneSearchHint(res.hint);
+      if (res.found && res.user && !memberName.trim()) {
+        setMemberName(res.user.name);
+      }
+    } catch {
+      setPhoneSearchHint("");
+    }
+  }
   const [screen, setScreen] = useState<
     "home" | "transfer" | "circle" | "security" | "profile"
   >("home");
@@ -327,9 +346,13 @@ export function VictimPanel(p: VictimProps) {
               </button>
             </div>
           )) : <div className="ops-empty-state">Chưa có người thân trong vòng tròn tin cậy.</div>}
-          <form className="trusted-circle-invite" onSubmit={(event) => { event.preventDefault(); if (!memberName.trim() || !memberPhone.trim() || !relationship.trim()) return; void p.addGuardian({ victim_id: p.currentUserId, guardian_name: memberName.trim(), guardian_phone: memberPhone.replace(/\s/g, ""), relationship: relationship.trim() }).then(() => { setMemberName(""); setMemberPhone(""); setRelationship(""); }); }}>
+          <form className="trusted-circle-invite" onSubmit={(event) => { event.preventDefault(); if (!memberName.trim() || !memberPhone.trim() || !relationship.trim()) return; void p.addGuardian({ victim_id: p.currentUserId, guardian_name: memberName.trim(), guardian_phone: memberPhone.replace(/\s/g, ""), relationship: relationship.trim() }).then(() => { setMemberName(""); setMemberPhone(""); setRelationship(""); setPhoneSearchHint(""); }); }}>
+            <label>Số điện thoại<input value={memberPhone} onChange={(event) => { setMemberPhone(event.target.value); setPhoneSearchHint(""); }} onBlur={() => void lookupMemberPhone(memberPhone)} inputMode="tel" pattern="0[0-9]{9,10}" required /></label>
+            <div className="p1-inline-row">
+              <button type="button" className="login-quick-toggle" onClick={() => void lookupMemberPhone(memberPhone)}>Kiểm tra SĐT</button>
+              {phoneSearchHint && <small className="p1-search-hint" role="status">{phoneSearchHint}</small>}
+            </div>
             <label>Tên người thân<input value={memberName} onChange={(event) => setMemberName(event.target.value)} required /></label>
-            <label>Số điện thoại<input value={memberPhone} onChange={(event) => setMemberPhone(event.target.value)} inputMode="tel" pattern="0[0-9]{9,10}" required /></label>
             <label>Mối quan hệ<input value={relationship} onChange={(event) => setRelationship(event.target.value)} placeholder="Con gái, vợ, anh trai…" required /></label>
             <button className="add-member" type="submit"><Plus size={17} /> Mời người thân</button>
           </form>
