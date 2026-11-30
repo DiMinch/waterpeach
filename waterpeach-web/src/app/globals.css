@@ -2304,16 +2304,35 @@ button {
   color: #99a49d;
   margin-top: 4px;
 }
-.containment > button {
-  display: flex;
+.containment > button,
+.ops-containment-actions button {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: #ae4e48;
   color: #fff;
-  padding: 8px 10px;
-  font-size: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ops-containment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ops-containment-actions button:nth-child(2) {
+  background: #2b9273;
+}
+.ops-containment-actions button:nth-child(3) {
+  background: #334e68;
+}
+.ops-containment-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .timeline {
   padding: 17px 16px 24px;

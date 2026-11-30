@@ -28,6 +28,8 @@ import type {
   BlacklistListResponse,
   IncidentQueueResponse,
   IncidentBrief,
+  OpsAction,
+  OpsActionResponse,
   OpsCopilotBrief,
 } from "@/types/api";
 import type { Persisted, Tx } from "@/app/(workspace)/workspace-types";
@@ -77,6 +79,7 @@ type CopilotMessage = {
 export function FraudOpsWorkspace({
   data,
   apiConnected,
+  currentUserName,
   incidents,
   filter,
   setFilter,
@@ -84,13 +87,15 @@ export function FraudOpsWorkspace({
   setQuery,
   selected,
   choose,
-  contain,
+  onOpsAction,
+  logout,
   copied,
   setCopied,
   onError,
 }: {
   data: Persisted;
   apiConnected: boolean;
+  currentUserName: string;
   incidents: Tx[];
   filter: string;
   setFilter: (v: string) => void;
@@ -98,7 +103,8 @@ export function FraudOpsWorkspace({
   setQuery: (v: string) => void;
   selected: Tx | undefined;
   choose: (v: string) => void;
-  contain: () => Promise<boolean>;
+  onOpsAction: (action: OpsAction) => Promise<OpsActionResponse | null>;
+  logout: () => void;
   copied: boolean;
   setCopied: (v: boolean) => void;
   onError: (message: string) => void;
@@ -347,7 +353,7 @@ export function FraudOpsWorkspace({
             onClick={() => setProfileOpen(!profileOpen)}
           >
             <UserCircle2 size={19} />
-            <span>Chị Linh · Vận hành</span>
+            <span>{currentUserName} · Vận hành</span>
             <ChevronRight size={16} />
           </button>
         </div>
@@ -1402,18 +1408,69 @@ export function FraudOpsWorkspace({
                         phân hệ
                       </small>
                     </div>
-                    <button
-                      onClick={() => setConfirmOpen(true)}
-                      disabled={
-                        !selected ||
-                        actionLoading ||
-                        selected.status === "blocked" ||
-                        selected.status === "released" ||
-                        selected.status === "completed"
-                      }
-                    >
-                      <LockKeyhole size={15} /> Chặn & theo dõi
-                    </button>
+                    <div className="ops-containment-actions">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmOpen(true)}
+                        disabled={
+                          !selected ||
+                          actionLoading ||
+                          (selected.status !== "cooling_off" &&
+                            selected.status !== "blocked") ||
+                          (selected.opsDecision ?? "pending") !== "pending"
+                        }
+                      >
+                        <LockKeyhole size={15} /> Chặn & theo dõi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!selected) return;
+                          setActionLoading(true);
+                          try {
+                            await onOpsAction("release_transaction");
+                          } finally {
+                            setActionLoading(false);
+                          }
+                        }}
+                        disabled={
+                          !selected ||
+                          actionLoading ||
+                          (selected.status !== "cooling_off" &&
+                            selected.status !== "blocked") ||
+                          (selected.opsDecision ?? "pending") !== "pending"
+                        }
+                      >
+                        <Check size={15} /> Mở khóa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!selected) return;
+                          setActionLoading(true);
+                          try {
+                            const res = await onOpsAction("export_report");
+                            if (res) {
+                              const blob = new Blob(
+                                [JSON.stringify(res.incident_report, null, 2)],
+                                { type: "application/json" },
+                              );
+                              const url = URL.createObjectURL(blob);
+                              const link = document.createElement("a");
+                              link.href = url;
+                              link.download = `${res.incident_report.report_id}.json`;
+                              link.click();
+                              URL.revokeObjectURL(url);
+                            }
+                          } finally {
+                            setActionLoading(false);
+                          }
+                        }}
+                        disabled={!selected || actionLoading}
+                      >
+                        <FileText size={15} /> Xuất báo cáo
+                      </button>
+                    </div>
                   </div>
                 </>
               ) : (
@@ -1475,13 +1532,13 @@ export function FraudOpsWorkspace({
             </button>
           </div>
           <OpsProfileSettings
-            onLogout={() => sessionStorage.removeItem("waterpeach-demo-role")}
+            onLogout={logout}
             onInfo={setProfileSection}
           />
           {profileSection && (
             <p className="profile-inline-message">
               {profileSection === "Hồ sơ của tôi"
-                ? "Nhân viên Fraud Ops."
+                ? `${currentUserName} · Nhân viên Fraud Ops.`
                 : profileSection === "Bảo mật"
                   ? "Không chia sẻ thông tin đăng nhập và ghi chú xử lý vụ việc."
                   : profileSection === "Chính sách"
@@ -1525,9 +1582,11 @@ export function FraudOpsWorkspace({
                   if (!selected) return;
                   setActionLoading(true);
                   try {
-                    const success = await contain();
-                    if (success) {
+                    const result = await onOpsAction("blacklist_recipient");
+                    if (result) {
                       setConfirmOpen(false);
+                      const refreshed = await request<BlacklistListResponse>("/ops/blacklist");
+                      setBlacklist(refreshed.entries);
                     }
                   } finally {
                     setActionLoading(false);

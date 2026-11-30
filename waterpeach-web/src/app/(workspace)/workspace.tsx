@@ -12,7 +12,13 @@ import type {
   AddMemberRequest,
   UpdateSettingsRequest,
   FamilyLink,
+  ProtectedMember,
+  ProtectedMembersResponse,
+  OpsAction,
+  OpsActionResponse,
+  AuthUser,
 } from "@/types/api";
+import { clearAuthSession, readStoredAuthUser } from "@/lib/auth-session";
 import { FraudOpsWorkspace } from "./fraud-ops/fraud-ops-workspace";
 import { GuardianPanel } from "./guardian/guardian-panel";
 import { Topbar } from "./topbar";
@@ -37,6 +43,12 @@ const formatTransactionTime = (value: string) =>
 
 const emptyData: Persisted = { transactions: [], balance: 0, guardians: [], blacklist: [], feed: [] };
 
+const DEFAULT_ACTORS: Record<Role, { user_id: string; name: string }> = {
+  victim: { user_id: "usr_minh_01", name: "Bác Minh" },
+  guardian: { user_id: "usr_nam_02", name: "Anh Nam" },
+  fraud_ops: { user_id: "usr_linh_03", name: "Chị Linh" },
+};
+
 export function Workspace({
   role,
   guardianPage,
@@ -46,11 +58,14 @@ export function Workspace({
 }) {
   const [data, setData] = useState<Persisted>(emptyData);
   const [ready, setReady] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [toast, setToast] = useState("");
   const [amount, setAmount] = useState("");
   const [account, setAccount] = useState("");
+  const [recipientName, setRecipientName] = useState("");
   const [bank, setBank] = useState("");
   const [note, setNote] = useState("");
+  const [inActiveCall, setInActiveCall] = useState(false);
   const [busy, setBusy] = useState(false);
   const [scamText, setScamText] = useState("");
   const [scamFile, setScamFile] = useState<File | null>(null);
@@ -64,17 +79,24 @@ export function Workspace({
   const [protect, setProtect] = useState(true);
   const [apiConnected, setApiConnected] = useState(false);
   const [circleMembers, setCircleMembers] = useState<FamilyLink[]>([]);
+  const [protectedMembers, setProtectedMembers] = useState<ProtectedMember[]>([]);
+
+  const currentUserId = authUser?.user_id ?? DEFAULT_ACTORS[role].user_id;
+  const currentUserName = authUser?.name ?? DEFAULT_ACTORS[role].name;
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setReady(true), 0);
+    const timer = window.setTimeout(() => {
+      setAuthUser(readStoredAuthUser(role));
+      setReady(true);
+    }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [role]);
   const refreshWorkspace = useCallback(async () => {
     if (role === "victim") {
       const [profile, circle, feed] = await Promise.all([
-        request<UserProfile>("/users/usr_minh_01/profile"),
-        request<TrustedCircleResponse>("/family/trusted-circle?victim_id=usr_minh_01"),
-        request<SafetyFeedResponse>("/family/safety-feed?family_member_id=usr_minh_01"),
+        request<UserProfile>(`/users/${encodeURIComponent(currentUserId)}/profile`),
+        request<TrustedCircleResponse>(`/family/trusted-circle?victim_id=${encodeURIComponent(currentUserId)}`),
+        request<SafetyFeedResponse>(`/family/safety-feed?family_member_id=${encodeURIComponent(currentUserId)}`),
       ]);
       setData((current) => ({ ...current, balance: profile.balance,
         guardians: circle.members.map((m) => `${m.guardian_name} · ${m.relationship}`),
@@ -84,17 +106,19 @@ export function Workspace({
       setProtect(circle.settings.sensitive_hours_enabled);
       setCircleMembers(circle.members);
     } else if (role === "guardian") {
-      const [alerts, feed] = await Promise.all([
-        request<GuardianAlertsResponse>("/guardian/alerts?guardian_id=usr_nam_02"),
-        request<SafetyFeedResponse>("/family/safety-feed?family_member_id=usr_nam_02"),
+      const [alerts, feed, membersRes] = await Promise.all([
+        request<GuardianAlertsResponse>(`/guardian/alerts?guardian_id=${encodeURIComponent(currentUserId)}`),
+        request<SafetyFeedResponse>(`/family/safety-feed?family_member_id=${encodeURIComponent(currentUserId)}`),
+        request<ProtectedMembersResponse>(`/guardian/protected-members?guardian_id=${encodeURIComponent(currentUserId)}`),
       ]);
-      setData((current) => ({ ...current, transactions: alerts.alerts.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: tx.recipient_bank, amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.risk_level, status: tx.status, decision: tx.guardian_decision, created: formatTransactionTime(tx.created_at), reason: tx.reasoning_for_guardian })), feed: feed.items.map((item) => item.summary) }));
+      setProtectedMembers(membersRes.members);
+      setData((current) => ({ ...current, transactions: alerts.alerts.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: tx.recipient_bank, amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.risk_level, status: tx.status, decision: tx.guardian_decision, created: formatTransactionTime(tx.created_at), reason: tx.reasoning_for_guardian, victimName: tx.victim_name, relationship: tx.relationship })), feed: feed.items.map((item) => item.summary) }));
     } else {
       const queue = await request<IncidentQueueResponse>("/ops/incidents");
-      setData((current) => ({ ...current, transactions: queue.incidents.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: "", amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.priority_badge, status: tx.status, decision: tx.guardian_decision, created: formatTransactionTime(tx.created_at), reason: "Chưa có phần giải thích chi tiết cho giao dịch này.", senderName: tx.victim_name, ageGroup: tx.victim_age_group })) }));
+      setData((current) => ({ ...current, transactions: queue.incidents.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: "", amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.priority_badge, status: tx.status, decision: tx.guardian_decision, opsDecision: tx.ops_decision, created: formatTransactionTime(tx.created_at), reason: "Chưa có phần giải thích chi tiết cho giao dịch này.", senderName: tx.victim_name, ageGroup: tx.victim_age_group })) }));
     }
     setApiConnected(true);
-  }, [role]);
+  }, [currentUserId, role]);
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
@@ -211,13 +235,13 @@ export function Workspace({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            sender_id: "usr_minh_01",
-            recipient_name: "Người nhận mới",
+            sender_id: currentUserId,
+            recipient_name: recipientName.trim() || "Người nhận mới",
             recipient_account: account,
             recipient_bank: bank,
             amount: value,
             transfer_note: note,
-            in_active_call: false,
+            in_active_call: inActiveCall,
             is_copy_pasted_account: true,
           }),
         },
@@ -225,8 +249,8 @@ export function Workspace({
       const tx: Tx = { id: created.tx_id, recipient: created.recipient_name, account: created.recipient_account, bank: created.recipient_bank, amount: created.amount, note: created.transfer_note, score: created.ai_risk_score, risk: created.ai_analysis.risk_level, status: created.status, decision: created.guardian_decision, created: formatTransactionTime(created.created_at), reason: created.ai_analysis.reasoning_for_victim };
       setData((current) => ({ ...current, transactions: [tx, ...current.transactions] }));
       setSelected(tx.id);
-      setAmount(""); setAccount(""); setBank(""); setNote("");
-      setApiConnected(true);
+      setAmount(""); setAccount(""); setRecipientName(""); setBank(""); setNote(""); setInActiveCall(false);
+      await refreshWorkspace();
       setToast(created.status === "cooling_off" ? "Giao dịch đang tạm giữ để xác minh." : "Đã ghi nhận giao dịch.");
     } catch (error) {
       setToast(error instanceof Error ? `Không thể tạo giao dịch: ${error.message}` : "Không thể tạo giao dịch.");
@@ -240,7 +264,7 @@ export function Workspace({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          guardian_id: "usr_nam_02",
+          guardian_id: currentUserId,
           decision,
           note: "Đã xác minh với người thân.",
         }),
@@ -268,7 +292,7 @@ export function Workspace({
     let result: ScamResult;
     try {
       const form = new FormData();
-      form.append("submitted_by", "usr_minh_01"); form.append("raw_text", scamText); form.append("share_to_family", "true");
+      form.append("submitted_by", currentUserId); form.append("raw_text", scamText); form.append("share_to_family", "true");
       if (scamFile) form.append("file", scamFile);
       result = await request<ScamResult>("/scam-check/analyze", { method: "POST", body: form });
     } catch (error) {
@@ -299,31 +323,43 @@ export function Workspace({
     try { await request("/family/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings) }); await refreshWorkspace(); }
     catch (error) { setToast(error instanceof Error ? `Không thể lưu cài đặt: ${error.message}` : "Không thể lưu cài đặt."); }
   }
-  async function containment(): Promise<boolean> {
-    if (!selectedTx) return false;
+  async function executeOpsAction(action: OpsAction): Promise<OpsActionResponse | null> {
+    if (!selectedTx) return null;
     try {
-      await request(`/ops/incidents/${selectedTx.id}/action`, {
+      const response = await request<OpsActionResponse>(`/ops/incidents/${selectedTx.id}/action`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ops_id: "usr_linh_03",
-          action: "cancel_and_refund",
-          add_to_blacklist: true,
+          ops_id: currentUserId,
+          action,
+          add_to_blacklist: action === "cancel_and_refund" || action === "blacklist_recipient",
           notes:
-            "Nhân viên xác nhận gian lận và đưa tài khoản nhận vào danh sách chặn.",
+            action === "release_transaction"
+              ? "Nhân viên xác nhận hợp lệ và mở khóa giao dịch."
+              : action === "export_report"
+                ? "Xuất báo cáo tra soát giao dịch."
+                : "Nhân viên xác nhận gian lận và đưa tài khoản nhận vào danh sách chặn.",
         }),
       });
+      if (action !== "export_report") {
+        await refreshWorkspace();
+      }
+      setToast(
+        action === "release_transaction"
+          ? "Đã mở khóa giao dịch cho khách hàng."
+          : action === "export_report"
+            ? `Đã xuất báo cáo tra soát ${response.incident_report.report_id}.`
+            : "Đã chặn giao dịch và thêm tài khoản vào danh sách theo dõi.",
+      );
+      return response;
     } catch (error) {
       setToast(
         error instanceof Error
           ? `Không thể xử lý trên máy chủ: ${error.message}`
           : "Không thể xử lý vụ việc trên máy chủ.",
       );
-      return false;
+      return null;
     }
-    await refreshWorkspace();
-    setToast("Đã chặn giao dịch và thêm tài khoản vào danh sách theo dõi.");
-    return true;
   }
 
   const roleLabel =
@@ -368,14 +404,20 @@ export function Workspace({
           {role === "victim" ? (
       <VictimPanel
               data={data}
+              currentUserId={currentUserId}
+              currentUserName={currentUserName}
               amount={amount}
               setAmount={setAmount}
               account={account}
               setAccount={setAccount}
+              recipientName={recipientName}
+              setRecipientName={setRecipientName}
               bank={bank}
               setBank={setBank}
               note={note}
               setNote={setNote}
+              inActiveCall={inActiveCall}
+              setInActiveCall={setInActiveCall}
               busy={busy}
               submitTransfer={submitTransfer}
               threshold={threshold}
@@ -394,19 +436,22 @@ export function Workspace({
               saveProtectionSettings={saveProtectionSettings}
               circleMembers={circleMembers}
               toast={setToast}
-              logout={() => sessionStorage.removeItem("waterpeach-demo-role")}
+              logout={clearAuthSession}
             />
           ) : role === "guardian" ? (
             <GuardianPanel
               data={data}
+              currentUserName={currentUserName}
+              protectedMembers={protectedMembers}
               decide={decide}
-              logout={() => sessionStorage.removeItem("waterpeach-demo-role")}
+              logout={clearAuthSession}
               page={guardianPage ?? "alerts"}
             />
           ) : (
             <FraudOpsWorkspace
               data={data}
               apiConnected={apiConnected}
+              currentUserName={currentUserName}
               incidents={visibleIncidents}
               filter={filter}
               setFilter={setFilter}
@@ -414,7 +459,8 @@ export function Workspace({
               setQuery={setQuery}
               selected={selectedTx}
               choose={setSelected}
-              contain={containment}
+              onOpsAction={executeOpsAction}
+              logout={clearAuthSession}
               copied={copied}
               setCopied={setCopied}
               onError={setToast}

@@ -12,6 +12,8 @@ import {
   Wallet,
 } from "lucide-react";
 
+import { loginWithPassword, roleToPath } from "@/lib/auth-session";
+
 export default function VictimLoginPage() {
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
@@ -19,19 +21,37 @@ export default function VictimLoginPage() {
   const [quickLogin, setQuickLogin] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-  function enterDemo(event: React.FormEvent<HTMLFormElement>) {
+  const [submitting, setSubmitting] = useState(false);
+  async function enterDemo(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setError("");
     if (!identifier.trim() || !password.trim()) {
-      setError("Vui lòng nhập đầy đủ thông tin để tiếp tục.");
+      setError("Vui lòng nhập đầy đủ số điện thoại và mật khẩu để tiếp tục.");
       return;
     }
-    sessionStorage.setItem("waterpeach-demo-role", "victim");
-    router.push("/victim");
+    setSubmitting(true);
+    try {
+      const result = await loginWithPassword({
+        phone: identifier.trim(),
+        password,
+        role: "victim",
+      });
+      router.push(roleToPath(result.user.role));
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Không thể đăng nhập. Vui lòng kiểm tra thông tin và kết nối máy chủ.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
   function prefillDemo() {
     setIdentifier("0901 234 567");
     setPassword("waterpeach-demo");
     setQuickLogin(true);
+    setError("");
   }
   return (
     <div className="login-form-wrap">
@@ -81,8 +101,8 @@ export default function VictimLoginPage() {
             {error}
           </div>
         )}
-        <button className="login-submit" type="submit">
-          Tiếp tục
+        <button className="login-submit" type="submit" disabled={submitting}>
+          {submitting ? "Đang đăng nhập…" : "Tiếp tục"}
         </button>
       </form>
       {!quickLogin && <button className="login-quick-toggle" type="button" onClick={prefillDemo}>Đăng nhập nhanh · Điền tài khoản trải nghiệm</button>}

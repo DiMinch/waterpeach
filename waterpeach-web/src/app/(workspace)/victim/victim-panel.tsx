@@ -33,14 +33,20 @@ import {
 } from "lucide-react";
 type VictimProps = {
   data: Persisted;
+  currentUserId: string;
+  currentUserName: string;
   amount: string;
   setAmount: (v: string) => void;
   account: string;
   setAccount: (v: string) => void;
+  recipientName: string;
+  setRecipientName: (v: string) => void;
   bank: string;
   setBank: (v: string) => void;
   note: string;
   setNote: (v: string) => void;
+  inActiveCall: boolean;
+  setInActiveCall: (v: boolean) => void;
   busy: boolean;
   submitTransfer: (e: React.FormEvent<HTMLFormElement>) => void;
   threshold: number;
@@ -95,7 +101,7 @@ export function VictimPanel(p: VictimProps) {
             </div>
           </div>
           <div className="profile-settings-list">
-            <button onClick={() => p.toast("Thông tin hồ sơ của Bác Minh.")}>
+            <button onClick={() => p.toast(`Thông tin hồ sơ của ${p.currentUserName}.`)}>
               <UserCircle2 />
               <span>
                 Hồ sơ của tôi<small>Thông tin cá nhân và tài khoản</small>
@@ -303,7 +309,7 @@ export function VictimPanel(p: VictimProps) {
               </button>
             </div>
           )) : <div className="ops-empty-state">Chưa có người thân trong vòng tròn tin cậy.</div>}
-          <form className="trusted-circle-invite" onSubmit={(event) => { event.preventDefault(); if (!memberName.trim() || !memberPhone.trim() || !relationship.trim()) return; void p.addGuardian({ victim_id: "usr_minh_01", guardian_name: memberName.trim(), guardian_phone: memberPhone.replace(/\s/g, ""), relationship: relationship.trim() }).then(() => { setMemberName(""); setMemberPhone(""); setRelationship(""); }); }}>
+          <form className="trusted-circle-invite" onSubmit={(event) => { event.preventDefault(); if (!memberName.trim() || !memberPhone.trim() || !relationship.trim()) return; void p.addGuardian({ victim_id: p.currentUserId, guardian_name: memberName.trim(), guardian_phone: memberPhone.replace(/\s/g, ""), relationship: relationship.trim() }).then(() => { setMemberName(""); setMemberPhone(""); setRelationship(""); }); }}>
             <label>Tên người thân<input value={memberName} onChange={(event) => setMemberName(event.target.value)} required /></label>
             <label>Số điện thoại<input value={memberPhone} onChange={(event) => setMemberPhone(event.target.value)} inputMode="tel" pattern="0[0-9]{9,10}" required /></label>
             <label>Mối quan hệ<input value={relationship} onChange={(event) => setRelationship(event.target.value)} placeholder="Con gái, vợ, anh trai…" required /></label>
@@ -337,7 +343,7 @@ export function VictimPanel(p: VictimProps) {
             </span>
             <button
               className={`switch ${p.protect ? "on" : ""}`}
-              onClick={() => { const value = !p.protect; p.setProtect(value); void p.saveProtectionSettings({ victim_id: "usr_minh_01", sensitive_hours_enabled: value }); }}
+              onClick={() => { const value = !p.protect; p.setProtect(value); void p.saveProtectionSettings({ victim_id: p.currentUserId, sensitive_hours_enabled: value }); }}
             >
               <i />
             </button>
@@ -349,7 +355,7 @@ export function VictimPanel(p: VictimProps) {
             </span>
             <select
               value={p.threshold}
-              onChange={(e) => { const value = Number(e.target.value); p.setThreshold(value); void p.saveProtectionSettings({ victim_id: "usr_minh_01", protection_threshold: value }); }}
+              onChange={(e) => { const value = Number(e.target.value); p.setThreshold(value); void p.saveProtectionSettings({ victim_id: p.currentUserId, protection_threshold: value }); }}
             >
               <option value="3000000">3 triệu đồng</option>
               <option value="5000000">5 triệu đồng</option>
@@ -389,8 +395,9 @@ function TransferCard(p: VictimProps) {
   async function lookupAccount() {
     if (!p.account.trim() || !p.bank) return;
     try {
-      const result = await request<AccountLookupResponse>(`/transactions/lookup-account?bank=${encodeURIComponent(p.bank)}&account=${encodeURIComponent(p.account)}&sender_id=usr_minh_01`);
+      const result = await request<AccountLookupResponse>(`/transactions/lookup-account?bank=${encodeURIComponent(p.bank)}&account=${encodeURIComponent(p.account)}&sender_id=${encodeURIComponent(p.currentUserId)}`);
       setLookup(result);
+      p.setRecipientName(result.account_holder_name);
       setLookupMessage(result.warning_banner ?? (result.is_familiar_recipient ? "Người nhận đã có trong danh sách quen thuộc." : "Đây là người nhận mới."));
     } catch (error) {
       setLookup(null);
@@ -414,7 +421,7 @@ function TransferCard(p: VictimProps) {
           <input
             required
             value={p.account}
-            onChange={(e) => { p.setAccount(e.target.value); setLookup(null); setLookupMessage(""); }}
+            onChange={(e) => { p.setAccount(e.target.value); p.setRecipientName(""); setLookup(null); setLookupMessage(""); }}
             placeholder="Nhập số tài khoản"
             inputMode="numeric"
           />
@@ -459,6 +466,14 @@ function TransferCard(p: VictimProps) {
             placeholder="Bác chuyển tiền cho việc gì?"
             rows={2}
           />
+        </label>
+        <label className="remember-option">
+          <input
+            type="checkbox"
+            checked={p.inActiveCall}
+            onChange={(e) => p.setInActiveCall(e.target.checked)}
+          />{" "}
+          Đang nghe điện thoại trong lúc chuyển
         </label>
         <div className="transfer-tip">
           <Shield size={17} />

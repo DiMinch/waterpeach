@@ -13,6 +13,8 @@ import {
   UserRound,
 } from "lucide-react";
 
+import { loginWithPassword, roleToPath } from "@/lib/auth-session";
+
 export default function FraudOpsLoginPage() {
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
@@ -20,19 +22,37 @@ export default function FraudOpsLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [quickLogin, setQuickLogin] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   function prefillDemo() {
-    setIdentifier("linh.ops@example.com");
+    setIdentifier("0909 888 777");
     setPassword("waterpeach-demo");
     setQuickLogin(true);
+    setError("");
   }
-  function enterDemo(event: React.FormEvent<HTMLFormElement>) {
+  async function enterDemo(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setError("");
     if (!identifier.trim() || !password.trim()) {
-      setError("Vui lòng nhập đầy đủ thông tin để tiếp tục.");
+      setError("Vui lòng nhập đầy đủ số điện thoại và mật khẩu để tiếp tục.");
       return;
     }
-    sessionStorage.setItem("waterpeach-demo-role", "fraud-ops");
-    router.push("/fraud-ops");
+    setSubmitting(true);
+    try {
+      const result = await loginWithPassword({
+        phone: identifier.trim(),
+        password,
+        role: "fraud_ops",
+      });
+      router.push(roleToPath(result.user.role));
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Không thể đăng nhập. Vui lòng kiểm tra thông tin và kết nối máy chủ.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
   return (
     <div className="login-form-wrap">
@@ -101,8 +121,8 @@ export default function FraudOpsLoginPage() {
             {error}
           </div>
         )}
-        <button className="login-submit" type="submit">
-          Tiếp tục <ArrowRight size={17} />
+        <button className="login-submit" type="submit" disabled={submitting}>
+          {submitting ? "Đang đăng nhập…" : "Tiếp tục"} <ArrowRight size={17} />
         </button>
       </form>
       {!quickLogin && <button className="login-quick-toggle" type="button" onClick={prefillDemo}>Đăng nhập nhanh · Điền tài khoản trải nghiệm</button>}
