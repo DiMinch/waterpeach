@@ -111,7 +111,6 @@ export function Workspace({
     const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8000/api/v1";
     const wsBase = apiBase.replace(/^http/, "ws");
     let socket: WebSocket | null = null;
-    let connectId: number | undefined;
     let retryId: number | undefined;
     let stopped = false;
     const connect = () => {
@@ -148,7 +147,7 @@ export function Workspace({
       };
     };
     // Defer the initial handshake so an immediate effect cleanup cannot close a CONNECTING socket.
-    connectId = window.setTimeout(connect, 0);
+    const connectId = window.setTimeout(connect, 0);
     return () => {
       stopped = true;
       if (connectId !== undefined) window.clearTimeout(connectId);
