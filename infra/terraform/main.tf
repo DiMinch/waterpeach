@@ -11,6 +11,7 @@ locals {
       SUPABASE_SERVICE_ROLE_KEY = var.supabase_service_role_key_secret_arn
       GEMINI_API_KEY            = var.gemini_api_key_secret_arn
       B2B_API_KEY               = var.b2b_api_key_secret_arn
+      AUTH_SECRET               = var.auth_secret_secret_arn
     },
     var.redis_url_secret_arn == "" ? {} : { REDIS_URL = var.redis_url_secret_arn }
   )

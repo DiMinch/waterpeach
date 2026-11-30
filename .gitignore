@@ -65,6 +65,16 @@ npm-debug.log*
 pnpm-debug.log*
 yarn-debug.log*
 
+# Terraform generated state, plans, local providers, and environment inputs
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+**/backend.hcl
+!**/*.tfvars.example
+
 # OS & IDE
 .DS_Store
 Thumbs.db
