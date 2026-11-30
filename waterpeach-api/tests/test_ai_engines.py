@@ -595,6 +595,21 @@ async def test_mocked_gemini_paths_for_scam_and_ops() -> None:
     assert res_scam.used_fallback is False
     assert "999988887777" in res_scam.extracted_entities.bank_accounts
 
+    # Audio evidence (WAV) attaches an audio block to Gemini input
+    fake_audio_client = MagicMock(spec=GeminiAIClient)
+    fake_audio_client.compute_hash = GeminiAIClient.compute_hash
+    fake_audio_client.generate_structured = AsyncMock(return_value=fake_scam_llm)
+    res_audio = await analyze_multimodal_scam(
+        ScamAnalyzeRequest(persona_context=PersonaContext()),
+        image_bytes=b"RIFF1234WAVEfmt_payload",
+        ai_client=fake_audio_client,
+    )
+    assert res_audio.used_fallback is False
+    audio_parts = fake_audio_client.generate_structured.call_args.kwargs["input_content"]
+    assert any(p.get("type") == "audio" and p.get("mime_type") == "audio/wav" for p in audio_parts)
+    assert res_audio.forensic_analysis is not None
+    assert res_audio.forensic_analysis.tampering_suspected is False
+
     fake_ops_llm = LLMOpsCopilotOutput(
         case_summary="Tóm tắt từ Gemini",
         recommended_action="confirm_fraud_and_blacklist",

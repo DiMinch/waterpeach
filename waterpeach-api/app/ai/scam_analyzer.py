@@ -58,21 +58,35 @@ async def analyze_multimodal_scam(
                 "Phân tích bằng chứng nghi ngờ lừa đảo sau đây.\n"
                 + (
                     f"Kết quả giám định kỹ thuật số (ELA/Metadata): {forensic.forensic_note}\n"
-                    if forensic
+                    if forensic and mime_type and mime_type.startswith("image/")
+                    else ""
+                )
+                + (
+                    "Đính kèm đoạn ghi âm cuộc gọi nghi ngờ lừa đảo: hãy nghe nội dung, nhận diện kịch bản giả danh/đe dọa và trích xuất STK/SĐT/URL nếu được đọc trong audio.\n"
+                    if mime_type and mime_type.startswith("audio/")
                     else ""
                 )
                 + f"Nội dung văn bản (nếu có):\n{PromptInjectionGuard.wrap_untrusted(raw_text)}"
             ),
         }
     ]
-    if decoded_bytes is not None and mime_type and mime_type.startswith("image/"):
-        prompt_parts.append(
-            {
-                "type": "image",
-                "data": base64.b64encode(decoded_bytes).decode("ascii"),
-                "mime_type": mime_type,
-            }
-        )
+    if decoded_bytes is not None and mime_type:
+        if mime_type.startswith("image/"):
+            prompt_parts.append(
+                {
+                    "type": "image",
+                    "data": base64.b64encode(decoded_bytes).decode("ascii"),
+                    "mime_type": mime_type,
+                }
+            )
+        elif mime_type.startswith("audio/"):
+            prompt_parts.append(
+                {
+                    "type": "audio",
+                    "data": base64.b64encode(decoded_bytes).decode("ascii"),
+                    "mime_type": mime_type,
+                }
+            )
 
     hash_source = raw_text.encode("utf-8") + (decoded_bytes or b"")
     cache_key = f"scam:{client.compute_hash(hash_source)}"
