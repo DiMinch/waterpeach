@@ -45,7 +45,7 @@ export default function LoginLayout({
           </span>
           <span>
             <b>Gia đình cùng bảo vệ nhau</b>
-            <small>Riêng tư - Chủ động -Antoàn</small>
+            <small>Riêng tư · Chủ động · An toàn</small>
           </span>
           <ShieldCheck className="trust-check" size={20} />
         </div>
@@ -54,7 +54,10 @@ export default function LoginLayout({
       </section>
       {/* Cột nội dung trang con: chọn vai trò hoặc nhập thông tin đăng nhập. */}
       <section className="login-content">
-        <div className="login-top-note"></div>
+        <div className="login-top-note" aria-label="Kết nối an toàn">
+          <span className="secure-dot" />
+          <span>BẢO MẬT KẾT NỐI</span>
+        </div>
         {children}
         <footer className="login-footer">
           <span>© 2026 waterpeach</span>
