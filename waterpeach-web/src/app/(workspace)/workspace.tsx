@@ -17,7 +17,7 @@ import { FraudOpsWorkspace } from "./fraud-ops/fraud-ops-workspace";
 import { GuardianPanel } from "./guardian/guardian-panel";
 import { Topbar } from "./topbar";
 import { VictimPanel } from "./victim/victim-panel";
-import { request } from "@/lib/api-client";
+import { getWsBaseUrl, request } from "@/lib/api-client";
 import { Check, X } from "lucide-react";
 import type {
   Decision,
@@ -108,8 +108,7 @@ export function Workspace({
   }, [ready, role, refreshWorkspace]);
   useEffect(() => {
     if (!ready) return;
-    const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8000/api/v1";
-    const wsBase = apiBase.replace(/^http/, "ws");
+    const wsBase = getWsBaseUrl();
     let socket: WebSocket | null = null;
     let retryId: number | undefined;
     let stopped = false;

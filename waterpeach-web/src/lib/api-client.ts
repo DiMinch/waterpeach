@@ -1,6 +1,17 @@
-const endpoint =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ??
-  "http://localhost:8000/api/v1";
+export function getApiBaseUrl(): string {
+  const raw = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (!raw) {
+    return "http://localhost:8000/api/v1";
+  }
+  const normalized = raw.replace(/\/+$/, "");
+  return normalized.endsWith("/api/v1") ? normalized : `${normalized}/api/v1`;
+}
+
+export function getWsBaseUrl(): string {
+  return getApiBaseUrl().replace(/^http/, "ws");
+}
+
+const endpoint = getApiBaseUrl();
 
 export async function request<T>(
   path: string,

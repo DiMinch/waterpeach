@@ -176,16 +176,22 @@ Sau migration, đặt image URI vào task definition/service qua Terraform và d
 3. Trỏ domain API (ví dụ `api.example.com`) tới ALB bằng DNS record phù hợp.
 4. Đặt `CORS_ORIGINS` trong ECS thành JSON origin chính xác, ví dụ `["https://<your-app>.vercel.app"]`, rồi deploy task definition mới.
 
-Web tiếp tục triển khai trên Vercel: import repo, đặt **Root Directory** thành `waterpeach-web`, rồi khai báo biến production:
+Web triển khai trên Vercel thông qua GitHub Actions workflow `.github/workflows/deploy-web.yml` (tự động deploy Production khi push/merge vào `main` có thay đổi trong `waterpeach-web/**`, hoặc chạy thủ công qua `workflow_dispatch`):
+
+1. Khai báo 3 secrets trong GitHub **Settings → Environments → `production`**:
+   - `VERCEL_TOKEN`: tạo tại `https://vercel.com/account/tokens`.
+   - `VERCEL_ORG_ID`: lấy từ `waterpeach-web/.vercel/project.json` sau khi chạy `vercel link`.
+   - `VERCEL_PROJECT_ID`: lấy từ `waterpeach-web/.vercel/project.json` sau khi chạy `vercel link`.
+2. Trên Vercel Project Settings: giữ **Root Directory** trống (vì workflow chạy Vercel CLI trực tiếp trong `waterpeach-web/`), và tắt tự động deploy nhánh `main` của Vercel Git integration để tránh deploy trùng lặp với GitHub Actions.
+3. Khai báo biến môi trường Production trên Vercel (Project Settings → Environment Variables hoặc `vercel env add`):
 
 ```dotenv
 NEXT_PUBLIC_API_URL=https://api.example.com
-NEXT_PUBLIC_WS_URL=wss://api.example.com
 NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<supabase-anon-key>
 ```
 
-Deploy lại Vercel sau khi đổi `NEXT_PUBLIC_*` vì các biến này được nhúng vào build. Không khai báo service role key, Gemini key, B2B key hoặc `AUTH_SECRET` trên Vercel.
+`NEXT_PUBLIC_API_URL` chấp nhận cả `https://api.example.com` lẫn `https://api.example.com/api/v1` (frontend tự chuẩn hóa và tự suy ra `NEXT_PUBLIC_WS_URL` dạng `wss://`). Sau khi thêm hoặc đổi `NEXT_PUBLIC_*`, cần chạy lại workflow `Deploy Web to Vercel` (`workflow_dispatch`) hoặc `vercel --prod` để nhúng giá trị mới vào bản build. Không khai báo service role key, Gemini key, B2B key hoặc `AUTH_SECRET` trên Vercel.
 
 ## 9. Kiểm tra và xử lý lỗi
 

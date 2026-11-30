@@ -1,0 +1,102 @@
+name: Deploy Web to Vercel
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "waterpeach-web/**"
+      - ".github/workflows/deploy-web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: waterpeach-web-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Lint and build Web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: waterpeach-web/package.json
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: waterpeach-web/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm --dir waterpeach-web install --frozen-lockfile
+
+      - name: Run ESLint
+        run: pnpm --dir waterpeach-web lint
+
+      - name: Run Next.js production build
+        run: pnpm --dir waterpeach-web build
+
+  deploy:
+    name: Deploy Web to Vercel
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: waterpeach-web
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate deployment configuration
+        run: |
+          set -euo pipefail
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Missing required GitHub production environment secret: $name" >&2
+              exit 1
+            fi
+          done
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: waterpeach-web/package.json
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: waterpeach-web/pnpm-lock.yaml
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@48.0.0
+
+      - name: Pull Vercel environment
+        run: vercel pull --yes --environment=production
+
+      - name: Build production output
+        run: vercel build --prod
+
+      - name: Deploy prebuilt output to Vercel
+        id: deploy
+        run: |
+          set -euo pipefail
+          URL=$(vercel deploy --prebuilt --prod)
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Vercel Production Deployment"
+            echo "- **URL**: $URL"
+            echo "- **Commit**: \`${GITHUB_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
