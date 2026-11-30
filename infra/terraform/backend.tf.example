@@ -1,0 +1,9 @@
+terraform {
+  backend "s3" {
+    bucket       = "replace-with-private-terraform-state-bucket"
+    key          = "waterpeach/production/terraform.tfstate"
+    region       = "ap-southeast-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
