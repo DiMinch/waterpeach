@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { fmt, riskLabel, statusText, tacticLabel } from "../workspace-utils";
+import { CountdownBadge } from "../countdown-badge";
 import { WorkspaceMobileNav } from "../mobile-nav";
 import type { Persisted, ScamResult } from "../workspace-types";
 import type { AccountLookupResponse, AddMemberRequest, FamilyLink, UpdateSettingsRequest } from "@/types/api";
@@ -204,6 +205,20 @@ export function VictimPanel(p: VictimProps) {
             </button>
           </div>
           {showScam && <ScamCard {...p} close={() => setShowScam(false)} />}
+          {p.data.transactions
+            .filter((tx) => tx.status === "cooling_off")
+            .slice(0, 1)
+            .map((tx) => (
+              <div className="cooling-banner" key={tx.id}>
+                <div className="cooling-banner-top">
+                  <b>
+                    <ShieldAlert size={16} /> Đang tạm giữ hạ nhiệt ({fmt(tx.amount)})
+                  </b>
+                  <CountdownBadge expiresAt={tx.coolingOffExpiresAt} />
+                </div>
+                <p>{tx.reason}</p>
+              </div>
+            ))}
           <div className="section-row">
             <div>
               <h2>Giao dịch gần đây</h2>
@@ -250,6 +265,9 @@ export function VictimPanel(p: VictimProps) {
                     <small>
                       {tx.created} · {tx.id}
                     </small>
+                    {tx.status === "cooling_off" && (
+                      <CountdownBadge expiresAt={tx.coolingOffExpiresAt} />
+                    )}
                   </div>
                   <div className="tx-amount">
                     <b>-{fmt(tx.amount)}</b>
@@ -582,6 +600,35 @@ function ScamCard(p: VictimProps & { close: () => void }) {
                   {values.join(" · ")}
                 </div>
               ),
+          )}
+          {p.scamResult.forensic_analysis && (
+            <div
+              className={`forensic-box${p.scamResult.forensic_analysis.tampering_suspected ? " tampered" : ""}`}
+            >
+              <div className="forensic-head">
+                <b>
+                  Giám định ảnh (ELA):{" "}
+                  {p.scamResult.forensic_analysis.tampering_suspected
+                    ? "Phát hiện dấu hiệu chỉnh sửa"
+                    : "Chưa thấy bất thường điểm ảnh"}
+                </b>
+                <span>
+                  {Math.round(p.scamResult.forensic_analysis.ela_anomaly_score)}/100
+                </span>
+              </div>
+              {p.scamResult.forensic_analysis.software_signature && (
+                <small>
+                  Phần mềm chỉnh sửa: {p.scamResult.forensic_analysis.software_signature}
+                </small>
+              )}
+              <p>{p.scamResult.forensic_analysis.forensic_note}</p>
+            </div>
+          )}
+          {p.scamResult.advice_for_family && (
+            <div className="family-advice-box">
+              <b>Lời khuyên cho gia đình</b>
+              <p>{p.scamResult.advice_for_family}</p>
+            </div>
           )}
           <button className="secondary-btn full-btn" onClick={p.shareScam}>
             <Send size={15} /> Gửi cảnh báo cho gia đình

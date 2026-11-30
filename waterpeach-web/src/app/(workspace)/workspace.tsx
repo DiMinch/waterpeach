@@ -5,6 +5,7 @@ import type {
   UserProfile,
   TrustedCircleResponse,
   GuardianAlertsResponse,
+  GuardianDecisionResponse,
   SafetyFeedResponse,
   IncidentQueueResponse,
   TransactionDetail,
@@ -80,6 +81,7 @@ export function Workspace({
   const [apiConnected, setApiConnected] = useState(false);
   const [circleMembers, setCircleMembers] = useState<FamilyLink[]>([]);
   const [protectedMembers, setProtectedMembers] = useState<ProtectedMember[]>([]);
+  const [questionsByTx, setQuestionsByTx] = useState<Record<string, string[]>>({});
 
   const currentUserId = authUser?.user_id ?? DEFAULT_ACTORS[role].user_id;
   const currentUserName = authUser?.name ?? DEFAULT_ACTORS[role].name;
@@ -98,10 +100,41 @@ export function Workspace({
         request<TrustedCircleResponse>(`/family/trusted-circle?victim_id=${encodeURIComponent(currentUserId)}`),
         request<SafetyFeedResponse>(`/family/safety-feed?family_member_id=${encodeURIComponent(currentUserId)}`),
       ]);
+      const coolingIds = profile.recent_transactions
+        .filter((tx) => tx.status === "cooling_off")
+        .slice(0, 5)
+        .map((tx) => tx.tx_id);
+      const coolingDetails = await Promise.all(
+        coolingIds.map((txId) =>
+          request<TransactionDetail>(`/transactions/${encodeURIComponent(txId)}`).catch(() => null),
+        ),
+      );
+      const detailMap = new Map(
+        coolingDetails
+          .filter((item): item is TransactionDetail => item !== null)
+          .map((item) => [item.tx_id, item]),
+      );
       setData((current) => ({ ...current, balance: profile.balance,
         guardians: circle.members.map((m) => `${m.guardian_name} · ${m.relationship}`),
         feed: feed.items.map((item) => item.summary),
-        transactions: profile.recent_transactions.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: "—", bank: "", amount: tx.amount, note: "", score: 0, risk: "LOW", status: tx.status, decision: "pending", created: formatTransactionTime(tx.created_at), reason: "Giao dịch từ tài khoản của bạn." })) }));
+        transactions: profile.recent_transactions.map((tx) => {
+          const detail = detailMap.get(tx.tx_id);
+          return {
+            id: tx.tx_id,
+            recipient: tx.recipient_name,
+            account: detail?.recipient_account ?? "—",
+            bank: detail?.recipient_bank ?? "",
+            amount: tx.amount,
+            note: detail?.transfer_note ?? "",
+            score: detail?.ai_risk_score ?? 0,
+            risk: detail?.ai_analysis.risk_level ?? "LOW",
+            status: tx.status,
+            decision: detail?.guardian_decision ?? "pending",
+            coolingOffExpiresAt: detail?.cooling_off_expires_at ?? null,
+            created: formatTransactionTime(tx.created_at),
+            reason: detail?.ai_analysis.reasoning_for_victim || "Giao dịch từ tài khoản của bạn.",
+          };
+        }) }));
       setThreshold(circle.settings.protection_threshold);
       setProtect(circle.settings.sensitive_hours_enabled);
       setCircleMembers(circle.members);
@@ -112,13 +145,13 @@ export function Workspace({
         request<ProtectedMembersResponse>(`/guardian/protected-members?guardian_id=${encodeURIComponent(currentUserId)}`),
       ]);
       setProtectedMembers(membersRes.members);
-      setData((current) => ({ ...current, transactions: alerts.alerts.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: tx.recipient_bank, amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.risk_level, status: tx.status, decision: tx.guardian_decision, created: formatTransactionTime(tx.created_at), reason: tx.reasoning_for_guardian, victimName: tx.victim_name, relationship: tx.relationship })), feed: feed.items.map((item) => item.summary) }));
+      setData((current) => ({ ...current, transactions: alerts.alerts.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: tx.recipient_bank, amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.risk_level, status: tx.status, decision: tx.guardian_decision, coolingOffExpiresAt: tx.cooling_off_expires_at, verificationQuestions: questionsByTx[tx.tx_id], created: formatTransactionTime(tx.created_at), reason: tx.reasoning_for_guardian, victimName: tx.victim_name, relationship: tx.relationship })), feed: feed.items.map((item) => item.summary) }));
     } else {
       const queue = await request<IncidentQueueResponse>("/ops/incidents");
       setData((current) => ({ ...current, transactions: queue.incidents.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: "", amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.priority_badge, status: tx.status, decision: tx.guardian_decision, opsDecision: tx.ops_decision, created: formatTransactionTime(tx.created_at), reason: "Chưa có phần giải thích chi tiết cho giao dịch này.", senderName: tx.victim_name, ageGroup: tx.victim_age_group })) }));
     }
     setApiConnected(true);
-  }, [currentUserId, role]);
+  }, [currentUserId, questionsByTx, role]);
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
@@ -246,7 +279,7 @@ export function Workspace({
           }),
         },
       );
-      const tx: Tx = { id: created.tx_id, recipient: created.recipient_name, account: created.recipient_account, bank: created.recipient_bank, amount: created.amount, note: created.transfer_note, score: created.ai_risk_score, risk: created.ai_analysis.risk_level, status: created.status, decision: created.guardian_decision, created: formatTransactionTime(created.created_at), reason: created.ai_analysis.reasoning_for_victim };
+      const tx: Tx = { id: created.tx_id, recipient: created.recipient_name, account: created.recipient_account, bank: created.recipient_bank, amount: created.amount, note: created.transfer_note, score: created.ai_risk_score, risk: created.ai_analysis.risk_level, status: created.status, decision: created.guardian_decision, coolingOffExpiresAt: created.cooling_off_expires_at, created: formatTransactionTime(created.created_at), reason: created.ai_analysis.reasoning_for_victim };
       setData((current) => ({ ...current, transactions: [tx, ...current.transactions] }));
       setSelected(tx.id);
       setAmount(""); setAccount(""); setRecipientName(""); setBank(""); setNote(""); setInActiveCall(false);
@@ -260,15 +293,38 @@ export function Workspace({
   }
   async function decide(tx: Tx, decision: Decision) {
     try {
-      await request(`/guardian/transactions/${tx.id}/decision`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          guardian_id: currentUserId,
-          decision,
-          note: "Đã xác minh với người thân.",
-        }),
-      });
+      const result = await request<GuardianDecisionResponse>(
+        `/guardian/transactions/${tx.id}/decision`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            guardian_id: currentUserId,
+            decision,
+            note: "Đã xác minh với người thân.",
+          }),
+        },
+      );
+      if (result.suggested_verification_questions.length > 0) {
+        setQuestionsByTx((prev) => ({
+          ...prev,
+          [tx.id]: result.suggested_verification_questions,
+        }));
+        setData((current) => ({
+          ...current,
+          transactions: current.transactions.map((item) =>
+            item.id === tx.id
+              ? {
+                  ...item,
+                  decision: result.guardian_decision,
+                  status: result.status,
+                  coolingOffExpiresAt: result.cooling_off_expires_at,
+                  verificationQuestions: result.suggested_verification_questions,
+                }
+              : item,
+          ),
+        }));
+      }
       await refreshWorkspace();
     } catch (error) {
       setToast(error instanceof Error ? `Không thể cập nhật quyết định: ${error.message}` : "Không thể cập nhật quyết định.");

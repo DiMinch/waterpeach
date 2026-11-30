@@ -178,7 +178,10 @@ export function FraudOpsWorkspace({
       `/ops/incidents/${encodeURIComponent(selected.id)}/brief`,
     )
       .then((brief) => {
-        if (!cancelled) setIncidentBrief(brief);
+        if (!cancelled) {
+          setIncidentBrief(brief);
+          setScript(brief.deescalation_copilot.call_script);
+        }
       })
       .catch((error: unknown) => {
         if (!cancelled)
@@ -1275,8 +1278,21 @@ export function FraudOpsWorkspace({
                       <div className="copilot-block">
                         <div className="block-heading">
                           <MessageCircle size={15} /> TRỢ LÝ HỖ TRỢ TRẤN AN{" "}
-                          <span>CHO KHÁCH HÀNG 65+</span>
+                          <span>
+                            {selected?.ageGroup === "under_18" ||
+                            selected?.ageGroup === "18_25_student"
+                              ? "CHO KHÁCH HÀNG TRẺ"
+                              : selected?.ageGroup === "26_55_adult"
+                                ? "CHO KHÁCH HÀNG TRƯỞNG THÀNH"
+                                : "CHO KHÁCH HÀNG 55+"}
+                          </span>
                         </div>
+                        {incidentBrief && incidentBrief.tx_id === selected?.id && (
+                          <p className="ops-psych-state">
+                            <b>Tâm lý nạn nhân:</b>{" "}
+                            {incidentBrief.deescalation_copilot.victim_psychological_state}
+                          </p>
+                        )}
                         <textarea
                           value={script}
                           onChange={(e) => setScript(e.target.value)}
@@ -1300,15 +1316,41 @@ export function FraudOpsWorkspace({
                           </button>
                           <button
                             className="refresh-btn"
-                            onClick={() =>
-                              setScript(
-                                "Chào bác Minh, chúng cháu đang hỗ trợ bảo vệ giao dịch của bác. Bác hãy bình tĩnh, không cung cấp mã OTP và gọi cho anh Nam bằng số điện thoại đã lưu nhé.",
-                              )
-                            }
+                            onClick={() => {
+                              if (
+                                incidentBrief &&
+                                incidentBrief.tx_id === selected?.id
+                              ) {
+                                setScript(
+                                  incidentBrief.deescalation_copilot.call_script,
+                                );
+                              }
+                            }}
                           >
-                            ↻ Tạo gợi ý khác
+                            ↻ Khôi phục gợi ý AI
                           </button>
                         </div>
+                        {incidentBrief && incidentBrief.tx_id === selected?.id && (
+                          <div className="ops-copilot-extras">
+                            <div className="ops-sms-box">
+                              <b>SMS hướng dẫn khách hàng</b>
+                              <p>{incidentBrief.deescalation_copilot.guidance_sms}</p>
+                            </div>
+                            {incidentBrief.deescalation_copilot.verification_questions
+                              .length > 0 && (
+                              <div className="ops-questions-box">
+                                <b>Câu hỏi xác minh đề xuất</b>
+                                <ul>
+                                  {incidentBrief.deescalation_copilot.verification_questions.map(
+                                    (question) => (
+                                      <li key={question}>{question}</li>
+                                    ),
+                                  )}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </>
                   )}
