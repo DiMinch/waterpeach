@@ -2334,6 +2334,100 @@ button {
   opacity: 0.45;
   cursor: not-allowed;
 }
+.countdown-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fff3e0;
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 700;
+}
+.countdown-badge.expired {
+  background: #fde8e8;
+  color: #b91c1c;
+}
+.cooling-banner {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid #f7c98e;
+  border-radius: 14px;
+  background: #fff9f0;
+}
+.cooling-banner-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cooling-banner-top b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #9a3412;
+  font-size: 14px;
+}
+.cooling-banner p {
+  margin: 6px 0 0;
+  color: #5b4636;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.forensic-box,
+.family-advice-box,
+.guardian-questions-box,
+.ops-copilot-extras {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #dce5de;
+  background: #f7faf8;
+  font-size: 13px;
+}
+.forensic-box.tampered {
+  border-color: #f3b5b5;
+  background: #fff5f5;
+}
+.forensic-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.forensic-box small,
+.forensic-box p,
+.family-advice-box p,
+.ops-sms-box p {
+  display: block;
+  margin: 4px 0 0;
+  color: #46584d;
+  line-height: 1.45;
+}
+.guardian-questions-box {
+  margin-bottom: 12px;
+  border-color: #f4d68c;
+  background: #fffbeb;
+}
+.guardian-questions-box ul,
+.ops-questions-box ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: #3f4e45;
+  line-height: 1.5;
+}
+.ops-psych-state {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #425449;
+}
+.ops-copilot-extras {
+  display: grid;
+  gap: 10px;
+}
 .timeline {
   padding: 17px 16px 24px;
 }

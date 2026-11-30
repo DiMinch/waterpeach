@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { fmt } from "../workspace-utils";
+import { CountdownBadge } from "../countdown-badge";
 import { WorkspaceMobileNav } from "../mobile-nav";
 import type { ProtectedMember } from "@/types/api";
 import type { Decision, GuardianPage, Persisted, Tx } from "../workspace-types";
@@ -120,7 +121,9 @@ export function GuardianPanel({
     },
   ];
   const pending = data.transactions.filter(
-    (tx) => tx.status === "cooling_off" && tx.decision === "pending",
+    (tx) =>
+      tx.status === "cooling_off" &&
+      (tx.decision === "pending" || tx.decision === "hold_verify"),
   );
   return (
     <div className="guardian-view">
@@ -189,6 +192,7 @@ export function GuardianPanel({
                       <span>· {tx.relationship ?? primaryMember?.relationship ?? "Gia đình"}</span>
                     </b>
                     <small>Giao dịch cần kiểm tra · {tx.created}</small>
+                    <CountdownBadge expiresAt={tx.coolingOffExpiresAt} />
                   </div>
                   <span className="critical-tag">
                     <i /> NGUY CƠ CAO
@@ -214,6 +218,16 @@ export function GuardianPanel({
                     <small>RỦI RO</small>
                   </span>
                 </div>
+                {tx.verificationQuestions && tx.verificationQuestions.length > 0 && (
+                  <div className="guardian-questions-box">
+                    <b>Gợi ý 3 câu hỏi xác minh nhẹ nhàng</b>
+                    <ul>
+                      {tx.verificationQuestions.map((question) => (
+                        <li key={question}>{question}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <div className="guardian-actions">
                   <button
                     className="action-red"

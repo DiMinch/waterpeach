@@ -17,6 +17,8 @@ export type Tx = {
   status: TxStatus;
   decision: Decision | "pending";
   opsDecision?: OpsDecision;
+  coolingOffExpiresAt?: string | null;
+  verificationQuestions?: string[];
   created: string;
   reason: string;
   victimName?: string;
