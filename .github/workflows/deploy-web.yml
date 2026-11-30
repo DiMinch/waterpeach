@@ -47,6 +47,7 @@ jobs:
     name: Deploy Web to Vercel
     needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: production
     defaults:
       run:
@@ -68,35 +69,33 @@ jobs:
             fi
           done
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          package_json_file: waterpeach-web/package.json
-
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "pnpm"
-          cache-dependency-path: waterpeach-web/pnpm-lock.yaml
 
       - name: Install Vercel CLI
         run: npm install -g vercel@68.0.0
 
       - name: Pull Vercel environment
-        run: vercel pull --yes --environment=production
+        timeout-minutes: 2
+        run: vercel pull --yes --non-interactive --environment=production < /dev/null
 
-      - name: Build production output
-        run: vercel build --prod
-
-      - name: Deploy prebuilt output to Vercel
+      - name: Deploy production build to Vercel
         id: deploy
+        timeout-minutes: 6
         run: |
           set -euo pipefail
-          URL=$(vercel deploy --prebuilt --prod)
+          vercel deploy --prod --yes --non-interactive --archive=tgz < /dev/null > /tmp/vercel-deploy.out
+          cat /tmp/vercel-deploy.out
+          if jq -e . /tmp/vercel-deploy.out >/dev/null 2>&1; then
+            URL=$(jq -r '.deployment.productionUrl // .deployment.url // empty' /tmp/vercel-deploy.out)
+          else
+            URL=$(grep -Eo 'https://[^[:space:]]+' /tmp/vercel-deploy.out | tail -n 1 || true)
+          fi
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           {
             echo "### Vercel Production Deployment"
-            echo "- **URL**: $URL"
+            echo "- **URL**: ${URL:-https://waterpeach-web.vercel.app}"
             echo "- **Commit**: \`${GITHUB_SHA}\`"
           } >> "$GITHUB_STEP_SUMMARY"
