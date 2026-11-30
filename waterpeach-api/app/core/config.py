@@ -63,6 +63,7 @@ class Settings(BaseSettings):
         "gemini-4-hydrogen",
     ]
     AI_TIMEOUT_SECONDS: float = 8.0
+    AI_COPILOT_TIMEOUT_SECONDS: float = 20.0
     AI_MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024
     AI_RATE_LIMIT_PER_MIN: int = 30
     AI_CACHE_TTL_SECONDS: int = 300

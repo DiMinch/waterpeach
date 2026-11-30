@@ -43,7 +43,8 @@ DIRECT_URL=postgresql+asyncpg://postgres.<project-ref>:<db-password>@aws-0-ap-so
 REDIS_URL=
 
 GEMINI_API_KEY=<google-gemini-api-key>
-GEMINI_MODEL=gemini-4-hydrogen
+GEMINI_MODEL=gemini-3.6-flash
+AI_COPILOT_TIMEOUT_SECONDS=20
 
 # openssl rand -hex 32
 B2B_API_KEY=<strong-random-key>
@@ -142,7 +143,7 @@ gcloud run deploy waterpeach-api \
   --min-instances 1 \
   --max-instances 1 \
   --timeout 3600 \
-  --set-env-vars '^@^APP_ENV=cloud@DEBUG=false@GEMINI_MODEL=gemini-4-hydrogen@SUPABASE_URL=https://<project-ref>.supabase.co@CORS_ORIGINS=["https://<your-app>.vercel.app"]' \
+  --set-env-vars '^@^APP_ENV=cloud@DEBUG=false@GEMINI_MODEL=gemini-3.6-flash@AI_COPILOT_TIMEOUT_SECONDS=20@SUPABASE_URL=https://<project-ref>.supabase.co@CORS_ORIGINS=["https://<your-app>.vercel.app"]' \
   --set-secrets 'DATABASE_URL=wp-database-url:latest,DIRECT_URL=wp-direct-url:latest,SUPABASE_SERVICE_ROLE_KEY=wp-supabase-service-role-key:latest,GEMINI_API_KEY=wp-gemini-api-key:latest,B2B_API_KEY=wp-b2b-api-key:latest,AUTH_SECRET=wp-auth-secret:latest,REDIS_URL=wp-redis-url:latest'
 ```
 

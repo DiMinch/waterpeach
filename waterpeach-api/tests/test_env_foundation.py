@@ -35,7 +35,7 @@ def test_local_defaults_point_to_local_services() -> None:
     assert "localhost:5432" in s.DATABASE_URL
     assert s.REDIS_URL == "redis://localhost:6379/0"
     assert s.B2B_API_KEY == DEV_B2B_API_KEY
-    assert s.GEMINI_MODEL == "gemini-4-hydrogen"
+    assert s.GEMINI_MODEL == "gemini-3.6-flash"
     assert s.is_cloud is False
 
 

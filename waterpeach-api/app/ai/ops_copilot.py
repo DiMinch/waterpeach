@@ -2,6 +2,7 @@ from app.ai.client import GeminiAIClient, get_gemini_client
 from app.ai.fallbacks import fallback_ops_copilot
 from app.ai.prompts import build_ops_copilot_system_prompt
 from app.ai.security import PromptInjectionGuard
+from app.core.config import get_settings
 from app.schemas.ai import (
     GuardianDecision,
     LLMOpsCopilotOutput,
@@ -65,6 +66,7 @@ async def generate_ops_copilot_brief(
         schema_cls=LLMOpsCopilotOutput,
         cache_key=cache_key,
         rate_limit_key=f"ops:{request.tx_id}",
+        timeout_seconds=get_settings().AI_COPILOT_TIMEOUT_SECONDS,
     )
 
     used_fallback = llm_output is None

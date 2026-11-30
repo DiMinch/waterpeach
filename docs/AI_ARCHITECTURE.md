@@ -8,7 +8,7 @@ Tài liệu thiết kế chi tiết phân hệ AI (`waterpeach-api/app/ai/`), Ma
 
 ## 1. Kiến trúc Tổng thể Phân hệ AI (`waterpeach-api/app/ai/`)
 
-- **Model Lõi:** `gemini-4-hydrogen` thông qua SDK chính thức `google-genai` (Interactions API `client.aio.interactions.create` + Structured Outputs `response_format`).
+- **Model Lõi:** `gemini-3.6-flash` thông qua SDK chính thức `google-genai` (Generate Content API `client.aio.models.generate_content` + Pydantic Structured Outputs).
 - **Kiến trúc Dual-Interface:**
   1. Gọi trực tiếp qua HTTP REST (`/api/v1/ai/*`) để kiểm thử độc lập trên Swagger UI (`/docs`).
   2. Import trực tiếp dạng Python `async` function từ tầng Business Services (`app/services/`) giúp loại bỏ độ trễ network hop trong luồng chuyển tiền thời gian thực.
@@ -53,11 +53,11 @@ flowchart TD
 ### Cấu trúc Thư mục Phân hệ AI
 ```text
 waterpeach-api/app/
-├── core/config.py              # GEMINI_MODEL="gemini-4-hydrogen", AI_TIMEOUT_SECONDS=8.0, MAX_UPLOAD_BYTES=5MB
+├── core/config.py              # GEMINI_MODEL="gemini-3.6-flash", AI_TIMEOUT_SECONDS=8.0, AI_COPILOT_TIMEOUT_SECONDS=20.0
 ├── schemas/ai.py               # Pydantic v2 Request/Response DTOs & Gemini Structured Output schemas
 ├── ai/
 │   ├── __init__.py
-│   ├── client.py               # Async Gemini Interactions API + SHA-256 Deduplication Cache + Rate Limiter
+│   ├── client.py               # Async Gemini Generate Content API + SHA-256 Deduplication Cache + Rate Limiter
 │   ├── security.py             # Chống Prompt Injection, Magic-Byte validator, Vietnamese Homoglyph/Zero-width Normalizer
 │   ├── knowledge_base.py       # 24 kịch bản AIS (Bộ TT&TT), Vietnamese SMS Scam Dataset, 21 đặc trưng URL PhishVN, 5 nguyên lý PPSE
 │   ├── entity_verifier.py      # Phân loại recipient_name, tra cứu MST (VietQR Live API), Google Search Grounding Agent
@@ -137,7 +137,7 @@ LLM đa dụng (như Gemini) rất mạnh về ngữ nghĩa nhưng không chuyê
 1. **Tầng 1 — Pixel-level & Metadata Forensics (`image_forensics.py`, `< 150ms` trên CPU):**
    - *Cơ sở nghiên cứu:* **ELA — Error Level Analysis (Krawetz, 2007)**, **DocTamper (CVPR 2023)**, **TruFor (CVPR 2023)**, **CAT-Net**.
    - *Thực thi:* Quét EXIF/XMP bắt chữ ký phần mềm chỉnh sửa (`Adobe Photoshop`, `Canva`, `GIMP`, `PicsArt`...); tính ma trận sai số nén JPEG ở chất lượng 90% (`|I_orig - I_recompressed|`), phân tích phương sai khối để tính **`forensic_tamper_score` (0–100)** phát hiện vùng số tiền hoặc con dấu đỏ bị cắt ghép.
-2. **Tầng 2 — End-to-End VLM (`gemini-4-hydrogen`):**
+2. **Tầng 2 — End-to-End VLM (`gemini-3.6-flash`):**
    - Đọc ngữ cảnh giao diện (thanh cảnh báo *"Người lạ"* trên Zalo, tên hiển thị mạo danh ngân hàng gửi từ SĐT cá nhân `+84...`, lỗi thể thức văn bản hành chính trên công văn giả).
 3. **Tầng 3 — Hybrid Regex & PhishVN URL Analyzer:**
    - Hậu kiểm Regex bắt 100% STK (8–16 chữ số), SĐT Việt Nam và chấm điểm URL độc hại theo 21 đặc trưng từ **PhishVN (2026)**.

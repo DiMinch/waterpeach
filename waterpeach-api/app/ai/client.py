@@ -97,8 +97,9 @@ class GeminiAIClient:
         schema_cls: type[SchemaT],
         cache_key: str | None = None,
         rate_limit_key: str = "global",
+        timeout_seconds: float | None = None,
     ) -> SchemaT | None:
-        """Call Gemini Interactions API with structured output; return None on fallback trigger."""
+        """Call Gemini Generate Content with structured output; return None on fallback trigger."""
         if cache_key:
             cached = self._get_cached(cache_key, schema_cls)
             if cached is not None:

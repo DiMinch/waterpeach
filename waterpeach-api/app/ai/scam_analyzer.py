@@ -50,7 +50,7 @@ async def analyze_multimodal_scam(
     url_results = [analyze_url_phishvn(u) for u in regex_entities.urls]
     url_is_malicious = any(r.is_suspicious for r in url_results)
 
-    # Build multimodal input payload for Gemini Interactions API
+    # Build multimodal input payload for Gemini Generate Content API
     prompt_parts: list[dict[str, Any]] = [
         {
             "type": "text",
