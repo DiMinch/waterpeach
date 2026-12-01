@@ -175,8 +175,8 @@ Chuẩn hóa theo **Ferreira, Coventry & Lenzini (2015)** (*Principles of Persua
 2. Bahnsen, A. C., Aouada, D., Stojanovic, A., & Ottersten, B. (2016). *Feature engineering strategies for credit card fraud detection*. Expert Systems with Applications.
 3. Stajano, F., & Wilson, P. (2011). *Understanding scam victims: seven principles for systems security*. Communications of the ACM.
 4. Ferreira, A., Coventry, L., & Lenzini, G. (2015). *Principles of persuasion in social engineering and their use in phishing*. International Conference on Human Aspects of Information Security, Privacy, and Trust.
-5. Tran et al. (2026). *Vietnamese SMS Dataset with Quality Assurance* (`trannguyenthaituan251209/vietnamese_sms_dataset`).
-6. PhishVN (2026). *Time-Stamped Vietnamese URL Phishing Dataset & Baselines*. Data in Brief 68 (Mendeley DOI: `10.17632/b97hxbxtpd.5`).
+5. Tran et al. (2026). *Vietnamese SMS Dataset with Quality Assurance* (HuggingFace `trannguyenthaituan/vietnamese_sms_dataset`, CC BY 4.0).
+6. PhishVN (2026). *Time-Stamped Vietnamese URL Phishing Dataset & Baselines*. Data in Brief 68 (Mendeley DOI: `10.17632/b97hxbxtpd.5`, CC BY 4.0).
 7. Qu, C. et al. (2023). *DocTamper: Towards Robust Tampered Text Detection in Document Images*. CVPR 2023 (`qcf-568/DocTamper`) & Guillaro et al. (2023), *TruFor* (`grip-unina/TruFor`).
 8. Ngân hàng Nhà nước Việt Nam (2023). *Quyết định số 2345/QĐ-NHNN* (hiệu lực 01/07/2024) về giải pháp an toàn, bảo mật trong thanh toán trực tuyến.
 9. Cục An toàn thông tin (AIS — Bộ TT&TT). *Cẩm nang nhận diện 24 hình thức lừa đảo trên không gian mạng Việt Nam*.
