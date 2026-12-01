@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
+from app.core.rate_limit import SecurityShieldMiddleware
 from app.db.redis import check_redis, close_redis, get_redis
 from app.db.session import check_database, dispose_engine
 from app.services.realtime import start_redis_relay, stop_redis_relay
@@ -31,12 +32,20 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(SecurityShieldMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=[
+        "X-Idempotency-Replayed",
+        "X-RateLimit-Limit",
+        "X-RateLimit-Remaining",
+        "X-RateLimit-Reset",
+        "Retry-After",
+    ],
 )
 
 register_error_handlers(app)

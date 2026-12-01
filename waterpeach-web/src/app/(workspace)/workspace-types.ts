@@ -20,6 +20,8 @@ export type Tx = {
   coolingOffExpiresAt?: string | null;
   verificationQuestions?: string[];
   created: string;
+  createdAt?: string;
+  createdDate?: string;
   reason: string;
   victimName?: string;
   relationship?: string;

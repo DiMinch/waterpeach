@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai.client import get_gemini_client
 from app.ai.velocity_tracker import get_velocity_tracker
 from app.core.errors import not_found
+from app.core.idempotency import clear_idempotency_cache
+from app.core.rate_limit import reset_rate_limits
 from app.models import Transaction, User
 from app.schemas.banking import TransferRequest
 from app.schemas.ops import DemoResetResponse, DemoScenarioResponse
@@ -36,6 +38,8 @@ async def reset(db: AsyncSession) -> DemoResetResponse:
     await blacklist_service.clear_cache()
     get_velocity_tracker().clear()
     get_gemini_client().reset_state()
+    reset_rate_limits()
+    clear_idempotency_cache()
 
     users = int(await db.scalar(select(func.count()).select_from(User)) or 0)
     txs = int(await db.scalar(select(func.count()).select_from(Transaction)) or 0)

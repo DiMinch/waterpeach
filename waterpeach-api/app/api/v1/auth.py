@@ -39,6 +39,9 @@ async def search_by_phone(
     db: DbSession,
     phone: Annotated[str, Query(min_length=1, max_length=20)],
     victim_id: Annotated[str | None, Query(max_length=32)] = None,
+    guardian_id: Annotated[str | None, Query(max_length=32)] = None,
 ) -> UserSearchResponse:
     """UX helper: who owns this phone number? (name + role only, never balance)."""
-    return await auth_service.search_by_phone(db, phone, victim_id=victim_id)
+    return await auth_service.search_by_phone(
+        db, phone, victim_id=victim_id, guardian_id=guardian_id
+    )

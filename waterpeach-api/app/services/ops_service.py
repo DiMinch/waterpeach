@@ -24,6 +24,7 @@ from app.schemas.common import (
     BlacklistStatus,
     EntityType,
     IncidentFilter,
+    IncidentSort,
     OpsAction,
     OpsDecision,
     UserRole,
@@ -144,6 +145,7 @@ async def list_incidents(
     db: AsyncSession,
     filter_: IncidentFilter = IncidentFilter.ALL,
     *,
+    sort: IncidentSort = IncidentSort.PRIORITY,
     q: str | None = None,
     limit: int = 50,
     offset: int = 0,
@@ -183,14 +185,24 @@ async def list_incidents(
             in f"{item[0].id} {item[0].recipient_name} {item[0].recipient_account} "
             f"{item[0].sender.name} {item[0].transfer_note}".lower()
         ]
-    selected = sorted(
-        selected,
-        key=lambda item: (
-            item[0].guardian_decision != GuardianDecision.FLAG_SCAM.value,
-            -item[0].ai_risk_score,
-            -item[0].created_at.timestamp(),
-        ),
-    )
+    if sort == IncidentSort.NEWEST:
+        selected = sorted(selected, key=lambda item: -item[0].created_at.timestamp())
+    elif sort == IncidentSort.OLDEST:
+        selected = sorted(selected, key=lambda item: item[0].created_at.timestamp())
+    elif sort == IncidentSort.RISK_DESC:
+        selected = sorted(
+            selected,
+            key=lambda item: (-item[0].ai_risk_score, -item[0].created_at.timestamp()),
+        )
+    else:
+        selected = sorted(
+            selected,
+            key=lambda item: (
+                item[0].guardian_decision != GuardianDecision.FLAG_SCAM.value,
+                -item[0].ai_risk_score,
+                -item[0].created_at.timestamp(),
+            ),
+        )
     total_count = len(selected)
     paged = selected[offset : offset + limit]
     return IncidentQueueResponse(

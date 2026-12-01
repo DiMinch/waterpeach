@@ -43,6 +43,9 @@ class BlacklistStatus(StrEnum):
 
 class FamilyLinkStatus(StrEnum):
     ACTIVE = "active"
+    INVITE_GUARDIAN = "invite_guardian"
+    INVITE_VICTIM = "invite_victim"
+    UNLINK_PENDING = "unlink_pending"
 
 
 class OpsAction(StrEnum):
@@ -56,3 +59,10 @@ class IncidentFilter(StrEnum):
     ALL = "all"
     ACTIVE = "active"
     AUTO_RESOLVED = "auto_resolved"
+
+
+class IncidentSort(StrEnum):
+    PRIORITY = "priority"
+    NEWEST = "newest"
+    OLDEST = "oldest"
+    RISK_DESC = "risk_desc"

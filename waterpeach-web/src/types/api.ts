@@ -39,6 +39,12 @@ export type OpsAction =
   | "release_transaction"
   | "export_report";
 export type IncidentFilter = "all" | "active" | "auto_resolved";
+export type IncidentSort = "priority" | "newest" | "oldest" | "risk_desc";
+export type FamilyLinkStatus =
+  | "active"
+  | "invite_guardian"
+  | "invite_victim"
+  | "unlink_pending";
 
 export interface ApiError {
   detail: string;
@@ -92,6 +98,7 @@ export interface UserSearchResponse {
   found: boolean;
   user: UserSearchResult | null;
   can_add_as_guardian: boolean;
+  can_link_as_victim?: boolean;
   already_in_circle: boolean;
   hint: string;
 }
@@ -103,7 +110,7 @@ export interface ProtectedMember {
   relationship: string;
   age_group: VictimAgeGroup;
   avatar: string | null;
-  status: string;
+  status: FamilyLinkStatus;
   pending_alerts: number;
   linked_at: string;
 }
@@ -122,6 +129,12 @@ export interface AddProtectedMemberRequest {
   birth_year: number;
   relationship: string;
   password: string;
+}
+
+export interface LinkExistingProtectedMemberRequest {
+  guardian_id: string;
+  victim_phone: string;
+  relationship: string;
 }
 
 export interface RecentTransaction {
@@ -220,7 +233,23 @@ export interface FamilyLink {
   guardian_phone: string;
   relationship: string;
   privacy_mode: "alert_only";
-  status: "active";
+  status: FamilyLinkStatus;
+}
+
+export interface RequestUnlinkPayload {
+  victim_id: string;
+}
+
+export interface RespondFamilyLinkRequest {
+  actor_id: string;
+  accept: boolean;
+}
+
+export interface FamilyLinkActionResponse {
+  link_id: string;
+  status: string;
+  deleted: boolean;
+  message: string;
 }
 
 export interface ProtectionSettings {
@@ -572,6 +601,7 @@ export type RealtimeEventName =
   | "OPS_INCIDENT_ESCALATED"
   | "OPS_CONTAINMENT_EXECUTED"
   | "FAMILY_SCAM_ALERT_SHARED"
+  | "FAMILY_LINK_UPDATED"
   | "DEMO_DATA_RESET";
 
 export interface TxEventPayload {
@@ -599,6 +629,13 @@ export interface DemoResetPayload {
   transactions: number;
 }
 
+export interface FamilyLinkEventPayload {
+  link_id: string;
+  victim_id: string;
+  guardian_id: string;
+  status: string;
+}
+
 interface EventEnvelope<E extends RealtimeEventName, P> {
   event: E;
   timestamp: string;
@@ -615,4 +652,5 @@ export type RealtimeEvent =
       TxEventPayload
     >
   | EventEnvelope<"FAMILY_SCAM_ALERT_SHARED", ScamSharedPayload>
+  | EventEnvelope<"FAMILY_LINK_UPDATED", FamilyLinkEventPayload>
   | EventEnvelope<"DEMO_DATA_RESET", DemoResetPayload>;

@@ -7,7 +7,13 @@ import Link from "next/link";
 import { fmt, riskLabel, tacticLabel } from "../workspace-utils";
 import { CountdownBadge } from "../countdown-badge";
 import { WorkspaceMobileNav } from "../mobile-nav";
-import type { AddProtectedMemberRequest, ProtectedMember } from "@/types/api";
+import type {
+  AddProtectedMemberRequest,
+  LinkExistingProtectedMemberRequest,
+  ProtectedMember,
+  UserSearchResponse,
+} from "@/types/api";
+import { request } from "@/lib/api-client";
 import type {
   Decision,
   GuardianPage,
@@ -21,15 +27,18 @@ import {
   Check,
   ChevronRight,
   CircleHelp,
+  Clock3,
   LockKeyhole,
   LogOut,
   MessageCircle,
   Plus,
+  Search,
   ShieldAlert,
   ShieldCheck,
   FileText,
   Heart,
   Sparkles,
+  UserPlus,
   Users,
   UserCircle2,
 } from "lucide-react";
@@ -90,6 +99,7 @@ function ProfileSettings({
 
 export function GuardianPanel({
   data,
+  currentUserId,
   currentUserName,
   protectedMembers,
   decide,
@@ -102,10 +112,13 @@ export function GuardianPanel({
   analyzeScam,
   busy,
   addProtectedMember,
+  linkExistingProtectedMember,
+  respondFamilyLink,
   logout,
   page,
 }: {
   data: Persisted;
+  currentUserId: string;
   currentUserName: string;
   protectedMembers: ProtectedMember[];
   decide: (tx: Tx, decision: Decision) => void;
@@ -120,20 +133,76 @@ export function GuardianPanel({
   addProtectedMember: (
     member: Omit<AddProtectedMemberRequest, "guardian_id">,
   ) => Promise<boolean>;
+  linkExistingProtectedMember: (
+    member: Omit<LinkExistingProtectedMemberRequest, "guardian_id">,
+  ) => Promise<boolean>;
+  respondFamilyLink: (linkId: string, accept: boolean) => Promise<void>;
   logout: () => void;
   page: GuardianPage;
 }) {
-  const primaryMember = protectedMembers[0];
+  const activeMembers = protectedMembers.filter(
+    (member) => member.status === "active" || member.status === "unlink_pending",
+  );
+  const incomingInvites = protectedMembers.filter(
+    (member) => member.status === "invite_guardian",
+  );
+  const unlinkRequests = protectedMembers.filter(
+    (member) => member.status === "unlink_pending",
+  );
+  const outgoingInvites = protectedMembers.filter(
+    (member) => member.status === "invite_victim",
+  );
+  const primaryMember = activeMembers[0] ?? protectedMembers[0];
   const activePage = page;
   const [profileSection, setProfileSection] = useState("");
   const [alertTab, setAlertTab] = useState<"pending" | "history">("pending");
   const [addOpen, setAddOpen] = useState(false);
+  const [addMode, setAddMode] = useState<"existing" | "create">("existing");
+  const [lookupPhone, setLookupPhone] = useState("");
+  const [lookupResult, setLookupResult] = useState<UserSearchResponse | null>(null);
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [existingRelationship, setExistingRelationship] = useState("Con trai");
   const [victimName, setVictimName] = useState("");
   const [victimPhone, setVictimPhone] = useState("");
   const [birthYear, setBirthYear] = useState("1960");
   const [relationship, setRelationship] = useState("Con trai");
   const [victimPassword, setVictimPassword] = useState("");
   const [adding, setAdding] = useState(false);
+
+  async function lookupVictimByPhone() {
+    const cleaned = lookupPhone.replace(/\s/g, "");
+    if (!cleaned) return;
+    setLookupBusy(true);
+    try {
+      const res = await request<UserSearchResponse>(
+        `/users/search?phone=${encodeURIComponent(cleaned)}&guardian_id=${encodeURIComponent(currentUserId)}`,
+      );
+      setLookupResult(res);
+    } catch {
+      setLookupResult(null);
+    } finally {
+      setLookupBusy(false);
+    }
+  }
+
+  async function submitExistingMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!lookupPhone.trim() || !existingRelationship.trim() || adding) return;
+    setAdding(true);
+    try {
+      const ok = await linkExistingProtectedMember({
+        victim_phone: lookupPhone.replace(/\s/g, ""),
+        relationship: existingRelationship.trim(),
+      });
+      if (ok) {
+        setLookupPhone("");
+        setLookupResult(null);
+        setAddOpen(false);
+      }
+    } finally {
+      setAdding(false);
+    }
+  }
 
   async function submitProtectedMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -228,9 +297,68 @@ export function GuardianPanel({
             </div>
             <div className="guardian-kpi-cell">
               <span>Người thân</span>
-              <b>{protectedMembers.length}</b>
+              <b>{activeMembers.length}</b>
             </div>
           </div>
+
+          {(incomingInvites.length > 0 || unlinkRequests.length > 0) && (
+            <section className="consent-invite-banner" aria-label="Yêu cầu xác nhận gia đình">
+              <b>
+                <Users size={16} />{" "}
+                {incomingInvites.length + unlinkRequests.length} yêu cầu kết nối / gỡ cần bạn xác nhận
+              </b>
+              {unlinkRequests.map((member) => (
+                <div className="consent-request-card is-danger" key={member.link_id}>
+                  <div>
+                    <b>{member.victim_name} muốn gỡ bạn khỏi Vòng tròn tin cậy</b>
+                    <small>
+                      Cảnh báo: Người cao tuổi bị thao túng tâm lý thường bị kẻ gian ép tắt bảo vệ. Hãy gọi xác nhận trước khi đồng ý gỡ.
+                    </small>
+                  </div>
+                  <div className="consent-actions">
+                    <button
+                      type="button"
+                      className="consent-accept-btn"
+                      onClick={() => void respondFamilyLink(member.link_id, false)}
+                    >
+                      Giữ bảo vệ
+                    </button>
+                    <button
+                      type="button"
+                      className="consent-reject-btn"
+                      onClick={() => void respondFamilyLink(member.link_id, true)}
+                    >
+                      Đồng ý gỡ
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {incomingInvites.map((member) => (
+                <div className="consent-request-card" key={member.link_id}>
+                  <div>
+                    <b>{member.victim_name} mời bạn vào Vòng tròn tin cậy</b>
+                    <small>Mối quan hệ: {member.relationship} · Chỉ nhận cảnh báo giao dịch bất thường</small>
+                  </div>
+                  <div className="consent-actions">
+                    <button
+                      type="button"
+                      className="consent-accept-btn"
+                      onClick={() => void respondFamilyLink(member.link_id, true)}
+                    >
+                      Chấp nhận bảo vệ
+                    </button>
+                    <button
+                      type="button"
+                      className="consent-reject-btn"
+                      onClick={() => void respondFamilyLink(member.link_id, false)}
+                    >
+                      Từ chối
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
 
           <Link
             href="/guardian/feed#scam-check"
@@ -626,7 +754,62 @@ export function GuardianPanel({
       {/* Danh sách người thân liên kết cùng thông tin quyền riêng tư. */}
       {activePage === "family" && (
         <div className="guardian-family-page">
-          {protectedMembers.length ? (
+          {(incomingInvites.length > 0 || unlinkRequests.length > 0) && (
+            <section className="consent-invite-banner" aria-label="Yêu cầu chờ bạn xác nhận">
+              <b>Yêu cầu chờ bạn xác nhận</b>
+              {unlinkRequests.map((member) => (
+                <div className="consent-request-card is-danger" key={member.link_id}>
+                  <div>
+                    <b>{member.victim_name} gửi yêu cầu gỡ bảo vệ</b>
+                    <small>
+                      Vui lòng gọi điện xác nhận trực tiếp trước khi gỡ để tránh kẻ gian ép buộc người thân tắt bảo vệ.
+                    </small>
+                  </div>
+                  <div className="consent-actions">
+                    <button
+                      type="button"
+                      className="consent-accept-btn"
+                      onClick={() => void respondFamilyLink(member.link_id, false)}
+                    >
+                      Giữ bảo vệ
+                    </button>
+                    <button
+                      type="button"
+                      className="consent-reject-btn"
+                      onClick={() => void respondFamilyLink(member.link_id, true)}
+                    >
+                      Đồng ý gỡ
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {incomingInvites.map((member) => (
+                <div className="consent-request-card" key={member.link_id}>
+                  <div>
+                    <b>{member.victim_name} mời bạn đồng hành bảo vệ</b>
+                    <small>Mối quan hệ: {member.relationship}</small>
+                  </div>
+                  <div className="consent-actions">
+                    <button
+                      type="button"
+                      className="consent-accept-btn"
+                      onClick={() => void respondFamilyLink(member.link_id, true)}
+                    >
+                      Chấp nhận
+                    </button>
+                    <button
+                      type="button"
+                      className="consent-reject-btn"
+                      onClick={() => void respondFamilyLink(member.link_id, false)}
+                    >
+                      Từ chối
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+          {activeMembers.length ? (
             <>
               <section
                 className="family-orbit-card"
@@ -636,7 +819,7 @@ export function GuardianPanel({
                   <span className="eyebrow">GẮN KẾT & AN TOÀN</span>
                   <h2>Vòng tròn gia đình</h2>
                   <p>
-                    {protectedMembers.length} người thân đang được kết nối và
+                    {activeMembers.length} người thân đang được kết nối và
                     bảo vệ cùng bạn.
                   </p>
                   <span className="family-orbit-caption">
@@ -649,8 +832,8 @@ export function GuardianPanel({
                   <span className="family-orbit-center">
                     <Heart size={22} fill="currentColor" />
                   </span>
-                  {protectedMembers.map((member, index) => {
-                    const angle = (360 / protectedMembers.length) * index - 90;
+                  {activeMembers.map((member, index) => {
+                    const angle = (360 / activeMembers.length) * index - 90;
                     const initials = member.victim_name
                       .split(" ")
                       .map((part) => part[0])
@@ -677,7 +860,7 @@ export function GuardianPanel({
                   })}
                 </div>
               </section>
-              {protectedMembers.map((member) => (
+              {activeMembers.map((member) => (
                 <section
                   className="white-card guardian-member-card"
                   key={member.link_id}
@@ -690,7 +873,7 @@ export function GuardianPanel({
                       .slice(0, 2)
                       .toUpperCase()}
                   </span>
-                  <div>
+                  <div className="guardian-member-body">
                     <h2>{member.victim_name}</h2>
                     <p>
                       {member.relationship} · Người thân được bảo vệ
@@ -698,8 +881,18 @@ export function GuardianPanel({
                         ? ` (${member.pending_alerts} cảnh báo chờ)`
                         : ""}
                     </p>
-                    <span className="member-status">
-                      <Check size={14} /> Đang liên kết
+                    <span
+                      className={`member-status ${member.status === "unlink_pending" ? "is-pending" : ""}`}
+                    >
+                      {member.status === "unlink_pending" ? (
+                        <>
+                          <Clock3 size={14} /> Chờ bạn xác nhận gỡ (Vẫn đang bảo vệ)
+                        </>
+                      ) : (
+                        <>
+                          <Check size={14} /> Đang liên kết
+                        </>
+                      )}
                     </span>
                   </div>
                 </section>
@@ -707,14 +900,30 @@ export function GuardianPanel({
             </>
           ) : (
             <section className="white-card guardian-member-card">
-              <span className="alert-avatar">WT</span>
-              <div>
-                <h2>Chưa có thành viên được liên kết</h2>
+              <span className="alert-avatar is-icon" aria-hidden="true">
+                <Users size={18} />
+              </span>
+              <div className="guardian-member-body">
+                <h2>Chưa có thành viên đang liên kết</h2>
                 <p>
-                  Khi người thân mời bạn vào Vòng tròn tin cậy, thông tin sẽ
-                  hiển thị ở đây.
+                  Tra cứu số điện thoại người thân đã có tài khoản hoặc tạo tài
+                  khoản mới bên dưới để bắt đầu bảo vệ.
                 </p>
               </div>
+            </section>
+          )}
+          {outgoingInvites.length > 0 && (
+            <section className="white-card guardian-outgoing-card">
+              <h3>Đang chờ người thân đồng ý ({outgoingInvites.length})</h3>
+              {outgoingInvites.map((invite) => (
+                <div className="guardian-outgoing-row" key={invite.link_id}>
+                  <div>
+                    <b>{invite.victim_name}</b>
+                    <small>Mối quan hệ: {invite.relationship} · Chờ xác nhận từ máy người thân</small>
+                  </div>
+                  <span className="link-status-pill is-pending">Đã gửi mời</span>
+                </div>
+              ))}
             </section>
           )}
           <section className="white-card guardian-add-member-card">
@@ -722,8 +931,8 @@ export function GuardianPanel({
               <div>
                 <h3>Thêm người thân cần bảo vệ</h3>
                 <p>
-                  Tạo tài khoản cho bố mẹ hoặc ông bà và tự động kết nối vào
-                  Vòng tròn tin cậy.
+                  Liên kết nhanh qua số điện thoại nếu người thân đã có tài khoản,
+                  hoặc tạo tài khoản mới cho bố mẹ / ông bà.
                 </p>
               </div>
               {!addOpen && (
@@ -732,82 +941,181 @@ export function GuardianPanel({
                   className="primary-btn"
                   onClick={() => setAddOpen(true)}
                 >
-                  Thêm
+                  <UserPlus size={16} /> Thêm người thân
                 </button>
               )}
             </div>
             {addOpen && (
-              <form
-                className="guardian-add-form"
-                onSubmit={submitProtectedMember}
-              >
-                <label>
-                  Họ tên người thân
-                  <input
-                    required
-                    value={victimName}
-                    onChange={(e) => setVictimName(e.target.value)}
-                    placeholder="Ví dụ: Bà Lan"
-                  />
-                </label>
-                <label>
-                  Số điện thoại người thân
-                  <input
-                    required
-                    inputMode="tel"
-                    value={victimPhone}
-                    onChange={(e) => setVictimPhone(e.target.value)}
-                    placeholder="09xxxxxxxx"
-                  />
-                </label>
-                <label>
-                  Năm sinh (AI tự điều chỉnh giọng văn bảo vệ)
-                  <input
-                    required
-                    type="number"
-                    min={1900}
-                    max={2016}
-                    value={birthYear}
-                    onChange={(e) => setBirthYear(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Vai trò của bạn với người thân
-                  <input
-                    required
-                    value={relationship}
-                    onChange={(e) => setRelationship(e.target.value)}
-                    placeholder="Ví dụ: Con trai / Con gái"
-                  />
-                </label>
-                <label>
-                  Mật khẩu khởi tạo (tối thiểu 6 ký tự)
-                  <input
-                    required
-                    minLength={6}
-                    type="password"
-                    value={victimPassword}
-                    onChange={(e) => setVictimPassword(e.target.value)}
-                    placeholder="Đặt mật khẩu cho người thân đăng nhập"
-                  />
-                </label>
-                <div className="guardian-add-actions">
+              <div className="guardian-add-body">
+                <div className="guardian-mode-tabs" role="tablist" aria-label="Cách thêm người thân">
                   <button
                     type="button"
-                    className="secondary-btn"
-                    onClick={() => setAddOpen(false)}
+                    role="tab"
+                    aria-selected={addMode === "existing"}
+                    className={addMode === "existing" ? "is-active" : ""}
+                    onClick={() => setAddMode("existing")}
                   >
-                    Hủy
+                    Liên kết qua SĐT
                   </button>
                   <button
-                    type="submit"
-                    className="primary-btn"
-                    disabled={adding}
+                    type="button"
+                    role="tab"
+                    aria-selected={addMode === "create"}
+                    className={addMode === "create" ? "is-active" : ""}
+                    onClick={() => setAddMode("create")}
                   >
-                    {adding ? "Đang tạo…" : "Tạo & liên kết"}
+                    Tạo tài khoản mới
                   </button>
                 </div>
-              </form>
+
+                {addMode === "existing" ? (
+                  <form className="guardian-add-form" onSubmit={submitExistingMember}>
+                    <label>
+                      Số điện thoại người thân đã đăng ký
+                      <div className="guardian-phone-lookup-row">
+                        <input
+                          required
+                          inputMode="tel"
+                          value={lookupPhone}
+                          onChange={(e) => {
+                            setLookupPhone(e.target.value);
+                            setLookupResult(null);
+                          }}
+                          placeholder="09xxxxxxxx"
+                        />
+                        <button
+                          type="button"
+                          className="secondary-btn guardian-lookup-btn"
+                          disabled={lookupBusy || !lookupPhone.trim()}
+                          onClick={() => void lookupVictimByPhone()}
+                        >
+                          <Search size={15} /> {lookupBusy ? "Đang tìm…" : "Tra cứu"}
+                        </button>
+                      </div>
+                    </label>
+                    {lookupResult && (
+                      <div
+                        className={`guardian-lookup-box ${lookupResult.can_link_as_victim ? "is-found" : "is-warn"}`}
+                        role="status"
+                      >
+                        <b>{lookupResult.hint}</b>
+                        {!lookupResult.found && lookupResult.valid_phone && (
+                          <button
+                            type="button"
+                            className="text-btn"
+                            onClick={() => {
+                              setVictimPhone(lookupPhone);
+                              setAddMode("create");
+                            }}
+                          >
+                            Chuyển sang Tạo tài khoản mới với SĐT này →
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <label>
+                      Vai trò của bạn với người thân
+                      <input
+                        required
+                        value={existingRelationship}
+                        onChange={(e) => setExistingRelationship(e.target.value)}
+                        placeholder="Ví dụ: Con trai / Con gái"
+                      />
+                    </label>
+                    <small className="guardian-consent-note">
+                      Vì an toàn &amp; riêng tư, người thân sẽ nhận thông báo xác nhận trước khi kết nối chính thức có hiệu lực.
+                    </small>
+                    <div className="guardian-add-actions">
+                      <button
+                        type="button"
+                        className="secondary-btn"
+                        onClick={() => setAddOpen(false)}
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="submit"
+                        className="primary-btn"
+                        disabled={adding || (lookupResult !== null && !lookupResult.can_link_as_victim)}
+                      >
+                        {adding ? "Đang gửi…" : "Gửi yêu cầu liên kết"}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <form
+                    className="guardian-add-form"
+                    onSubmit={submitProtectedMember}
+                  >
+                    <label>
+                      Họ tên người thân
+                      <input
+                        required
+                        value={victimName}
+                        onChange={(e) => setVictimName(e.target.value)}
+                        placeholder="Ví dụ: Bà Lan"
+                      />
+                    </label>
+                    <label>
+                      Số điện thoại người thân
+                      <input
+                        required
+                        inputMode="tel"
+                        value={victimPhone}
+                        onChange={(e) => setVictimPhone(e.target.value)}
+                        placeholder="09xxxxxxxx"
+                      />
+                    </label>
+                    <label>
+                      Năm sinh (AI tự điều chỉnh giọng văn bảo vệ)
+                      <input
+                        required
+                        type="number"
+                        min={1900}
+                        max={2016}
+                        value={birthYear}
+                        onChange={(e) => setBirthYear(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Vai trò của bạn với người thân
+                      <input
+                        required
+                        value={relationship}
+                        onChange={(e) => setRelationship(e.target.value)}
+                        placeholder="Ví dụ: Con trai / Con gái"
+                      />
+                    </label>
+                    <label>
+                      Mật khẩu khởi tạo (tối thiểu 6 ký tự)
+                      <input
+                        required
+                        minLength={6}
+                        type="password"
+                        value={victimPassword}
+                        onChange={(e) => setVictimPassword(e.target.value)}
+                        placeholder="Đặt mật khẩu cho người thân đăng nhập"
+                      />
+                    </label>
+                    <div className="guardian-add-actions">
+                      <button
+                        type="button"
+                        className="secondary-btn"
+                        onClick={() => setAddOpen(false)}
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="submit"
+                        className="primary-btn"
+                        disabled={adding}
+                      >
+                        {adding ? "Đang tạo…" : "Tạo & liên kết"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
             )}
           </section>
           <section className="white-card privacy-card" id="guardian-family">
@@ -918,7 +1226,10 @@ export function GuardianPanel({
           label: item.label,
           icon: item.icon,
           href: item.href,
-          badge: item.id === "alerts" ? pending.length : undefined,
+          badge:
+            item.id === "alerts"
+              ? pending.length + incomingInvites.length + unlinkRequests.length
+              : undefined,
         }))}
       />
     </div>
