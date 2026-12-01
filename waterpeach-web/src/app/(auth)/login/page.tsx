@@ -155,12 +155,12 @@ export default function LoginPage() {
         {selectedDemo && (
           <div className="login-demo-note" role="status">
             <LockKeyhole size={16} />
-            <span><b>Đã điền tài khoản trải nghiệm: {selectedDemo.title}</b></span>
+            <span><b>Tài khoản trải nghiệm: {selectedDemo.title}</b></span>
           </div>
         )}
         {error && <div className="login-error" role="alert">{error}</div>}
         <button className="login-submit" type="submit" disabled={submitting}>
-          {submitting ? "Đang đăng nhập…" : "Đăng nhập"} <ArrowRight size={17} />
+          {submitting ? "Đang đăng nhập…" : "Đăng nhập"}
         </button>
       </form>
 
@@ -173,7 +173,7 @@ export default function LoginPage() {
           aria-expanded={quickLoginOpen}
           onClick={() => setQuickLoginOpen(true)}
         >
-          Đăng nhập nhanh · Chọn tài khoản thử
+          Đăng nhập nhanh (Chọn tài khoản thử nghiệm)
         </button>
         <div className="login-footer-links">
           <Link href="/register">Chưa có tài khoản? Đăng ký ngay</Link>
