@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 DEV_B2B_API_KEY = "wp_dev_b2b_api_key"
 DEV_AUTH_SECRET = "wp_dev_auth_secret_change_me"
@@ -77,7 +78,12 @@ class Settings(BaseSettings):
     @property
     def migration_database_url(self) -> str:
         """URL for Alembic: Supabase direct connection (5432) when set, else runtime URL."""
-        return self.DIRECT_URL or self.DATABASE_URL
+        return _ensure_asyncpg_driver(self.DIRECT_URL or self.DATABASE_URL)
+
+    @property
+    def database_url(self) -> str:
+        """Runtime URL normalized to the async PostgreSQL driver used by the API."""
+        return _ensure_asyncpg_driver(self.DATABASE_URL)
 
     @property
     def uses_transaction_pooler(self) -> bool:
@@ -118,6 +124,14 @@ def _default_env_file() -> str:
     if "pytest" not in sys.modules and Path("../.env").is_file():
         return "../.env"
     return ".env"
+
+
+def _ensure_asyncpg_driver(database_url: str) -> str:
+    """Use asyncpg for PostgreSQL URLs that omit a driver or select psycopg."""
+    url = make_url(database_url)
+    if url.get_backend_name() == "postgresql" and url.get_driver_name() in (None, "psycopg"):
+        return url.set(drivername="postgresql+asyncpg").render_as_string(hide_password=False)
+    return database_url
 
 
 @lru_cache

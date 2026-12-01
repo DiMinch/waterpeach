@@ -39,7 +39,7 @@ def build_engine_kwargs(settings: Settings) -> dict[str, Any]:
 @lru_cache
 def get_engine() -> AsyncEngine:
     settings = get_settings()
-    return create_async_engine(settings.DATABASE_URL, **build_engine_kwargs(settings))
+    return create_async_engine(settings.database_url, **build_engine_kwargs(settings))
 
 
 @lru_cache
