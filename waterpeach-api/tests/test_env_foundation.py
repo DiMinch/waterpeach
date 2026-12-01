@@ -45,6 +45,21 @@ def test_migration_url_falls_back_to_database_url() -> None:
     assert s.migration_database_url == SUPABASE_DIRECT_URL
 
 
+@pytest.mark.parametrize(
+    "database_url",
+    [
+        "postgresql://user:pass@db.example.com:5432/app",
+        "postgresql+psycopg://user:pass@db.example.com:5432/app",
+    ],
+)
+def test_postgresql_urls_use_asyncpg(database_url: str) -> None:
+    settings = make_settings(DATABASE_URL=database_url)
+    assert settings.database_url == (
+        "postgresql+asyncpg://user:pass@db.example.com:5432/app"
+    )
+    assert settings.migration_database_url == settings.database_url
+
+
 def test_transaction_pooler_detection() -> None:
     assert make_settings().uses_transaction_pooler is False
     assert make_settings(DATABASE_URL=SUPABASE_POOLER_URL).uses_transaction_pooler is True
