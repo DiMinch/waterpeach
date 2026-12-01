@@ -114,7 +114,7 @@ terraform -chdir=infra/github-oidc apply
 terraform -chdir=infra/github-oidc output -raw github_deploy_role_arn
 ```
 
-The role trusts only the `production` GitHub Environment in `DiMinch/waterpeach`, and its policy grants ECR push plus the ECS Express and migration operations for this service. Restrict that GitHub Environment to the `main` branch. The existing unrelated `devops-lab02-github-actions-role` must not be used.
+The role trusts only the `production` GitHub Environment in `DiMinch/waterpeach`, using GitHub's immutable owner/repository IDs, and its policy grants ECR push plus the ECS Express and migration operations for this service. Restrict that GitHub Environment to the `main` branch. The existing unrelated `devops-lab02-github-actions-role` must not be used.
 
 In GitHub **Settings → Environments → production**, configure:
 

@@ -24,10 +24,22 @@ variable "github_org" {
   default     = "DiMinch"
 }
 
+variable "github_owner_id" {
+  type        = string
+  description = "Immutable GitHub owner ID used in OIDC subject claims."
+  default     = "205201810"
+}
+
 variable "github_repo" {
   type        = string
   description = "Repository name without owner."
   default     = "waterpeach"
+}
+
+variable "github_repository_id" {
+  type        = string
+  description = "Immutable GitHub repository ID used in OIDC subject claims."
+  default     = "1471400965"
 }
 
 variable "environment" {
@@ -49,7 +61,7 @@ locals {
   cluster_arn            = "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:cluster/default"
   execution_role_arn     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.service_name}-execution"
   ecr_repository_arn     = "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${local.service_name}-api"
-  github_environment_sub = "repo:${var.github_org}/${var.github_repo}:environment:${var.environment}"
+  github_environment_sub = "repo:${var.github_org}@${var.github_owner_id}/${var.github_repo}@${var.github_repository_id}:environment:${var.environment}"
 }
 
 resource "aws_iam_role" "deploy" {
