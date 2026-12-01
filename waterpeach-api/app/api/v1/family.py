@@ -3,15 +3,23 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import DbSession
-from app.schemas.auth import AddProtectedMemberRequest, ProtectedMember, ProtectedMembersResponse
+from app.schemas.auth import (
+    AddProtectedMemberRequest,
+    LinkExistingProtectedMemberRequest,
+    ProtectedMember,
+    ProtectedMembersResponse,
+)
 from app.schemas.family import (
     AddMemberRequest,
     DeleteMemberResponse,
+    FamilyLinkActionResponse,
     FamilyLinkOut,
     GuardianAlertsResponse,
     GuardianDecisionRequest,
     GuardianDecisionResponse,
     ProtectionSettings,
+    RequestUnlinkPayload,
+    RespondFamilyLinkRequest,
     SafetyFeedResponse,
     TrustedCircleResponse,
     UpdateSettingsRequest,
@@ -36,6 +44,22 @@ async def add_member(payload: AddMemberRequest, db: DbSession) -> FamilyLinkOut:
 @router.delete("/family/members/{link_id}", response_model=DeleteMemberResponse)
 async def remove_member(link_id: str, db: DbSession) -> DeleteMemberResponse:
     return await family_service.remove_member(db, link_id)
+
+
+@router.post("/family/members/{link_id}/request-unlink", response_model=FamilyLinkActionResponse)
+async def request_unlink(
+    link_id: str, payload: RequestUnlinkPayload, db: DbSession
+) -> FamilyLinkActionResponse:
+    """Victim requests removal of a guardian; active guardians must confirm."""
+    return await family_service.request_unlink(db, link_id, payload)
+
+
+@router.post("/family/members/{link_id}/respond", response_model=FamilyLinkActionResponse)
+async def respond_link(
+    link_id: str, payload: RespondFamilyLinkRequest, db: DbSession
+) -> FamilyLinkActionResponse:
+    """Accept or reject an invite_guardian, invite_victim, or unlink_pending request."""
+    return await family_service.respond_link(db, link_id, payload)
 
 
 @router.put("/family/settings", response_model=ProtectionSettings)
@@ -68,6 +92,18 @@ async def add_protected_member(
 ) -> ProtectedMember:
     """Guardian creates or links a protected family member (victim)."""
     return await family_service.add_protected_member(db, payload)
+
+
+@router.post(
+    "/guardian/protected-members/link",
+    response_model=ProtectedMember,
+    status_code=status.HTTP_201_CREATED,
+)
+async def link_existing_protected_member(
+    payload: LinkExistingProtectedMemberRequest, db: DbSession
+) -> ProtectedMember:
+    """Guardian links an existing victim account by phone (requires victim confirmation)."""
+    return await family_service.link_existing_protected_member(db, payload)
 
 
 @router.get("/guardian/alerts", response_model=GuardianAlertsResponse)

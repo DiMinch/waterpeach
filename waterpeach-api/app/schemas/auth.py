@@ -70,8 +70,12 @@ class UserSearchResponse(BaseModel):
     can_add_as_guardian: bool = Field(
         ..., description="True khi số này chưa có tài khoản hoặc là tài khoản người giám hộ"
     )
+    can_link_as_victim: bool = Field(
+        default=False,
+        description="True khi số này là tài khoản Người được bảo vệ sẵn có và chưa liên kết với guardian_id",
+    )
     already_in_circle: bool = Field(
-        default=False, description="Chỉ có ý nghĩa khi truyền victim_id"
+        default=False, description="Chỉ có ý nghĩa khi truyền victim_id hoặc guardian_id"
     )
     hint: str = Field(..., description="Câu gợi ý ngắn để hiển thị dưới ô nhập")
 
@@ -97,6 +101,14 @@ class AddProtectedMemberRequest(BaseModel):
     birth_year: int = Field(..., ge=1900, le=2026)
     relationship: str = Field(..., min_length=1, max_length=50)
     password: str = Field(..., min_length=6, max_length=128)
+
+
+class LinkExistingProtectedMemberRequest(BaseModel):
+    """Guardian links an existing ``victim`` account by phone (requires victim confirmation)."""
+
+    guardian_id: str = Field(..., min_length=1, max_length=32)
+    victim_phone: str = Field(..., min_length=9, max_length=20, description=PHONE_DESCRIPTION)
+    relationship: str = Field(..., min_length=1, max_length=50)
 
 
 class ProtectedMembersResponse(BaseModel):

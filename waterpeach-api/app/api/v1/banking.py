@@ -1,8 +1,9 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Header, Query, Response, status
 
 from app.api.deps import DbSession
+from app.core.idempotency import execute_idempotent
 from app.schemas.banking import (
     AccountLookupResponse,
     TransactionDetail,
@@ -38,12 +39,26 @@ async def lookup_account(
     response_model=TransactionDetail,
     status_code=status.HTTP_201_CREATED,
 )
-async def transfer(payload: TransferRequest, db: DbSession) -> TransactionDetail:
+async def transfer(
+    payload: TransferRequest,
+    db: DbSession,
+    response: Response,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> TransactionDetail:
     """Create a transfer through Risk Engine + Social Circuit Breaker."""
-    outcome = await transaction_service.create_transfer(db, payload)
-    return transaction_service.to_detail(
-        outcome.transaction, guardian_notified=outcome.guardian_notified
+
+    async def _compute() -> tuple[int, dict[str, object]]:
+        outcome = await transaction_service.create_transfer(db, payload)
+        detail = transaction_service.to_detail(
+            outcome.transaction, guardian_notified=outcome.guardian_notified
+        )
+        return (status.HTTP_201_CREATED, detail.model_dump(mode="json"))
+
+    _, body, replayed = await execute_idempotent(
+        "transfer", idempotency_key, payload.model_dump(mode="json"), _compute
     )
+    response.headers["X-Idempotency-Replayed"] = "true" if replayed else "false"
+    return TransactionDetail.model_validate(body)
 
 
 @router.get("/transactions/{tx_id}", response_model=TransactionDetail)

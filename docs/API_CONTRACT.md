@@ -12,9 +12,11 @@ Tài liệu đặc tả giao thức giao tiếp giữa **Frontend (`waterpeach-w
 ## 1. Quy ước Chung & Enums
 
 ### 1.1. Headers
-- `Content-Type: application/json` (trừ endpoint upload ảnh sử dụng `multipart/form-data`)
+- `Content-Type: application/json` (trừ endpoint upload ảnh sử dụng `multipart/form-data`; giới hạn body JSON tối đa `256 KB`, vượt quá trả `413 PAYLOAD_TOO_LARGE`)
 - `X-API-Key: <B2B_API_KEY>` (bắt buộc cho nhóm endpoint B2B Partner `/api/v1/risk/*`)
 - `Authorization: Bearer <access_token>` (bắt buộc cho `GET /api/v1/auth/me`; các endpoint khác vẫn nhận `victim_id` / `guardian_id` trong request như trước, token là tùy chọn)
+- `Idempotency-Key: <uuid>` (tùy chọn trên `POST /transactions/transfer` và `POST /risk/evaluate`, dài 1–128 ký tự: gửi lặp lại cùng payload sẽ replay kết quả kèm header `X-Idempotency-Replayed: true`, không trừ tiền lại; dùng lại key cho payload khác trả `409 IDEMPOTENCY_KEY_REUSED`).
+- **Rate Limiting & Anti-DDoS:** Mọi API `/api/v1/*` đính kèm `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`; vượt ngưỡng trả `429 RATE_LIMITED` kèm `Retry-After` (chuyển tiền: 10 req/phút, auth: 15 req/phút, AI: 30 req/phút, chung: 180 req/phút).
 
 ### 1.2. Chuẩn Trạng thái & Enum
 - **`UserRole`**: `"victim"` | `"guardian"` | `"fraud_ops"`
@@ -140,8 +142,8 @@ Người dùng tự đăng ký với vai trò `victim` (Người được bảo 
 Header `Authorization: Bearer <access_token>`. **Response `200 OK`:** `AuthUser` (đối tượng `user` ở trên).
 - **Lỗi:** `401 NOT_AUTHENTICATED` (thiếu header), `401 INVALID_TOKEN`, `401 TOKEN_EXPIRED`.
 
-### `GET /api/v1/users/search?phone={phone}&victim_id={victim_id}`
-Hỗ trợ UX: gõ SĐT là biết số đó của ai trước khi bấm thêm người thân. `victim_id` tùy chọn, dùng để biết người đó đã ở trong Vòng tròn tin cậy chưa. Luôn trả `200`, kể cả khi không tìm thấy.
+### `GET /api/v1/users/search?phone={phone}&victim_id={victim_id}&guardian_id={guardian_id}`
+Hỗ trợ UX: gõ SĐT là biết số đó của ai trước khi bấm thêm người thân. `victim_id` tùy chọn (luồng người được bảo vệ thêm người giám hộ); `guardian_id` tùy chọn (luồng người giám hộ tra cứu SĐT tài khoản `victim` sẵn có để gửi yêu cầu liên kết). Luôn trả `200`, kể cả khi không tìm thấy.
 - **Response `200 OK` (`UserSearchResponse`):**
 ```json
 {
@@ -150,11 +152,12 @@ Hỗ trợ UX: gõ SĐT là biết số đó của ai trước khi bấm thêm n
   "found": true,
   "user": { "user_id": "usr_nam_02", "name": "Anh Nam", "role": "guardian", "avatar": "/avatars/nam.png" },
   "can_add_as_guardian": false,
+  "can_link_as_victim": false,
   "already_in_circle": true,
   "hint": "Anh Nam đã ở trong Vòng tròn tin cậy"
 }
 ```
-- Chỉ trả tên, vai trò, avatar; không trả số dư hay số tài khoản. `can_add_as_guardian = true` khi số chưa có tài khoản (sẽ được tạo khi gọi `POST /family/members`) hoặc là tài khoản `guardian` chưa ở trong vòng tròn. `hint` là câu ngắn để hiện ngay dưới ô nhập.
+- Chỉ trả tên, vai trò, avatar; không trả số dư hay số tài khoản. `can_add_as_guardian = true` khi số chưa có tài khoản (sẽ được tạo khi gọi `POST /family/members`) hoặc là tài khoản `guardian` chưa ở trong vòng tròn. `can_link_as_victim = true` khi truyền `guardian_id` và tìm thấy tài khoản `victim` chưa liên kết. `hint` là câu ngắn để hiện ngay dưới ô nhập.
 
 ---
 
@@ -256,9 +259,19 @@ Tạo / mời thêm thành viên giám hộ vào Nhóm Gia đình (Trusted Circl
   "relationship": "Con gái"
 }
 ```
-- **Response `201 Created`:** Trả về đối tượng `FamilyLink` vừa tạo (`link_id`, `guardian_id`, `guardian_name`, `guardian_phone`, `relationship`, `privacy_mode: "alert_only"`, `status: "active"`).
-- SĐT chưa có tài khoản sẽ được tạo user vai trò `guardian`. `relationship` là quan hệ của người giám hộ với người được bảo vệ (VD "Con gái"); hệ thống suy ra `GuardianRelationship` để AI chọn giọng văn.
+- **Response `201 Created`:** Trả về đối tượng `FamilyLink` vừa tạo (`link_id`, `guardian_id`, `guardian_name`, `guardian_phone`, `relationship`, `privacy_mode: "alert_only"`, `status`).
+- SĐT chưa có tài khoản sẽ được tạo user vai trò `guardian` với `status: "active"`. Nếu SĐT đã có tài khoản `guardian` đã kích hoạt, liên kết tạo ở trạng thái `"invite_guardian"` chờ người giám hộ xác nhận. `relationship` là quan hệ của người giám hộ với người được bảo vệ (VD "Con gái"); hệ thống suy ra `GuardianRelationship` để AI chọn giọng văn.
 - **Lỗi:** `409 MEMBER_EXISTS`, `409 PHONE_IN_USE`, `403 ROLE_NOT_ALLOWED`, `404 LINK_NOT_FOUND` (khi xóa).
+
+### `POST /api/v1/family/members/{link_id}/request-unlink`
+Người được bảo vệ gửi yêu cầu gỡ người giám hộ khỏi Vòng tròn tin cậy (nếu là lời mời chờ hoặc tài khoản chưa kích hoạt sẽ xóa ngay; nếu đang `active`, chuyển sang `unlink_pending` và vẫn giữ bảo vệ giao dịch tới khi người giám hộ xác nhận).
+- **Request Body:** `{ "victim_id": "usr_minh_01" }`
+- **Response `200 OK`:** `{ "link_id", "status": "unlink_pending" | "deleted", "deleted": boolean, "message" }`.
+
+### `POST /api/v1/family/members/{link_id}/respond`
+Phản hồi lời mời liên kết 2 chiều (`invite_guardian` -> người giám hộ đồng ý/từ chối; `invite_victim` -> người được bảo vệ đồng ý/từ chối) hoặc xác nhận yêu cầu gỡ (`unlink_pending` -> người giám hộ đồng ý gỡ hay từ chối để giữ bảo vệ).
+- **Request Body:** `{ "actor_id": "usr_nam_02", "accept": true }`
+- **Response `200 OK`:** `{ "link_id", "status": "active" | "deleted", "deleted": boolean, "message" }`.
 
 ### `DELETE /api/v1/family/members/{link_id}`
 Gỡ bỏ một thành viên giám hộ khỏi Nhóm Gia đình (`Trusted Circle`).
@@ -308,11 +321,17 @@ Danh sách người thân mà người giám hộ đang bảo vệ (trang "Gia �
 - **Lỗi:** `403 ROLE_NOT_ALLOWED` (không phải `guardian`), `404 USER_NOT_FOUND`.
 
 ### `POST /api/v1/guardian/protected-members`
-Người giám hộ chủ động tạo tài khoản (hoặc liên kết SĐT có sẵn) cho người thân cần bảo vệ (`victim`).
+Người giám hộ chủ động tạo tài khoản mới cho người thân cần bảo vệ (`victim`).
 - **Request Body:** `{ "guardian_id": "usr_nam_02", "victim_name": "Bà Lan", "victim_phone": "0919 222 333", "birth_year": 1958, "relationship": "Con trai", "password": "matkhau123" }`
-- Tự động phân loại `age_group` theo `birth_year` và kích hoạt liên kết `FamilyLink`.
+- Tự động phân loại `age_group` theo `birth_year` và kích hoạt liên kết `FamilyLink` ở trạng thái `active` ngay lập tức.
 - **Response `201 Created`:** `ProtectedMember`.
 - **Lỗi:** `400 INVALID_PHONE`, `403 ROLE_NOT_ALLOWED`, `409 ROLE_MISMATCH`, `409 ALREADY_LINKED`.
+
+### `POST /api/v1/guardian/protected-members/link`
+Người giám hộ gửi yêu cầu liên kết qua SĐT tới tài khoản `victim` đã tồn tại (không cần tạo tài khoản mới; liên kết ở trạng thái `invite_victim` chờ người thân xác nhận qua `/family/members/{link_id}/respond`).
+- **Request Body:** `{ "guardian_id": "usr_nam_02", "victim_phone": "0901 234 567", "relationship": "Con trai" }`
+- **Response `201 Created`:** `ProtectedMember` (`status: "invite_victim"`).
+- **Lỗi:** `400 INVALID_PHONE`, `404 USER_NOT_FOUND`, `409 ROLE_MISMATCH`, `409 ALREADY_LINKED`.
 
 ### `GET /api/v1/guardian/alerts?guardian_id={guardian_id}`
 Lấy danh sách cảnh báo khẩn cấp dành cho Người giám hộ (Anh Nam).
@@ -425,7 +444,7 @@ Phân tích ảnh chụp màn hình tin nhắn Zalo/SMS, công văn giả, hoặ
 ## 7. Phân hệ 3: Fintech Fraud Ops Future Workspace
 
 ### `GET /api/v1/ops/incidents`
-Lấy Hàng đợi Ưu tiên Thông minh (AI-Triaged Incident Queue). Sắp xếp mặc định: case `flag_scam` lên đầu, tiếp theo theo `ai_risk_score` giảm dần; hỗ trợ lọc `?filter=all|active|auto_resolved`, tìm kiếm phía server `?q=...` và phân trang `?limit=50&offset=0`.
+Lấy Hàng đợi Ưu tiên Thông minh (AI-Triaged Incident Queue). Hỗ trợ lọc `?filter=all|active|auto_resolved`, sắp xếp `?sort=priority|newest|oldest|risk_desc` (mặc định `priority`: case `flag_scam` lên đầu, tiếp theo theo `ai_risk_score` giảm dần), tìm kiếm phía server `?q=...` và phân trang `?limit=50&offset=0`.
 - **Response `200 OK`:**
 ```json
 {
@@ -680,6 +699,7 @@ Danh sách `event` chuẩn:
 - `OPS_INCIDENT_ESCALATED`
 - `OPS_CONTAINMENT_EXECUTED`
 - `FAMILY_SCAM_ALERT_SHARED`
+- `FAMILY_LINK_UPDATED`
 - `DEMO_DATA_RESET`
 
 ---

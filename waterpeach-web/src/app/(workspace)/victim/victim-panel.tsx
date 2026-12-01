@@ -7,9 +7,18 @@ import { fmt, riskLabel, statusText, tacticLabel } from "../workspace-utils";
 import { CountdownBadge } from "../countdown-badge";
 import { WorkspaceMobileNav } from "../mobile-nav";
 import type { Persisted, ScamResult } from "../workspace-types";
-import type { AccountLookupResponse, AddMemberRequest, FamilyLink, UpdateSettingsRequest, UserSearchResponse } from "@/types/api";
+import type {
+  AccountLookupResponse,
+  AddMemberRequest,
+  FamilyLink,
+  TransactionDetail,
+  UpdateSettingsRequest,
+  UserSearchResponse,
+} from "@/types/api";
 import { request } from "@/lib/api-client";
 import {
+  AlertCircle,
+  Check,
   House,
   ArrowUpRight,
   ChevronDown,
@@ -31,6 +40,39 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+
+type WalletOption = {
+  id: string;
+  name: string;
+  code: string;
+  provider: string;
+  note: string;
+};
+
+const WALLET_OPTIONS: WalletOption[] = [
+  {
+    id: "wp_safe",
+    name: "Ví an toàn",
+    code: "•••• 0628",
+    provider: "Vietcombank",
+    note: "Được bảo vệ bởi waterpeach",
+  },
+  {
+    id: "vcb_linked",
+    name: "TK liên kết VCB",
+    code: "•••• 5678",
+    provider: "Vietcombank",
+    note: "Tài khoản thanh toán liên kết",
+  },
+  {
+    id: "family_budget",
+    name: "Quỹ chi tiêu gia đình",
+    code: "•••• 9921",
+    provider: "Techcombank",
+    note: "Kiểm soát ngưỡng chi tiêu an toàn",
+  },
+];
+
 type VictimProps = {
   data: Persisted;
   currentUserId: string;
@@ -49,6 +91,9 @@ type VictimProps = {
   setInActiveCall: (v: boolean) => void;
   busy: boolean;
   submitTransfer: (e: React.FormEvent<HTMLFormElement>) => void;
+  transferError: string;
+  lastTransferOutcome: TransactionDetail | null;
+  clearTransferFeedback: () => void;
   threshold: number;
   setThreshold: (value: number) => void;
   protect: boolean;
@@ -62,6 +107,7 @@ type VictimProps = {
   shareScam: () => void;
   addGuardian: (member: AddMemberRequest) => Promise<void>;
   removeGuardian: (linkId: string) => Promise<void>;
+  respondFamilyLink: (linkId: string, accept: boolean) => Promise<void>;
   saveProtectionSettings: (settings: UpdateSettingsRequest) => Promise<void>;
   circleMembers: FamilyLink[];
   toast: (v: string) => void;
@@ -94,9 +140,22 @@ export function VictimPanel(p: VictimProps) {
   const [screen, setScreen] = useState<
     "home" | "transfer" | "circle" | "security" | "profile"
   >("home");
+  const [selectedWalletId, setSelectedWalletId] = useState<string>("wp_safe");
+  const [walletPickerOpen, setWalletPickerOpen] = useState(false);
   const [showScam, setShowScam] = useState(false);
   const [search, setSearch] = useState("");
   const [profileSection, setProfileSection] = useState("");
+  const activeWallet =
+    WALLET_OPTIONS.find((item) => item.id === selectedWalletId) ?? WALLET_OPTIONS[0];
+  const incomingVictimInvites = p.circleMembers.filter(
+    (member) => member.status === "invite_victim",
+  );
+  const circleListMembers = p.circleMembers.filter(
+    (member) => member.status !== "invite_victim",
+  );
+  const activeProtectedCount = p.circleMembers.filter(
+    (member) => member.status === "active" || member.status === "unlink_pending",
+  ).length;
   return (
     <div className="victim-view">
       <WorkspaceMobileNav
@@ -200,22 +259,52 @@ export function VictimPanel(p: VictimProps) {
         <>
           <div className="bank-hero">
             <div className="bank-hero-top">
-              <span>
-                <span className="bank-logo">wp</span> Ví an toàn{" "}
+              <button
+                type="button"
+                className="wallet-trigger"
+                aria-expanded={walletPickerOpen}
+                aria-label="Chọn nguồn ví"
+                onClick={() => setWalletPickerOpen((open) => !open)}
+              >
+                <span className="bank-logo">wp</span> {activeWallet.name}{" "}
                 <ChevronDown size={14} />
-              </span>
+              </button>
               <span>
-                •••• 0628 <Wallet size={16} />
+                {activeWallet.code} <Wallet size={16} />
               </span>
             </div>
+            {walletPickerOpen && (
+              <div className="wallet-picker-sheet" role="listbox" aria-label="Danh sách ví khả dụng">
+                {WALLET_OPTIONS.map((wallet) => (
+                  <button
+                    key={wallet.id}
+                    type="button"
+                    role="option"
+                    aria-selected={wallet.id === activeWallet.id}
+                    className={`wallet-option ${wallet.id === activeWallet.id ? "is-selected" : ""}`}
+                    onClick={() => {
+                      setSelectedWalletId(wallet.id);
+                      setWalletPickerOpen(false);
+                      p.toast(`Đã chuyển sang ${wallet.name} (${wallet.code}).`);
+                    }}
+                  >
+                    <div>
+                      <b>{wallet.name}</b>
+                      <small>{wallet.provider} · {wallet.code}</small>
+                    </div>
+                    {wallet.id === activeWallet.id && <Check size={15} />}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="balance-label">SỐ DƯ KHẢ DỤNG</div>
             <div className="balance">{fmt(p.data.balance)}</div>
             <div className="bank-hero-bottom">
               <span>
-                <ShieldCheck size={15} /> Được bảo vệ bởi waterpeach
+                <ShieldCheck size={15} /> {activeWallet.note}
               </span>
               <span>
-                Vietcombank <span className="bank-symbol">◉</span>
+                {activeWallet.provider} <span className="bank-symbol">◉</span>
               </span>
             </div>
             <div className="hero-orb orb-one" />
@@ -327,6 +416,37 @@ export function VictimPanel(p: VictimProps) {
                 </div>
               ))}
           </div>
+          {incomingVictimInvites.length > 0 && (
+            <div className="consent-invite-banner">
+              <b>
+                <Users size={16} /> {incomingVictimInvites.length} lời mời bảo vệ cần bác xác nhận
+              </b>
+              {incomingVictimInvites.map((invite) => (
+                <div className="consent-request-card" key={invite.link_id}>
+                  <div>
+                    <b>{invite.guardian_name} ({invite.relationship})</b>
+                    <small>SĐT {invite.guardian_phone} muốn đồng hành bảo vệ tài khoản của bác.</small>
+                  </div>
+                  <div className="consent-actions">
+                    <button
+                      type="button"
+                      className="consent-accept-btn"
+                      onClick={() => void p.respondFamilyLink(invite.link_id, true)}
+                    >
+                      Đồng ý
+                    </button>
+                    <button
+                      type="button"
+                      className="consent-reject-btn"
+                      onClick={() => void p.respondFamilyLink(invite.link_id, false)}
+                    >
+                      Từ chối
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="safe-card">
             <span className="safe-icon">
               <ShieldCheck size={20} />
@@ -334,8 +454,7 @@ export function VictimPanel(p: VictimProps) {
             <div>
               <b>Gia đình luôn bên bác</b>
               <p>
-                {p.data.guardians.length} người thân đang trong Vòng tròn tin
-                cậy
+                {activeProtectedCount} người thân đang trong Vòng tròn tin cậy
               </p>
             </div>
             <button
@@ -348,7 +467,14 @@ export function VictimPanel(p: VictimProps) {
         </>
       )}
       {/* Màn hình tạo giao dịch chuyển tiền. */}
-      {screen === "transfer" && <TransferCard {...p} />}
+      {screen === "transfer" && (
+        <TransferCard
+          {...p}
+          selectedWallet={activeWallet}
+          onSelectWallet={(walletId) => setSelectedWalletId(walletId)}
+          onGoHome={() => setScreen("home")}
+        />
+      )}
       {/* Danh sách người thân tin cậy và thao tác liên kết người thân. */}
       {screen === "circle" && (
         <div className="white-card circle-page">
@@ -357,23 +483,63 @@ export function VictimPanel(p: VictimProps) {
               <h2>Vòng tròn tin cậy</h2>
               <p>Chỉ nhận cảnh báo giao dịch cần kiểm tra</p>
             </div>
-          <span className="count-pill">{p.circleMembers.length} / 3</span>
+          <span className="count-pill">{activeProtectedCount} / 3</span>
           </div>
-          {p.circleMembers.length ? p.circleMembers.map((member, i) => (
+          {incomingVictimInvites.length > 0 && (
+            <div className="consent-invite-banner">
+              <b>Lời mời kết nối từ người thân</b>
+              {incomingVictimInvites.map((invite) => (
+                <div className="consent-request-card" key={invite.link_id}>
+                  <div>
+                    <b>{invite.guardian_name} · {invite.relationship}</b>
+                    <small>SĐT {invite.guardian_phone} · Chỉ xem cảnh báo bất thường</small>
+                  </div>
+                  <div className="consent-actions">
+                    <button
+                      type="button"
+                      className="consent-accept-btn"
+                      onClick={() => void p.respondFamilyLink(invite.link_id, true)}
+                    >
+                      Đồng ý kết nối
+                    </button>
+                    <button
+                      type="button"
+                      className="consent-reject-btn"
+                      onClick={() => void p.respondFamilyLink(invite.link_id, false)}
+                    >
+                      Từ chối
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {circleListMembers.length ? circleListMembers.map((member, i) => (
             <div className="member-row" key={member.link_id}>
               <span className={`member-avatar m${i}`}>
                 {member.guardian_name.slice(0, 1)}
               </span>
               <div>
                 <b>{member.guardian_name} · {member.relationship}</b>
-                <small>Đã liên kết · Chỉ xem cảnh báo</small>
+                <small>
+                  {member.status === "invite_guardian"
+                    ? "Đang chờ người thân chấp nhận lời mời"
+                    : member.status === "unlink_pending"
+                      ? "Đang chờ người thân xác nhận gỡ · Vẫn đang bảo vệ"
+                      : "Đã liên kết · Chỉ xem cảnh báo"}
+                </small>
               </div>
-              <button
-                className="remove-btn"
-                onClick={() => void p.removeGuardian(member.link_id)}
-              >
-                Gỡ
-              </button>
+              {member.status === "unlink_pending" ? (
+                <span className="link-status-pill is-pending">Chờ xác nhận</span>
+              ) : (
+                <button
+                  type="button"
+                  className="remove-btn"
+                  onClick={() => void p.removeGuardian(member.link_id)}
+                >
+                  {member.status === "invite_guardian" ? "Hủy mời" : "Yêu cầu gỡ"}
+                </button>
+              )}
             </div>
           )) : <div className="ops-empty-state">Chưa có người thân trong vòng tròn tin cậy.</div>}
           <form className="trusted-circle-invite" onSubmit={(event) => { event.preventDefault(); if (!memberName.trim() || !memberPhone.trim() || !relationship.trim()) return; void p.addGuardian({ victim_id: p.currentUserId, guardian_name: memberName.trim(), guardian_phone: memberPhone.replace(/\s/g, ""), relationship: relationship.trim() }).then(() => { setMemberName(""); setMemberPhone(""); setRelationship(""); setPhoneSearchHint(""); }); }}>
@@ -460,7 +626,13 @@ export function VictimPanel(p: VictimProps) {
   );
 }
 // Thẻ biểu mẫu chuyển tiền và kết quả kiểm tra giao dịch.
-function TransferCard(p: VictimProps) {
+function TransferCard(
+  p: VictimProps & {
+    selectedWallet: WalletOption;
+    onSelectWallet: (walletId: string) => void;
+    onGoHome: () => void;
+  },
+) {
   const [lookup, setLookup] = useState<AccountLookupResponse | null>(null);
   const [lookupMessage, setLookupMessage] = useState("");
   async function lookupAccount() {
@@ -486,17 +658,80 @@ function TransferCard(p: VictimProps) {
           <ShieldCheck size={14} /> Bảo vệ bật
         </span>
       </div>
+      <div className="transfer-wallet-bar">
+        <label className="field-label transfer-wallet-select">
+          Nguồn tiền chuyển
+          <select
+            value={p.selectedWallet.id}
+            onChange={(event) => p.onSelectWallet(event.target.value)}
+          >
+            {WALLET_OPTIONS.map((wallet) => (
+              <option key={wallet.id} value={wallet.id}>
+                {wallet.name} ({wallet.code}) · {wallet.provider}
+              </option>
+            ))}
+          </select>
+        </label>
+        <small>Số dư khả dụng: <b>{fmt(p.data.balance)}</b></small>
+      </div>
+      {p.lastTransferOutcome && (
+        <div
+          className={`transfer-result-card ${p.lastTransferOutcome.status}`}
+          role="status"
+        >
+          <div className="transfer-result-head">
+            <b>
+              {p.lastTransferOutcome.status === "cooling_off"
+                ? "Giao dịch đang tạm giữ để xác minh"
+                : p.lastTransferOutcome.status === "blocked"
+                  ? "Giao dịch đã bị chặn bảo vệ"
+                  : "Chuyển tiền thành công"}
+            </b>
+            <span>{fmt(p.lastTransferOutcome.amount)}</span>
+          </div>
+          <p>{p.lastTransferOutcome.ai_analysis.reasoning_for_victim}</p>
+          {p.lastTransferOutcome.status === "cooling_off" && (
+            <CountdownBadge expiresAt={p.lastTransferOutcome.cooling_off_expires_at} />
+          )}
+          <div className="transfer-result-actions">
+            <button type="button" className="secondary-btn" onClick={p.onGoHome}>
+              Về lịch sử giao dịch
+            </button>
+            <button
+              type="button"
+              className="text-btn"
+              onClick={p.clearTransferFeedback}
+            >
+              Đóng thông báo
+            </button>
+          </div>
+        </div>
+      )}
       <form onSubmit={p.submitTransfer}>
+        {p.transferError && (
+          <div className="transfer-error-banner" role="alert">
+            <AlertCircle size={16} />
+            <span>{p.transferError}</span>
+          </div>
+        )}
         <label className="field-label">
           Tài khoản người nhận
           <input
             required
+            minLength={4}
+            maxLength={32}
             value={p.account}
-            onChange={(e) => { p.setAccount(e.target.value); p.setRecipientName(""); setLookup(null); setLookupMessage(""); }}
-            placeholder="Nhập số tài khoản"
+            onChange={(e) => {
+              p.setAccount(e.target.value);
+              p.setRecipientName("");
+              setLookup(null);
+              setLookupMessage("");
+              if (p.transferError) p.clearTransferFeedback();
+            }}
+            placeholder="Nhập số tài khoản (từ 4 số trở lên)"
             inputMode="numeric"
           />
-          <small>Nhập số tài khoản ngân hàng nhận</small>
+          <small>Nhập ít nhất 4 chữ số tài khoản ngân hàng nhận</small>
           <button type="button" className="login-quick-toggle" onClick={() => void lookupAccount()}>Tra cứu người nhận</button>
           {lookupMessage && <small role="status">{lookupMessage}{lookup ? ` · ${lookup.account_holder_name}` : ""}</small>}
         </label>
@@ -505,7 +740,10 @@ function TransferCard(p: VictimProps) {
           <select
             required
             value={p.bank}
-            onChange={(event) => p.setBank(event.target.value)}
+            onChange={(event) => {
+              p.setBank(event.target.value);
+              if (p.transferError) p.clearTransferFeedback();
+            }}
           >
             <option value="" disabled>
               Chọn ngân hàng
@@ -521,7 +759,10 @@ function TransferCard(p: VictimProps) {
           <input
             required
             value={p.amount}
-            onChange={(e) => p.setAmount(e.target.value.replace(/[^\d]/g, ""))}
+            onChange={(e) => {
+              p.setAmount(e.target.value.replace(/[^\d]/g, ""));
+              if (p.transferError) p.clearTransferFeedback();
+            }}
             placeholder="0 ₫"
             inputMode="numeric"
           />
@@ -538,13 +779,13 @@ function TransferCard(p: VictimProps) {
             rows={2}
           />
         </label>
-        <label className="remember-option">
+        <label className="remember-option transfer-call-check">
           <input
             type="checkbox"
             checked={p.inActiveCall}
             onChange={(e) => p.setInActiveCall(e.target.checked)}
-          />{" "}
-          Đang nghe điện thoại trong lúc chuyển
+          />
+          <span>Đang nghe điện thoại trong lúc chuyển</span>
         </label>
         <div className="transfer-tip">
           <Shield size={17} />
@@ -555,7 +796,7 @@ function TransferCard(p: VictimProps) {
             </small>
           </span>
         </div>
-        <button className="primary-btn" disabled={p.busy}>
+        <button className="primary-btn" type="submit" disabled={p.busy}>
           {p.busy ? <span className="spinner" /> : <ShieldCheck size={18} />}{" "}
           {p.busy ? "Đang kiểm tra giao dịch…" : "Kiểm tra & tiếp tục"}
         </button>

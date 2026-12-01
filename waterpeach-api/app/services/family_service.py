@@ -17,19 +17,23 @@ from app.models import FamilyLink, ScamReport, Transaction, User, ensure_utc, ne
 from app.schemas.ai import GuardianDecision, GuardianRelationship, TransactionStatus, VictimAgeGroup
 from app.schemas.auth import (
     AddProtectedMemberRequest,
+    LinkExistingProtectedMemberRequest,
     ProtectedMember,
     ProtectedMembersResponse,
 )
-from app.schemas.common import OpsDecision, UserRole
+from app.schemas.common import FamilyLinkStatus, OpsDecision, UserRole
 from app.schemas.family import (
     AddMemberRequest,
     DeleteMemberResponse,
+    FamilyLinkActionResponse,
     FamilyLinkOut,
     GuardianAlert,
     GuardianAlertsResponse,
     GuardianDecisionRequest,
     GuardianDecisionResponse,
     ProtectionSettings,
+    RequestUnlinkPayload,
+    RespondFamilyLinkRequest,
     SafetyFeedItem,
     SafetyFeedResponse,
     TrustedCircleResponse,
@@ -67,6 +71,20 @@ def _link_out(link: FamilyLink) -> FamilyLinkOut:
         guardian_phone=link.guardian.phone,
         relationship=link.relationship,
         privacy_mode=link.privacy_mode,
+        status=FamilyLinkStatus(link.status),
+    )
+
+
+def _publish_link_event(link: FamilyLink, status_value: str) -> None:
+    get_event_bus().publish(
+        EventType.FAMILY_LINK_UPDATED,
+        {
+            "link_id": link.id,
+            "victim_id": link.victim_id,
+            "guardian_id": link.guardian_id,
+            "status": status_value,
+        },
+        [UserRole.VICTIM, UserRole.GUARDIAN],
     )
 
 
@@ -89,7 +107,12 @@ async def _get_guardian(db: AsyncSession, guardian_id: str) -> User:
 
 async def get_trusted_circle(db: AsyncSession, victim_id: str) -> TrustedCircleResponse:
     victim = await _get_victim(db, victim_id)
-    links = await transaction_service.active_links_for_victim(db, victim_id)
+    rows = await db.scalars(
+        select(FamilyLink)
+        .where(FamilyLink.victim_id == victim_id)
+        .order_by(FamilyLink.created_at)
+    )
+    links = list(rows.unique().all())
     return TrustedCircleResponse(
         victim_id=victim.id,
         victim_name=victim.name,
@@ -104,27 +127,37 @@ async def get_trusted_circle(db: AsyncSession, victim_id: str) -> TrustedCircleR
 
 async def add_member(db: AsyncSession, req: AddMemberRequest) -> FamilyLinkOut:
     victim = await _get_victim(db, req.victim_id)
-    guardian = await db.scalar(select(User).where(User.phone == req.guardian_phone))
+    phone = auth_service.normalize_phone(req.guardian_phone)
+    guardian = await db.scalar(select(User).where(User.phone == phone))
+    requires_acceptance = False
     if guardian is None:
         guardian = User(
             id=new_id("usr"),
             name=req.guardian_name,
             role=UserRole.GUARDIAN.value,
-            phone=req.guardian_phone,
+            phone=phone,
             age_group="26_55_adult",
         )
         db.add(guardian)
     elif guardian.role != UserRole.GUARDIAN.value:
         raise conflict("PHONE_IN_USE", "This phone number belongs to a non-guardian account")
+    else:
+        requires_acceptance = guardian.password_hash is not None
     if guardian.id == victim.id:
         raise conflict("PHONE_IN_USE", "A member cannot guard themselves")
 
+    link_status = (
+        FamilyLinkStatus.INVITE_GUARDIAN.value
+        if requires_acceptance
+        else FamilyLinkStatus.ACTIVE.value
+    )
     link = FamilyLink(
         id=new_id("lnk"),
         victim_id=victim.id,
         guardian_id=guardian.id,
         relationship=req.relationship,
         guardian_relationship=infer_guardian_relationship(req.relationship).value,
+        status=link_status,
     )
     link.guardian = guardian
     link.victim = victim
@@ -134,6 +167,7 @@ async def add_member(db: AsyncSession, req: AddMemberRequest) -> FamilyLinkOut:
     except IntegrityError as exc:
         await db.rollback()
         raise conflict("MEMBER_EXISTS", "Guardian is already in this Trusted Circle") from exc
+    _publish_link_event(link, link.status)
     return _link_out(link)
 
 
@@ -144,6 +178,123 @@ async def remove_member(db: AsyncSession, link_id: str) -> DeleteMemberResponse:
     await db.delete(link)
     await db.commit()
     return DeleteMemberResponse(deleted=True, link_id=link_id)
+
+
+async def request_unlink(
+    db: AsyncSession, link_id: str, req: RequestUnlinkPayload
+) -> FamilyLinkActionResponse:
+    """Victim requests to remove a guardian; active registered guardians must confirm."""
+    link = await db.get(FamilyLink, link_id)
+    if link is None:
+        raise not_found("LINK_NOT_FOUND", "Không tìm thấy liên kết người thân")
+    if link.victim_id != req.victim_id:
+        raise forbidden("FORBIDDEN", "Bạn không có quyền thao tác trên liên kết này")
+
+    if link.status in (
+        FamilyLinkStatus.INVITE_GUARDIAN.value,
+        FamilyLinkStatus.INVITE_VICTIM.value,
+    ) or link.guardian.password_hash is None:
+        await db.delete(link)
+        await db.commit()
+        _publish_link_event(link, "deleted")
+        return FamilyLinkActionResponse(
+            link_id=link_id,
+            status="deleted",
+            deleted=True,
+            message="Đã hủy lời mời liên kết.",
+        )
+
+    if link.status == FamilyLinkStatus.ACTIVE.value:
+        link.status = FamilyLinkStatus.UNLINK_PENDING.value
+        await db.commit()
+        _publish_link_event(link, link.status)
+
+    return FamilyLinkActionResponse(
+        link_id=link_id,
+        status=FamilyLinkStatus.UNLINK_PENDING.value,
+        deleted=False,
+        message="Đã gửi yêu cầu gỡ tới người thân để xác nhận an toàn.",
+    )
+
+
+async def respond_link(
+    db: AsyncSession, link_id: str, req: RespondFamilyLinkRequest
+) -> FamilyLinkActionResponse:
+    """Accept or reject a pending invite or unlink confirmation request."""
+    link = await db.get(FamilyLink, link_id)
+    if link is None:
+        raise not_found("LINK_NOT_FOUND", "Không tìm thấy liên kết người thân")
+
+    if link.status == FamilyLinkStatus.INVITE_GUARDIAN.value:
+        if req.actor_id != link.guardian_id:
+            raise forbidden("FORBIDDEN", "Chỉ người thân được mời mới có thể phản hồi")
+        if req.accept:
+            link.status = FamilyLinkStatus.ACTIVE.value
+            await db.commit()
+            _publish_link_event(link, link.status)
+            return FamilyLinkActionResponse(
+                link_id=link_id,
+                status=FamilyLinkStatus.ACTIVE.value,
+                deleted=False,
+                message="Đã chấp nhận lời mời bảo vệ người thân.",
+            )
+        await db.delete(link)
+        await db.commit()
+        _publish_link_event(link, "deleted")
+        return FamilyLinkActionResponse(
+            link_id=link_id,
+            status="deleted",
+            deleted=True,
+            message="Đã từ chối lời mời kết nối.",
+        )
+
+    if link.status == FamilyLinkStatus.INVITE_VICTIM.value:
+        if req.actor_id != link.victim_id:
+            raise forbidden("FORBIDDEN", "Chỉ người được bảo vệ mới có thể phản hồi lời mời này")
+        if req.accept:
+            link.status = FamilyLinkStatus.ACTIVE.value
+            await db.commit()
+            _publish_link_event(link, link.status)
+            return FamilyLinkActionResponse(
+                link_id=link_id,
+                status=FamilyLinkStatus.ACTIVE.value,
+                deleted=False,
+                message="Đã đồng ý kết nối với người thân vào Vòng tròn tin cậy.",
+            )
+        await db.delete(link)
+        await db.commit()
+        _publish_link_event(link, "deleted")
+        return FamilyLinkActionResponse(
+            link_id=link_id,
+            status="deleted",
+            deleted=True,
+            message="Đã từ chối lời mời liên kết.",
+        )
+
+    if link.status == FamilyLinkStatus.UNLINK_PENDING.value:
+        if req.actor_id != link.guardian_id:
+            raise forbidden("FORBIDDEN", "Chỉ người giám hộ mới có thể xác nhận yêu cầu gỡ")
+        if req.accept:
+            await db.delete(link)
+            await db.commit()
+            _publish_link_event(link, "deleted")
+            return FamilyLinkActionResponse(
+                link_id=link_id,
+                status="deleted",
+                deleted=True,
+                message="Đã xác nhận gỡ liên kết bảo vệ.",
+            )
+        link.status = FamilyLinkStatus.ACTIVE.value
+        await db.commit()
+        _publish_link_event(link, link.status)
+        return FamilyLinkActionResponse(
+            link_id=link_id,
+            status=FamilyLinkStatus.ACTIVE.value,
+            deleted=False,
+            message="Đã từ chối yêu cầu gỡ để tiếp tục bảo vệ người thân.",
+        )
+
+    raise conflict("LINK_NOT_PENDING", "Liên kết này không có yêu cầu chờ xác nhận")
 
 
 async def update_settings(db: AsyncSession, req: UpdateSettingsRequest) -> ProtectionSettings:
@@ -166,9 +317,11 @@ async def update_settings(db: AsyncSession, req: UpdateSettingsRequest) -> Prote
 
 
 async def _guardian_links(db: AsyncSession, guardian_id: str) -> list[FamilyLink]:
+    """Protective links (active + unlink_pending so alerts keep firing until confirmed)."""
     rows = await db.scalars(
         select(FamilyLink).where(
-            FamilyLink.guardian_id == guardian_id, FamilyLink.status == "active"
+            FamilyLink.guardian_id == guardian_id,
+            FamilyLink.status.in_(transaction_service.ACTIVE_PROTECTIVE_LINK_STATUSES),
         )
     )
     return list(rows.unique().all())
@@ -177,14 +330,21 @@ async def _guardian_links(db: AsyncSession, guardian_id: str) -> list[FamilyLink
 async def get_protected_members(db: AsyncSession, guardian_id: str) -> ProtectedMembersResponse:
     """People this guardian protects (Privacy-First: no balance, no transaction history)."""
     guardian = await _get_guardian(db, guardian_id)
-    links = await _guardian_links(db, guardian_id)
-    victim_ids = [link.victim_id for link in links]
+    rows_links = await db.scalars(
+        select(FamilyLink).where(FamilyLink.guardian_id == guardian_id)
+    )
+    links = list(rows_links.unique().all())
+    active_victim_ids = [
+        link.victim_id
+        for link in links
+        if link.status in transaction_service.ACTIVE_PROTECTIVE_LINK_STATUSES
+    ]
     pending: dict[str, int] = {}
-    if victim_ids:
+    if active_victim_ids:
         rows = await db.execute(
             select(Transaction.sender_id, func.count())
             .where(
-                Transaction.sender_id.in_(victim_ids),
+                Transaction.sender_id.in_(active_victim_ids),
                 Transaction.status == TransactionStatus.COOLING_OFF.value,
             )
             .group_by(Transaction.sender_id)
@@ -202,11 +362,75 @@ async def get_protected_members(db: AsyncSession, guardian_id: str) -> Protected
                 age_group=VictimAgeGroup(link.victim.age_group),
                 avatar=link.victim.avatar,
                 status=link.status,
-                pending_alerts=pending.get(link.victim_id, 0),
+                pending_alerts=(
+                    pending.get(link.victim_id, 0)
+                    if link.status in transaction_service.ACTIVE_PROTECTIVE_LINK_STATUSES
+                    else 0
+                ),
                 linked_at=link.created_at,
             )
             for link in sorted(links, key=lambda item: item.created_at)
         ],
+    )
+
+
+async def link_existing_protected_member(
+    db: AsyncSession, req: LinkExistingProtectedMemberRequest
+) -> ProtectedMember:
+    """Guardian looks up an existing ``victim`` by phone and sends a consent invitation."""
+    guardian = await _get_guardian(db, req.guardian_id)
+    phone = auth_service.normalize_phone(req.victim_phone)
+    if not auth_service.is_valid_phone(phone):
+        raise bad_request("INVALID_PHONE", "Số điện thoại người thân không hợp lệ")
+
+    victim = await db.scalar(select(User).where(User.phone == phone))
+    if victim is None:
+        raise not_found(
+            "USER_NOT_FOUND",
+            "Không tìm thấy tài khoản với số điện thoại này. Hãy tạo tài khoản mới cho người thân.",
+        )
+    if victim.id == guardian.id:
+        raise conflict("PHONE_IN_USE", "Bạn không thể tự liên kết với chính mình")
+    if victim.role != UserRole.VICTIM.value:
+        raise conflict(
+            "ROLE_MISMATCH",
+            "Số điện thoại này không phải tài khoản Người được bảo vệ",
+        )
+
+    existing_link = await db.scalar(
+        select(FamilyLink).where(
+            FamilyLink.victim_id == victim.id,
+            FamilyLink.guardian_id == guardian.id,
+        )
+    )
+    if existing_link is not None:
+        raise conflict("ALREADY_LINKED", "Người thân này đã được liên kết hoặc đang chờ xác nhận")
+
+    link = FamilyLink(
+        id=new_id("lnk"),
+        victim_id=victim.id,
+        guardian_id=guardian.id,
+        relationship=req.relationship.strip(),
+        guardian_relationship=infer_guardian_relationship(req.relationship).value,
+        status=FamilyLinkStatus.INVITE_VICTIM.value,
+    )
+    link.victim = victim
+    link.guardian = guardian
+    db.add(link)
+    await db.commit()
+    await db.refresh(link)
+    _publish_link_event(link, link.status)
+
+    return ProtectedMember(
+        link_id=link.id,
+        victim_id=victim.id,
+        victim_name=victim.name,
+        relationship=link.relationship,
+        age_group=VictimAgeGroup(victim.age_group),
+        avatar=victim.avatar,
+        status=link.status,
+        pending_alerts=0,
+        linked_at=link.created_at,
     )
 
 

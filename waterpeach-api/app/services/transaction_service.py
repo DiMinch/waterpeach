@@ -98,10 +98,16 @@ async def get_transaction(
     return tx
 
 
+ACTIVE_PROTECTIVE_LINK_STATUSES = ("active", "unlink_pending")
+
+
 async def active_links_for_victim(db: AsyncSession, victim_id: str) -> list[FamilyLink]:
     rows = await db.scalars(
         select(FamilyLink)
-        .where(FamilyLink.victim_id == victim_id, FamilyLink.status == "active")
+        .where(
+            FamilyLink.victim_id == victim_id,
+            FamilyLink.status.in_(ACTIVE_PROTECTIVE_LINK_STATUSES),
+        )
         .order_by(FamilyLink.created_at)
     )
     return list(rows.unique().all())

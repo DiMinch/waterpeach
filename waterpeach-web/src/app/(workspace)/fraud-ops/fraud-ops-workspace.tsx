@@ -32,6 +32,7 @@ import type {
   Incident,
   IncidentQueueResponse,
   IncidentBrief,
+  IncidentSort,
   OpsAction,
   OpsActionResponse,
   OpsCopilotBrief,
@@ -58,6 +59,17 @@ const actionText = (action: string) =>
       : action === "hold_and_call_customer"
         ? "Tiếp tục tạm giữ và gọi xác minh khách hàng"
         : "Tiếp tục xem xét vụ việc";
+const ageGroupLabel = (ageGroup?: string) =>
+  ageGroup === "55_plus_senior"
+    ? "Trên 55 tuổi"
+    : ageGroup === "26_55_adult"
+      ? "26–55 tuổi"
+      : ageGroup === "18_25_student"
+        ? "18–25 tuổi"
+        : ageGroup === "under_18"
+          ? "Dưới 18 tuổi"
+          : (ageGroup ?? "Khách hàng");
+
 const scamPatternText = (pattern: string) =>
   (
     ({
@@ -209,6 +221,7 @@ export function FraudOpsWorkspace({
   const [copilotMessages, setCopilotMessages] = useState<CopilotMessage[]>([]);
   const chatLogRef = useRef<HTMLDivElement>(null);
   const [riskFilter, setRiskFilter] = useState("all");
+  const [queueSort, setQueueSort] = useState<IncidentSort>("priority");
   const [incidentBrief, setIncidentBrief] = useState<IncidentBrief | null>(
     null,
   );
@@ -264,13 +277,30 @@ export function FraudOpsWorkspace({
             ? tx.score >= 35 && tx.score < 60
             : tx.score < 35),
   );
+  const sortedFiltered = [...filtered].sort((a, b) => {
+    const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    if (queueSort === "newest") {
+      return timeB - timeA || b.score - a.score;
+    }
+    if (queueSort === "oldest") {
+      return timeA - timeB || b.score - a.score;
+    }
+    if (queueSort === "risk_desc") {
+      return b.score - a.score || timeB - timeA;
+    }
+    const aFlag = a.decision === "flag_scam" ? 0 : 1;
+    const bFlag = b.decision === "flag_scam" ? 0 : 1;
+    if (aFlag !== bFlag) return aFlag - bFlag;
+    return b.score - a.score || timeB - timeA;
+  });
   const totalQueuePages = Math.max(
     1,
-    Math.ceil(filtered.length / QUEUE_PAGE_SIZE),
+    Math.ceil(sortedFiltered.length / QUEUE_PAGE_SIZE),
   );
   const safeQueuePage = Math.min(queuePage, totalQueuePages);
   const queueStartIndex = (safeQueuePage - 1) * QUEUE_PAGE_SIZE;
-  const paginatedIncidents = filtered.slice(
+  const paginatedIncidents = sortedFiltered.slice(
     queueStartIndex,
     queueStartIndex + QUEUE_PAGE_SIZE,
   );
@@ -2027,7 +2057,7 @@ export function FraudOpsWorkspace({
                   <div>
                     <h2>Hàng đợi ưu tiên</h2>
                   </div>
-                  <span className="queue-count">{filtered.length} VỤ VIỆC</span>
+                  <span className="queue-count">{sortedFiltered.length} VỤ VIỆC</span>
                 </div>
                 <div className="queue-tools">
                   <div
@@ -2065,6 +2095,19 @@ export function FraudOpsWorkspace({
                     <option value="medium">Trung bình</option>
                     <option value="low">Thấp</option>
                   </select>
+                  <select
+                    aria-label="Sắp xếp vụ việc"
+                    value={queueSort}
+                    onChange={(event) => {
+                      setQueueSort(event.target.value as IncidentSort);
+                      setQueuePage(1);
+                    }}
+                  >
+                    <option value="priority">Ưu tiên xử lý</option>
+                    <option value="newest">Ngày mới nhất</option>
+                    <option value="oldest">Ngày cũ nhất</option>
+                    <option value="risk_desc">Điểm rủi ro cao → thấp</option>
+                  </select>
                   <label className="search-box">
                     <Search size={15} />
                     <input
@@ -2079,36 +2122,55 @@ export function FraudOpsWorkspace({
                 </div>
               </div>
               <div className="incident-list">
-                {paginatedIncidents.map((tx) => (
-                  <button
-                    key={tx.id}
-                    className={`incident-row ${selected?.id === tx.id ? "chosen" : ""}`}
-                    onClick={() => choose(tx.id)}
-                  >
-                    <span
-                      className={`incident-severity ${tx.score > 85 ? "sev-critical" : tx.score > 60 ? "sev-high" : "sev-low"}`}
-                    >
-                      {tx.score}
-                    </span>
-                    <span className="incident-info">
-                      <b>{tx.recipient}</b>
-                      <small>
-                        {tx.id} · {tx.senderName} · {tx.created}
-                      </small>
-                      <span className="incident-reason">
-                        {tx.note || "Chuyển khoản người nhận mới"}
-                      </span>
-                    </span>
-                    <span className="incident-tail">
-                      <b>{fmt(tx.amount)}</b>
-                      <small className={tx.status}>
-                        {statusText(tx.status)}
-                      </small>
-                      <ChevronDown size={14} />
-                    </span>
-                  </button>
-                ))}
-                {filtered.length === 0 && (
+                {paginatedIncidents.map((tx, idx) => {
+                  const dateLabel = tx.createdDate ?? tx.created.split(" · ")[0] ?? "";
+                  const prevDate =
+                    idx > 0
+                      ? paginatedIncidents[idx - 1].createdDate ??
+                        paginatedIncidents[idx - 1].created.split(" · ")[0] ??
+                        ""
+                      : "";
+                  const showDateHeader =
+                    (queueSort === "newest" || queueSort === "oldest") &&
+                    Boolean(dateLabel) &&
+                    dateLabel !== prevDate;
+                  return (
+                    <div key={tx.id}>
+                      {showDateHeader && (
+                        <div className="queue-date-divider">
+                          <span>Ngày {dateLabel}</span>
+                        </div>
+                      )}
+                      <button
+                        className={`incident-row ${selected?.id === tx.id ? "chosen" : ""}`}
+                        onClick={() => choose(tx.id)}
+                      >
+                        <span
+                          className={`incident-severity ${tx.score > 85 ? "sev-critical" : tx.score > 60 ? "sev-high" : "sev-low"}`}
+                        >
+                          {tx.score}
+                        </span>
+                        <span className="incident-info">
+                          <b>{tx.recipient}</b>
+                          <small>
+                            {tx.id} · {tx.senderName} · {tx.created}
+                          </small>
+                          <span className="incident-reason">
+                            {tx.note || "Chuyển khoản người nhận mới"}
+                          </span>
+                        </span>
+                        <span className="incident-tail">
+                          <b>{fmt(tx.amount)}</b>
+                          <small className={tx.status}>
+                            {statusText(tx.status)}
+                          </small>
+                          <ChevronDown size={14} />
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+                {sortedFiltered.length === 0 && (
                   <div className="queue-empty">
                     Không tìm thấy vụ việc phù hợp.
                   </div>
@@ -2117,8 +2179,8 @@ export function FraudOpsWorkspace({
               <div className="queue-footer">
                 <span>
                   <span className="live-dot" />{" "}
-                  {filtered.length > 0
-                    ? `Hiển thị ${queueStartIndex + 1}–${Math.min(queueStartIndex + QUEUE_PAGE_SIZE, filtered.length)} / ${filtered.length} vụ việc`
+                  {sortedFiltered.length > 0
+                    ? `Hiển thị ${queueStartIndex + 1}–${Math.min(queueStartIndex + QUEUE_PAGE_SIZE, sortedFiltered.length)} / ${sortedFiltered.length} vụ việc`
                     : "Không có vụ việc phù hợp"}
                 </span>
                 <div className="ops-queue-pagination">
@@ -2143,7 +2205,7 @@ export function FraudOpsWorkspace({
                   >
                     Sau
                   </button>
-                  {(query || filter !== "all" || riskFilter !== "all") && (
+                  {(query || filter !== "all" || riskFilter !== "all" || queueSort !== "priority") && (
                     <button
                       type="button"
                       className="ops-clear-filter-btn"
@@ -2151,6 +2213,7 @@ export function FraudOpsWorkspace({
                         setQuery("");
                         setFilter("all");
                         setRiskFilter("all");
+                        setQueueSort("priority");
                         setQueuePage(1);
                       }}
                     >
@@ -2160,54 +2223,57 @@ export function FraudOpsWorkspace({
                 </div>
               </div>
             </section>
-            {/* Hồ sơ chi tiết: phân tích AI, diễn biến, bằng chứng và hành động chặn. */}
+            {/* Hồ sơ chi tiết: tiêu đề & tab cố định, nội dung cuộn mượt bên dưới. */}
             <section className="case-panel" id="ops-case">
               {selected ? (
                 <>
-                  <div className="case-title">
-                    <div>
-                      <span className="case-label">
-                        <Sparkles size={13} /> TÓM TẮT VỤ VIỆC BẰNG AI
-                      </span>
-                      <h2>{selected?.recipient ?? "Chưa chọn vụ việc"}</h2>
-                      <p>
-                        {selected?.id} · {selected?.created} · {selected?.senderName}, {selected?.ageGroup}
-                      </p>
+                  <div className="case-sticky-header">
+                    <div className="case-title">
+                      <div>
+                        <span className="case-label">
+                          <Sparkles size={13} /> TÓM TẮT VỤ VIỆC BẰNG AI
+                        </span>
+                        <h2>{selected?.recipient ?? "Chưa chọn vụ việc"}</h2>
+                        <p>
+                          {selected?.id} · {selected?.created} · {selected?.senderName}, {ageGroupLabel(selected?.ageGroup)}
+                        </p>
+                      </div>
+                      <div className="case-title-actions">
+                        <button
+                          type="button"
+                          className="ops-jump-copilot-btn"
+                          onClick={() => openCopilotForTx(selected.id)}
+                        >
+                          <Sparkles size={14} /> Hỏi Trợ lý AI
+                        </button>
+                        <button
+                          className="more-btn"
+                          aria-label="Tùy chọn"
+                          onClick={() =>
+                            setTab(tab === "brief" ? "evidence" : "brief")
+                          }
+                        >
+                          <Menu size={18} />
+                        </button>
+                      </div>
                     </div>
-                    <div className="case-title-actions">
-                      <button
-                        type="button"
-                        className="ops-jump-copilot-btn"
-                        onClick={() => openCopilotForTx(selected.id)}
-                      >
-                        <Sparkles size={14} /> Hỏi Trợ lý AI
-                      </button>
-                      <button
-                        className="more-btn"
-                        aria-label="Tùy chọn"
-                        onClick={() =>
-                          setTab(tab === "brief" ? "evidence" : "brief")
-                        }
-                      >
-                        <Menu size={18} />
-                      </button>
+                    <div className="case-tabs">
+                      {[
+                        ["brief", "Tổng hợp AI"],
+                        ["timeline", "Diễn biến"],
+                        ["evidence", "Tình báo gian lận"],
+                      ].map(([id, label]) => (
+                        <button
+                          key={id}
+                          className={tab === id ? "active" : ""}
+                          onClick={() => setTab(id)}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
                   </div>
-                  <div className="case-tabs">
-                    {[
-                      ["brief", "Tổng hợp AI"],
-                      ["timeline", "Diễn biến"],
-                      ["evidence", "Tình báo gian lận"],
-                    ].map(([id, label]) => (
-                      <button
-                        key={id}
-                        className={tab === id ? "active" : ""}
-                        onClick={() => setTab(id)}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+                  <div className="case-scroll-body">
                   {tab === "brief" && (
                     <>
                       <div className="score-banner">
@@ -2367,24 +2433,34 @@ export function FraudOpsWorkspace({
                     <div className="timeline">
                       {[
                         [
-                          "10:42",
+                          selected.created,
                           "Hệ thống phát hiện giao dịch rủi ro",
-                          "AI chấm điểm 94/100 · RỦI RO NGHIÊM TRỌNG",
+                          `AI chấm điểm ${selected.score}/100 · ${selected.score >= 85 ? "RỦI RO NGHIÊM TRỌNG" : selected.score >= 60 ? "RỦI RO CAO" : "CẦN THEO DÕI"}`,
                         ],
                         [
-                          "10:42",
-                          "Giao dịch chuyển sang tạm giữ",
-                          "Cơ chế tạm giữ an toàn đã được kích hoạt",
+                          selected.created,
+                          "Trạng thái xử lý giao dịch",
+                          `Hiện tại: ${statusText(selected.status)}`,
                         ],
                         [
-                          "10:43",
-                          "Thông báo gửi tới Anh Nam",
-                          "Đang chờ xác minh từ gia đình",
+                          selected.created,
+                          "Phản hồi từ gia đình",
+                          selected.decision === "flag_scam"
+                            ? "Người thân đã báo lừa đảo"
+                            : selected.decision === "approve_safe"
+                              ? "Người thân đã xác nhận an toàn"
+                              : selected.decision === "hold_verify"
+                                ? "Người thân yêu cầu tạm giữ thêm 30 phút"
+                                : "Đang chờ xác minh từ gia đình",
                         ],
                         [
-                          "—",
+                          selected.opsDecision && selected.opsDecision !== "pending" ? selected.created : "—",
                           "Fraud Ops tiếp nhận vụ việc",
-                          "Chờ nhân viên xử lý",
+                          selected.opsDecision === "confirmed_fraud"
+                            ? "Đã xác nhận gian lận & xử lý"
+                            : selected.opsDecision === "false_positive"
+                              ? "Đã mở khóa an toàn"
+                              : "Chờ nhân viên xử lý",
                         ],
                       ].map(([time, title, detail]) => (
                         <div className="timeline-item" key={title}>
@@ -2522,6 +2598,7 @@ export function FraudOpsWorkspace({
                         <FileText size={15} /> Xuất báo cáo
                       </button>
                     </div>
+                  </div>
                   </div>
                 </>
               ) : (

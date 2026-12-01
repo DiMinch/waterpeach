@@ -12,6 +12,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.ai.client import get_gemini_client
 from app.core.config import get_settings
+from app.core.idempotency import clear_idempotency_cache
+from app.core.rate_limit import reset_rate_limits
 from app.db import redis as redis_module
 from app.db.session import get_db_session
 from app.main import app
@@ -25,8 +27,12 @@ def no_redis(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Tests run without Redis unless they inject a fake client explicitly."""
     monkeypatch.setattr(get_settings(), "REDIS_URL", "")
     redis_module._client = None
+    reset_rate_limits()
+    clear_idempotency_cache()
     yield
     redis_module._client = None
+    reset_rate_limits()
+    clear_idempotency_cache()
 
 
 @pytest.fixture

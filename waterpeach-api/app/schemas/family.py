@@ -51,6 +51,22 @@ class DeleteMemberResponse(BaseModel):
     link_id: str
 
 
+class RequestUnlinkPayload(BaseModel):
+    victim_id: str = Field(..., min_length=1, max_length=32)
+
+
+class RespondFamilyLinkRequest(BaseModel):
+    actor_id: str = Field(..., min_length=1, max_length=32)
+    accept: bool
+
+
+class FamilyLinkActionResponse(BaseModel):
+    link_id: str
+    status: str
+    deleted: bool = False
+    message: str
+
+
 class UpdateSettingsRequest(BaseModel):
     victim_id: str = Field(..., min_length=1, max_length=32)
     protection_threshold: int | None = Field(default=None, ge=100_000)

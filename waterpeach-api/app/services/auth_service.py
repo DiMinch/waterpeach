@@ -147,7 +147,11 @@ async def me(db: AsyncSession, user_id: str) -> AuthUser:
 
 
 async def search_by_phone(
-    db: AsyncSession, raw_phone: str, *, victim_id: str | None = None
+    db: AsyncSession,
+    raw_phone: str,
+    *,
+    victim_id: str | None = None,
+    guardian_id: str | None = None,
 ) -> UserSearchResponse:
     phone = normalize_phone(raw_phone)
     if not is_valid_phone(phone):
@@ -156,16 +160,56 @@ async def search_by_phone(
             valid_phone=False,
             found=False,
             can_add_as_guardian=False,
+            can_link_as_victim=False,
             hint="Số điện thoại chưa đúng định dạng (10–11 số, bắt đầu bằng 0)",
         )
     user = await _find_by_phone(db, phone)
     if user is None:
+        hint = (
+            "Số này chưa có tài khoản waterpeach. Bạn có thể chuyển sang Tạo tài khoản mới cho người thân."
+            if guardian_id
+            else "Số này chưa dùng waterpeach. Có thể thêm và gửi lời mời"
+        )
         return UserSearchResponse(
             phone=phone,
             valid_phone=True,
             found=False,
             can_add_as_guardian=True,
-            hint="Số này chưa dùng waterpeach. Có thể thêm và gửi lời mời",
+            can_link_as_victim=False,
+            hint=hint,
+        )
+
+    if guardian_id:
+        is_victim = user.role == UserRole.VICTIM.value
+        already_linked = False
+        if is_victim:
+            already_linked = (
+                await db.scalar(
+                    select(FamilyLink.id).where(
+                        FamilyLink.victim_id == user.id,
+                        FamilyLink.guardian_id == guardian_id,
+                    )
+                )
+            ) is not None
+        if user.id == guardian_id:
+            hint = "Đây là số điện thoại của chính bạn"
+        elif already_linked:
+            hint = f"{user.name} đã có trong danh sách người thân hoặc đang chờ xác nhận"
+        elif is_victim:
+            hint = f"Tìm thấy {user.name} — có thể gửi yêu cầu liên kết bảo vệ"
+        else:
+            hint = f"{user.name} không phải tài khoản Người được bảo vệ"
+        return UserSearchResponse(
+            phone=phone,
+            valid_phone=True,
+            found=True,
+            user=UserSearchResult(
+                user_id=user.id, name=user.name, role=UserRole(user.role), avatar=user.avatar
+            ),
+            can_add_as_guardian=False,
+            can_link_as_victim=is_victim and not already_linked and user.id != guardian_id,
+            already_in_circle=already_linked,
+            hint=hint,
         )
 
     is_guardian = user.role == UserRole.GUARDIAN.value
@@ -194,6 +238,7 @@ async def search_by_phone(
             user_id=user.id, name=user.name, role=UserRole(user.role), avatar=user.avatar
         ),
         can_add_as_guardian=is_guardian and not in_circle and user.id != victim_id,
+        can_link_as_victim=False,
         already_in_circle=in_circle,
         hint=hint,
     )

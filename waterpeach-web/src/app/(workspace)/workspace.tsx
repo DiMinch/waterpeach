@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   UserProfile,
   TrustedCircleResponse,
@@ -12,6 +12,8 @@ import type {
   RealtimeEvent,
   AddMemberRequest,
   AddProtectedMemberRequest,
+  LinkExistingProtectedMemberRequest,
+  FamilyLinkActionResponse,
   UpdateSettingsRequest,
   FamilyLink,
   ProtectedMember,
@@ -26,7 +28,7 @@ import { GuardianPanel } from "./guardian/guardian-panel";
 import { Topbar } from "./topbar";
 import { VictimPanel } from "./victim/victim-panel";
 import { getWsBaseUrl, request } from "@/lib/api-client";
-import { Check, X } from "lucide-react";
+import { Bell, Check, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import type {
   Decision,
   GuardianPage,
@@ -36,12 +38,23 @@ import type {
   Tx,
 } from "./workspace-types";
 
-const formatTransactionTime = (value: string) =>
+const formatTransactionDate = (value: string) =>
   new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(new Date(value));
+
+const formatTransactionTime = (value: string) => {
+  const date = new Date(value);
+  const timePart = new Intl.DateTimeFormat("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
     hour: "2-digit",
     minute: "2-digit",
-  }).format(new Date(value));
+  }).format(date);
+  return `${formatTransactionDate(value)} · ${timePart}`;
+};
 
 const emptyData: Persisted = { transactions: [], balance: 0, guardians: [], blacklist: [], feed: [] };
 
@@ -69,8 +82,12 @@ export function Workspace({
   const [note, setNote] = useState("");
   const [inActiveCall, setInActiveCall] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [transferError, setTransferError] = useState("");
+  const [lastTransferOutcome, setLastTransferOutcome] = useState<TransactionDetail | null>(null);
   const [decidingTxId, setDecidingTxId] = useState<string | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [notifTab, setNotifTab] = useState<"action" | "feed">("action");
+  const transferDraftKeyRef = useRef<{ sig: string; key: string } | null>(null);
   const [scamText, setScamText] = useState("");
   const [scamFile, setScamFile] = useState<File | null>(null);
   const [scamResult, setScamResult] = useState<ScamResult | null>(null);
@@ -118,7 +135,9 @@ export function Workspace({
           .map((item) => [item.tx_id, item]),
       );
       setData((current) => ({ ...current, balance: profile.balance,
-        guardians: circle.members.map((m) => `${m.guardian_name} · ${m.relationship}`),
+        guardians: circle.members
+          .filter((m) => m.status === "active" || m.status === "unlink_pending")
+          .map((m) => `${m.guardian_name} · ${m.relationship}`),
         feed: feed.items.map((item) => item.summary),
         transactions: profile.recent_transactions.map((tx) => {
           const detail = detailMap.get(tx.tx_id);
@@ -135,6 +154,8 @@ export function Workspace({
             decision: detail?.guardian_decision ?? "pending",
             coolingOffExpiresAt: detail?.cooling_off_expires_at ?? null,
             created: formatTransactionTime(tx.created_at),
+            createdAt: tx.created_at,
+            createdDate: formatTransactionDate(tx.created_at),
             reason: detail?.ai_analysis.reasoning_for_victim || "Giao dịch từ tài khoản của bạn.",
           };
         }) }));
@@ -148,10 +169,10 @@ export function Workspace({
         request<ProtectedMembersResponse>(`/guardian/protected-members?guardian_id=${encodeURIComponent(currentUserId)}`),
       ]);
       setProtectedMembers(membersRes.members);
-      setData((current) => ({ ...current, transactions: alerts.alerts.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: tx.recipient_bank, amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.risk_level, status: tx.status, decision: tx.guardian_decision, coolingOffExpiresAt: tx.cooling_off_expires_at, verificationQuestions: questionsByTx[tx.tx_id], created: formatTransactionTime(tx.created_at), reason: tx.reasoning_for_guardian, victimName: tx.victim_name, relationship: tx.relationship })), feed: feed.items.map((item) => item.summary) }));
+      setData((current) => ({ ...current, transactions: alerts.alerts.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: tx.recipient_bank, amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.risk_level, status: tx.status, decision: tx.guardian_decision, coolingOffExpiresAt: tx.cooling_off_expires_at, verificationQuestions: questionsByTx[tx.tx_id], created: formatTransactionTime(tx.created_at), createdAt: tx.created_at, createdDate: formatTransactionDate(tx.created_at), reason: tx.reasoning_for_guardian, victimName: tx.victim_name, relationship: tx.relationship })), feed: feed.items.map((item) => item.summary) }));
     } else {
-      const queue = await request<IncidentQueueResponse>("/ops/incidents");
-      setData((current) => ({ ...current, transactions: queue.incidents.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: "", amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.priority_badge, status: tx.status, decision: tx.guardian_decision, opsDecision: tx.ops_decision, created: formatTransactionTime(tx.created_at), reason: "Chưa có phần giải thích chi tiết cho giao dịch này.", senderName: tx.victim_name, ageGroup: tx.victim_age_group })) }));
+      const queue = await request<IncidentQueueResponse>("/ops/incidents?limit=100");
+      setData((current) => ({ ...current, transactions: queue.incidents.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: "", amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.priority_badge, status: tx.status, decision: tx.guardian_decision, opsDecision: tx.ops_decision, created: formatTransactionTime(tx.created_at), createdAt: tx.created_at, createdDate: formatTransactionDate(tx.created_at), reason: "Chưa có phần giải thích chi tiết cho giao dịch này.", senderName: tx.victim_name, ageGroup: tx.victim_age_group })) }));
     }
     setApiConnected(true);
   }, [currentUserId, questionsByTx, role]);
@@ -230,6 +251,16 @@ export function Workspace({
     const id = window.setTimeout(() => setToast(""), 3200);
     return () => window.clearTimeout(id);
   }, [toast]);
+  useEffect(() => {
+    if (!notifOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [notifOpen]);
 
   const selectedTx =
     data.transactions.find((tx) => tx.id === selected) ?? data.transactions[0];
@@ -260,20 +291,58 @@ export function Workspace({
   }
   async function submitTransfer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
+    setTransferError("");
+    const cleanAccount = account.trim();
     const value = Number(amount.replace(/\D/g, ""));
-    if (!account.trim() || !bank || value < 10000) {
-      setToast("Vui lòng kiểm tra số tài khoản và số tiền.");
+    if (cleanAccount.length < 4) {
+      const msg = "Số tài khoản người nhận phải có ít nhất 4 ký tự.";
+      setTransferError(msg);
+      setToast(msg);
       return;
     }
+    if (!bank) {
+      const msg = "Vui lòng chọn ngân hàng nhận.";
+      setTransferError(msg);
+      setToast(msg);
+      return;
+    }
+    if (value < 10000) {
+      const msg = "Số tiền chuyển tối thiểu là 10.000 ₫.";
+      setTransferError(msg);
+      setToast(msg);
+      return;
+    }
+    if (apiConnected && value > data.balance) {
+      const msg = "Số dư khả dụng không đủ để thực hiện giao dịch này.";
+      setTransferError(msg);
+      setToast(msg);
+      return;
+    }
+    const draftSig = JSON.stringify([
+      currentUserId,
+      cleanAccount,
+      bank,
+      value,
+      note.trim(),
+      inActiveCall,
+    ]);
+    if (transferDraftKeyRef.current?.sig !== draftSig) {
+      transferDraftKeyRef.current = { sig: draftSig, key: crypto.randomUUID() };
+    }
+    const idempotencyKey = transferDraftKeyRef.current.key;
     setBusy(true);
     try {
       const created = await request<TransactionDetail>("/transactions/transfer", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": idempotencyKey,
+          },
           body: JSON.stringify({
             sender_id: currentUserId,
             recipient_name: recipientName.trim() || "Người nhận mới",
-            recipient_account: account,
+            recipient_account: cleanAccount,
             recipient_bank: bank,
             amount: value,
             transfer_note: note,
@@ -282,14 +351,43 @@ export function Workspace({
           }),
         },
       );
-      const tx: Tx = { id: created.tx_id, recipient: created.recipient_name, account: created.recipient_account, bank: created.recipient_bank, amount: created.amount, note: created.transfer_note, score: created.ai_risk_score, risk: created.ai_analysis.risk_level, status: created.status, decision: created.guardian_decision, coolingOffExpiresAt: created.cooling_off_expires_at, created: formatTransactionTime(created.created_at), reason: created.ai_analysis.reasoning_for_victim };
-      setData((current) => ({ ...current, transactions: [tx, ...current.transactions] }));
+      const tx: Tx = {
+        id: created.tx_id,
+        recipient: created.recipient_name,
+        account: created.recipient_account,
+        bank: created.recipient_bank,
+        amount: created.amount,
+        note: created.transfer_note,
+        score: created.ai_risk_score,
+        risk: created.ai_analysis.risk_level,
+        status: created.status,
+        decision: created.guardian_decision,
+        coolingOffExpiresAt: created.cooling_off_expires_at,
+        created: formatTransactionTime(created.created_at),
+        createdAt: created.created_at,
+        createdDate: formatTransactionDate(created.created_at),
+        reason: created.ai_analysis.reasoning_for_victim,
+      };
+      setData((current) => ({
+        ...current,
+        transactions: [tx, ...current.transactions.filter((item) => item.id !== tx.id)],
+      }));
       setSelected(tx.id);
+      setLastTransferOutcome(created);
+      transferDraftKeyRef.current = null;
       setAmount(""); setAccount(""); setRecipientName(""); setBank(""); setNote(""); setInActiveCall(false);
       await refreshWorkspace();
-      setToast(created.status === "cooling_off" ? "Giao dịch đang tạm giữ để xác minh." : "Đã ghi nhận giao dịch.");
+      setToast(
+        created.status === "cooling_off"
+          ? "Giao dịch đang tạm giữ để người thân xác minh."
+          : created.status === "blocked"
+            ? "Giao dịch đã bị chặn do tài khoản nằm trong danh sách cảnh báo."
+            : "Chuyển tiền thành công.",
+      );
     } catch (error) {
-      setToast(error instanceof Error ? `Không thể tạo giao dịch: ${error.message}` : "Không thể tạo giao dịch.");
+      const msg = error instanceof Error ? error.message : "Không thể tạo giao dịch.";
+      setTransferError(msg);
+      setToast(`Không thể chuyển tiền: ${msg}`);
     } finally {
       setBusy(false);
     }
@@ -381,9 +479,24 @@ export function Workspace({
   }
   async function addGuardian(member: AddMemberRequest) {
     try {
-      await request("/family/members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(member) });
-      await refreshWorkspace(); setToast("Đã thêm người thân vào Vòng tròn tin cậy.");
-    } catch (error) { setToast(error instanceof Error ? `Không thể thêm người thân: ${error.message}` : "Không thể thêm người thân."); }
+      const created = await request<FamilyLink>("/family/members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(member),
+      });
+      await refreshWorkspace();
+      setToast(
+        created.status === "invite_guardian"
+          ? `Đã gửi lời mời tới ${created.guardian_name}. Chờ người thân xác nhận.`
+          : "Đã thêm người thân vào Vòng tròn tin cậy.",
+      );
+    } catch (error) {
+      setToast(
+        error instanceof Error
+          ? `Không thể thêm người thân: ${error.message}`
+          : "Không thể thêm người thân.",
+      );
+    }
   }
   async function addProtectedMember(
     member: Omit<AddProtectedMemberRequest, "guardian_id">,
@@ -406,9 +519,66 @@ export function Workspace({
       return false;
     }
   }
-  async function removeGuardian(linkId: string) {
-    try { await request(`/family/members/${encodeURIComponent(linkId)}`, { method: "DELETE" }); await refreshWorkspace(); }
-    catch (error) { setToast(error instanceof Error ? `Không thể gỡ thành viên: ${error.message}` : "Không thể gỡ thành viên."); }
+  async function linkExistingProtectedMember(
+    member: Omit<LinkExistingProtectedMemberRequest, "guardian_id">,
+  ): Promise<boolean> {
+    try {
+      const created = await request<ProtectedMember>("/guardian/protected-members/link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...member, guardian_id: currentUserId }),
+      });
+      await refreshWorkspace();
+      setToast(`Đã gửi yêu cầu liên kết bảo vệ tới ${created.victim_name}.`);
+      return true;
+    } catch (error) {
+      setToast(
+        error instanceof Error
+          ? `Không thể liên kết người thân: ${error.message}`
+          : "Không thể liên kết người thân.",
+      );
+      return false;
+    }
+  }
+  async function requestUnlinkGuardian(linkId: string) {
+    try {
+      const res = await request<FamilyLinkActionResponse>(
+        `/family/members/${encodeURIComponent(linkId)}/request-unlink`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ victim_id: currentUserId }),
+        },
+      );
+      await refreshWorkspace();
+      setToast(res.message);
+    } catch (error) {
+      setToast(
+        error instanceof Error
+          ? `Không thể gửi yêu cầu gỡ: ${error.message}`
+          : "Không thể gửi yêu cầu gỡ.",
+      );
+    }
+  }
+  async function respondFamilyLink(linkId: string, accept: boolean) {
+    try {
+      const res = await request<FamilyLinkActionResponse>(
+        `/family/members/${encodeURIComponent(linkId)}/respond`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ actor_id: currentUserId, accept }),
+        },
+      );
+      await refreshWorkspace();
+      setToast(res.message);
+    } catch (error) {
+      setToast(
+        error instanceof Error
+          ? `Không thể phản hồi yêu cầu: ${error.message}`
+          : "Không thể phản hồi yêu cầu.",
+      );
+    }
   }
   async function saveProtectionSettings(settings: UpdateSettingsRequest) {
     try { await request("/family/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings) }); await refreshWorkspace(); }
@@ -460,8 +630,20 @@ export function Workspace({
         ? "Người thân"
         : "Vận hành gian lận";
   const pendingNotifications = data.transactions.filter(
-    (tx) => tx.status === "cooling_off" && tx.decision === "pending",
+    (tx) => tx.status === "cooling_off" && (role === "victim" || tx.decision === "pending"),
   );
+  const victimPendingInvites =
+    role === "victim" ? circleMembers.filter((m) => m.status === "invite_victim") : [];
+  const guardianPendingConsent =
+    role === "guardian"
+      ? protectedMembers.filter(
+          (m) => m.status === "invite_guardian" || m.status === "unlink_pending",
+        )
+      : [];
+  const totalNotifCount =
+    pendingNotifications.length +
+    victimPendingInvites.length +
+    guardianPendingConsent.length;
   return (
     <main
       className={`app-shell ${role === "fraud_ops" ? "ops-shell" : "mobile-app"}`}
@@ -473,66 +655,190 @@ export function Workspace({
               roleLabel={roleLabel}
               apiConnected={apiConnected}
               resetDemo={resetDemo}
-              onNotification={() => setNotifOpen((open) => !open)}
-              notificationCount={
-                role === "guardian" ? pendingNotifications.length : 0
-              }
+              onNotification={() => {
+                setNotifTab(totalNotifCount > 0 ? "action" : "feed");
+                setNotifOpen((open) => !open);
+              }}
+              notificationCount={totalNotifCount}
             />
             {notifOpen && (
               <div
-                className="mobile-notif-popover"
-                role="dialog"
-                aria-label="Thông báo gần đây"
+                className="notif-modal-backdrop"
+                onClick={() => setNotifOpen(false)}
               >
-                <div className="mobile-notif-head">
-                  <b>
-                    {role === "guardian"
-                      ? `Thông báo (${pendingNotifications.length} chờ xác minh)`
-                      : "Thông báo an toàn"}
-                  </b>
-                  <button
-                    type="button"
-                    className="mobile-notif-close"
-                    aria-label="Đóng thông báo"
-                    onClick={() => setNotifOpen(false)}
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-                <div className="mobile-notif-list">
-                  {pendingNotifications.length > 0 ? (
-                    pendingNotifications.slice(0, 5).map((tx) => (
-                      <a
-                        key={tx.id}
-                        href={
-                          role === "guardian"
-                            ? "/guardian#guardian-alerts"
-                            : "/victim"
-                        }
-                        className="mobile-notif-item is-alert"
-                        onClick={() => setNotifOpen(false)}
-                      >
-                        <b>
-                          {tx.victimName ?? "Người thân"} → {tx.recipient}
-                        </b>
+                <div
+                  className="notif-modal-sheet"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="notif-modal-title"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <div className="notif-modal-head">
+                    <div className="notif-modal-title-wrap">
+                      <span className="notif-modal-icon">
+                        <Bell size={18} />
+                      </span>
+                      <div>
+                        <h3 id="notif-modal-title">Trung tâm thông báo</h3>
                         <small>
-                          {new Intl.NumberFormat("vi-VN").format(tx.amount)} ₫ ·{" "}
-                          {tx.created}
+                          {totalNotifCount > 0
+                            ? `${totalNotifCount} mục cần xác nhận ngay`
+                            : "Cập nhật an toàn gia đình"}
                         </small>
-                      </a>
-                    ))
-                  ) : data.feed.length > 0 ? (
-                    data.feed.slice(0, 3).map((item, idx) => (
-                      <div key={`${item}-${idx}`} className="mobile-notif-item">
-                        <b>Cập nhật an toàn gia đình</b>
-                        <small>{item}</small>
                       </div>
-                    ))
-                  ) : (
-                    <div className="mobile-notif-empty">
-                      Hiện chưa có thông báo mới.
                     </div>
-                  )}
+                    <button
+                      type="button"
+                      className="mobile-notif-close"
+                      aria-label="Đóng thông báo"
+                      onClick={() => setNotifOpen(false)}
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                  <div className="notif-modal-tabs" role="tablist" aria-label="Loại thông báo">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={notifTab === "action"}
+                      className={notifTab === "action" ? "is-active" : ""}
+                      onClick={() => setNotifTab("action")}
+                    >
+                      Cần xử lý ({totalNotifCount})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={notifTab === "feed"}
+                      className={notifTab === "feed" ? "is-active" : ""}
+                      onClick={() => setNotifTab("feed")}
+                    >
+                      Bảng tin an toàn ({data.feed.length})
+                    </button>
+                  </div>
+                  <div className="mobile-notif-list notif-modal-body">
+                    {notifTab === "action" ? (
+                      <>
+                        {victimPendingInvites.map((invite) => (
+                          <div key={invite.link_id} className="mobile-notif-item is-consent">
+                            <div className="notif-consent-head">
+                              <ShieldCheck size={16} />
+                              <b>{invite.guardian_name} muốn kết nối bảo vệ bạn</b>
+                            </div>
+                            <small>
+                              Mối quan hệ: {invite.relationship} · SĐT {invite.guardian_phone}
+                            </small>
+                            <div className="notif-consent-actions">
+                              <button
+                                type="button"
+                                className="notif-btn-accept"
+                                onClick={() => void respondFamilyLink(invite.link_id, true)}
+                              >
+                                Đồng ý kết nối
+                              </button>
+                              <button
+                                type="button"
+                                className="notif-btn-reject"
+                                onClick={() => void respondFamilyLink(invite.link_id, false)}
+                              >
+                                Từ chối
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                        {guardianPendingConsent.map((member) => (
+                          <div
+                            key={member.link_id}
+                            className={`mobile-notif-item ${member.status === "unlink_pending" ? "is-alert" : "is-consent"}`}
+                          >
+                            <div className="notif-consent-head">
+                              <ShieldAlert size={16} />
+                              <b>
+                                {member.status === "unlink_pending"
+                                  ? `${member.victim_name} yêu cầu gỡ khỏi Vòng tròn tin cậy`
+                                  : `${member.victim_name} mời bạn làm người giám hộ`}
+                              </b>
+                            </div>
+                            <small>
+                              {member.status === "unlink_pending"
+                                ? "Lưu ý: Nạn nhân bị lừa đảo thường bị kẻ gian ép tắt bảo vệ. Hãy gọi xác nhận trước khi đồng ý."
+                                : `Mối quan hệ: ${member.relationship}`}
+                            </small>
+                            <div className="notif-consent-actions">
+                              {member.status === "unlink_pending" ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="notif-btn-accept"
+                                    onClick={() => void respondFamilyLink(member.link_id, false)}
+                                  >
+                                    Giữ bảo vệ
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="notif-btn-reject"
+                                    onClick={() => void respondFamilyLink(member.link_id, true)}
+                                  >
+                                    Đồng ý gỡ
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="notif-btn-accept"
+                                    onClick={() => void respondFamilyLink(member.link_id, true)}
+                                  >
+                                    Chấp nhận bảo vệ
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="notif-btn-reject"
+                                    onClick={() => void respondFamilyLink(member.link_id, false)}
+                                  >
+                                    Từ chối
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                        {pendingNotifications.map((tx) => (
+                          <a
+                            key={tx.id}
+                            href={role === "guardian" ? "/guardian#guardian-alerts" : "/victim"}
+                            className="mobile-notif-item is-alert"
+                            onClick={() => setNotifOpen(false)}
+                          >
+                            <b>
+                              {role === "guardian"
+                                ? `${tx.victimName ?? "Người thân"} → ${tx.recipient}`
+                                : `Đang tạm giữ → ${tx.recipient}`}
+                            </b>
+                            <small>
+                              {new Intl.NumberFormat("vi-VN").format(tx.amount)} ₫ · {tx.created}
+                            </small>
+                          </a>
+                        ))}
+                        {totalNotifCount === 0 && (
+                          <div className="mobile-notif-empty">
+                            Hiện không có cảnh báo hay lời mời nào đang chờ xác nhận.
+                          </div>
+                        )}
+                      </>
+                    ) : data.feed.length > 0 ? (
+                      data.feed.slice(0, 6).map((item, idx) => (
+                        <div key={`${item}-${idx}`} className="mobile-notif-item">
+                          <b>Cập nhật an toàn gia đình</b>
+                          <small>{item}</small>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="mobile-notif-empty">
+                        Chưa có cập nhật mới trong bảng tin an toàn.
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -559,6 +865,12 @@ export function Workspace({
               setInActiveCall={setInActiveCall}
               busy={busy}
               submitTransfer={submitTransfer}
+              transferError={transferError}
+              lastTransferOutcome={lastTransferOutcome}
+              clearTransferFeedback={() => {
+                setTransferError("");
+                setLastTransferOutcome(null);
+              }}
               threshold={threshold}
               setThreshold={setThreshold}
               protect={protect}
@@ -571,7 +883,8 @@ export function Workspace({
               analyzeScam={analyzeScam}
               shareScam={shareScam}
               addGuardian={addGuardian}
-              removeGuardian={removeGuardian}
+              removeGuardian={requestUnlinkGuardian}
+              respondFamilyLink={respondFamilyLink}
               saveProtectionSettings={saveProtectionSettings}
               circleMembers={circleMembers}
               toast={setToast}
@@ -580,6 +893,7 @@ export function Workspace({
           ) : role === "guardian" ? (
             <GuardianPanel
               data={data}
+              currentUserId={currentUserId}
               currentUserName={currentUserName}
               protectedMembers={protectedMembers}
               decide={decide}
@@ -592,6 +906,8 @@ export function Workspace({
               analyzeScam={analyzeScam}
               busy={busy}
               addProtectedMember={addProtectedMember}
+              linkExistingProtectedMember={linkExistingProtectedMember}
+              respondFamilyLink={respondFamilyLink}
               logout={clearAuthSession}
               page={guardianPage ?? "alerts"}
             />

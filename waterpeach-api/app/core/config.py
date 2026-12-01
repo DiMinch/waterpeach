@@ -68,6 +68,13 @@ class Settings(BaseSettings):
     AI_RATE_LIMIT_PER_MIN: int = 30
     AI_CACHE_TTL_SECONDS: int = 300
 
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_GLOBAL_PER_MIN: int = 180
+    RATE_LIMIT_TRANSFER_PER_MIN: int = 10
+    RATE_LIMIT_AUTH_PER_MIN: int = 15
+    MAX_JSON_BODY_BYTES: int = 262_144
+    IDEMPOTENCY_TTL_SECONDS: int = 86_400
+
     VIETQR_BUSINESS_API_URL: str = "https://api.vietqr.io/v2/business"
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]
 
