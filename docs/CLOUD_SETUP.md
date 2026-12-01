@@ -128,9 +128,9 @@ Dùng AWS Console: **Secrets Manager → Store a new secret → Other type of se
 
 Repo đã có Terraform cho ECS Express Mode, ECR, IAM, CloudWatch Logs và state S3. ECS Express cấp endpoint HTTPS của AWS; không cần mua domain hoặc tự tạo certificate. Làm theo hướng dẫn chi tiết tại [`infra/README.md`](../infra/README.md).
 
-Stack ECS hiện mặc định chạy một task và task definition ban đầu tham chiếu tag `bootstrap`. Sau khi cấu hình GitHub OIDC, workflow deploy API sẽ build/push image theo commit, chạy Alembic một lần rồi cập nhật ECS service. Workflow chỉ tự chạy khi thay đổi API được đưa lên `main` hoặc được gọi thủ công; push nhánh feature không deploy production.
+ECS Express Mode hiện chạy một task. Workflow `.github/workflows/deploy-api.yml` dùng OIDC để build/push image, chạy Alembic một lần bằng task Fargate trên cùng network, rồi cập nhật image cho ECS Express service. Workflow chạy khi API thay đổi được đưa lên `main` hoặc được gọi thủ công; push nhánh feature không deploy production. Các biến và role GitHub được hướng dẫn ở [`infra/README.md`](../infra/README.md).
 
-Terraform chỉ nhận ARN của secrets, không nhận giá trị bí mật. Nhớ thêm `AUTH_SECRET` vào Secrets Manager và `auth_secret_secret_arn` trong `terraform.tfvars`; API cloud yêu cầu khóa này có ít nhất 32 ký tự. Không commit `terraform.tfvars`, state hoặc plan file.
+Terraform chỉ quản lý metadata của secret; nhập giá trị runtime trong AWS Secrets Manager. Không commit `terraform.tfvars`, state, plan file hoặc giá trị bí mật.
 
 ## 6. Build và push API image lên ECR
 

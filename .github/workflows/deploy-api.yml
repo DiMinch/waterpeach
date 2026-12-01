@@ -39,9 +39,7 @@ jobs:
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
       ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
-      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
-      ECS_SERVICE: ${{ vars.ECS_SERVICE }}
-      TASK_DEFINITION_FAMILY: ${{ vars.TASK_DEFINITION_FAMILY }}
+      ECS_SERVICE_ARN: ${{ vars.ECS_SERVICE_ARN }}
       AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
     steps:
       - uses: actions/checkout@v4
@@ -49,7 +47,7 @@ jobs:
       - name: Validate deployment configuration
         run: |
           set -euo pipefail
-          for name in AWS_REGION ECR_REPOSITORY ECS_CLUSTER ECS_SERVICE TASK_DEFINITION_FAMILY AWS_DEPLOY_ROLE_ARN; do
+          for name in AWS_REGION ECR_REPOSITORY ECS_SERVICE_ARN AWS_DEPLOY_ROLE_ARN; do
             if [[ -z "${!name:-}" ]]; then
               echo "Missing required GitHub production environment setting: $name" >&2
               exit 1
@@ -72,63 +70,119 @@ jobs:
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           SHA: ${{ github.sha }}
         run: |
+          set -euo pipefail
           IMAGE="$REGISTRY/$ECR_REPOSITORY:$SHA"
           docker build --pull -t "$IMAGE" waterpeach-api
           docker push "$IMAGE"
           echo "uri=$IMAGE" >> "$GITHUB_OUTPUT"
 
-      - name: Resolve current task definition
-        id: current-task
+      - name: Read current ECS Express configuration
+        id: express
         run: |
-          aws ecs describe-task-definition \
-            --task-definition "$TASK_DEFINITION_FAMILY" \
-            --query taskDefinition --output json > /tmp/task-definition.json
+          set -euo pipefail
+          aws ecs describe-express-gateway-service \
+            --service-arn "$ECS_SERVICE_ARN" \
+            --query service --output json > /tmp/express-service.json
+          jq -e '.status.statusCode == "ACTIVE" and (.activeConfigurations | length > 0)' /tmp/express-service.json >/dev/null
+          CONFIG=$(jq -c '.activeConfigurations[0]' /tmp/express-service.json)
+          TASK_DEFINITION=$(jq -r '.taskDefinitionArn' <<< "$CONFIG")
+          CONTAINER_NAME=$(jq -r '.primaryContainer.name // "Main"' <<< "$CONFIG")
+          if [[ "$TASK_DEFINITION" == "null" || -z "$TASK_DEFINITION" ]]; then
+            echo "ECS Express has no active task definition to run the migration." >&2
+            exit 1
+          fi
+          echo "task_definition=$TASK_DEFINITION" >> "$GITHUB_OUTPUT"
+          echo "container_name=$CONTAINER_NAME" >> "$GITHUB_OUTPUT"
 
-      - name: Register migration task definition
+      - name: Register one-off migration task definition
         id: migration-task
         env:
           IMAGE_URI: ${{ steps.image.outputs.uri }}
+          TASK_DEFINITION_ARN: ${{ steps.express.outputs.task_definition }}
+          CONTAINER_NAME: ${{ steps.express.outputs.container_name }}
         run: |
-          jq --arg image "$IMAGE_URI" '
-            .containerDefinitions |= map(.image = $image)
-            | .containerDefinitions[0].command = ["uv", "run", "--no-dev", "alembic", "upgrade", "head"]
-            | .containerDefinitions[0].environment |= map(select(.name != "RUN_MIGRATIONS_ON_START"))
+          set -euo pipefail
+          aws ecs describe-task-definition \
+            --task-definition "$TASK_DEFINITION_ARN" \
+            --query taskDefinition --output json > /tmp/task-definition.json
+          jq --arg image "$IMAGE_URI" --arg name "$CONTAINER_NAME" '
+            .containerDefinitions |= map(if .name == $name then .image = $image | .command = ["uv", "run", "--no-dev", "alembic", "upgrade", "head"] else . end)
             | del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy)
-          ' /tmp/task-definition.json > /tmp/migration-task.json
-          ARN=$(aws ecs register-task-definition --cli-input-json file:///tmp/migration-task.json --query 'taskDefinition.taskDefinitionArn' --output text)
+          ' /tmp/task-definition.json > /tmp/migration-task-definition.json
+          ARN=$(aws ecs register-task-definition \
+            --cli-input-json file:///tmp/migration-task-definition.json \
+            --query 'taskDefinition.taskDefinitionArn' --output text)
           echo "arn=$ARN" >> "$GITHUB_OUTPUT"
 
-      - name: Run database migration once
+      - name: Run database migration
         env:
           TASK_DEFINITION_ARN: ${{ steps.migration-task.outputs.arn }}
         run: |
-          CONFIG=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" --query 'services[0].networkConfiguration.awsvpcConfiguration' --output json)
-          SUBNETS=$(echo "$CONFIG" | jq -r '.subnets | join(",")')
-          SECURITY_GROUPS=$(echo "$CONFIG" | jq -r '.securityGroups | join(",")')
-          ASSIGN_PUBLIC_IP=$(echo "$CONFIG" | jq -r '.assignPublicIp')
-          RESULT=$(aws ecs run-task \
-            --cluster "$ECS_CLUSTER" \
-            --task-definition "$TASK_DEFINITION_ARN" \
-            --launch-type FARGATE \
-            --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SECURITY_GROUPS],assignPublicIp=$ASSIGN_PUBLIC_IP}" \
-            --overrides '{"containerOverrides":[{"name":"api","command":["uv","run","--no-dev","alembic","upgrade","head"]}]}' \
-            --query 'tasks[0].taskArn' --output text)
-          test "$RESULT" != "None"
-          aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$RESULT"
-          EXIT_CODE=$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$RESULT" --query 'tasks[0].containers[0].exitCode' --output text)
-          if [ "$EXIT_CODE" != "0" ]; then
-            aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$RESULT" --query 'tasks[0].{stoppedReason:stoppedReason,containers:containers[*].{name:name,reason:reason,exitCode:exitCode}}' --output json
+          set -euo pipefail
+          CONFIG=$(jq -c '.activeConfigurations[0].networkConfiguration' /tmp/express-service.json)
+          jq -n \
+            --arg cluster "default" \
+            --arg task "$TASK_DEFINITION_ARN" \
+            --argjson config "$CONFIG" \
+            '{
+              cluster: $cluster,
+              taskDefinition: $task,
+              launchType: "FARGATE",
+              networkConfiguration: {awsvpcConfiguration: {
+                subnets: $config.subnets,
+                securityGroups: $config.securityGroups,
+                assignPublicIp: "ENABLED"
+              }}
+            }' > /tmp/run-migration.json
+          RUN_RESULT=$(aws ecs run-task --cli-input-json file:///tmp/run-migration.json)
+          TASK_ARN=$(jq -r '.tasks[0].taskArn // empty' <<< "$RUN_RESULT")
+          if [[ -z "$TASK_ARN" ]]; then
+            jq '.failures' <<< "$RUN_RESULT" >&2
+            exit 1
+          fi
+          aws ecs wait tasks-stopped --cluster default --tasks "$TASK_ARN"
+          EXIT_CODE=$(aws ecs describe-tasks --cluster default --tasks "$TASK_ARN" \
+            --query 'tasks[0].containers[0].exitCode' --output text)
+          if [[ "$EXIT_CODE" != "0" ]]; then
+            aws ecs describe-tasks --cluster default --tasks "$TASK_ARN" \
+              --query 'tasks[0].{stoppedReason:stoppedReason,containers:containers[*].{name:name,reason:reason,exitCode:exitCode}}' \
+              --output json >&2
             exit 1
           fi
 
-      - name: Deploy service
+      - name: Update ECS Express service image
         env:
           IMAGE_URI: ${{ steps.image.outputs.uri }}
         run: |
-          jq --arg image "$IMAGE_URI" '
-            .containerDefinitions |= map(.image = $image)
-            | del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy)
-          ' /tmp/task-definition.json > /tmp/deploy-task.json
-          ARN=$(aws ecs register-task-definition --cli-input-json file:///tmp/deploy-task.json --query 'taskDefinition.taskDefinitionArn' --output text)
-          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-definition "$ARN" --query 'service.serviceName' --output text
-          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
+          set -euo pipefail
+          jq --arg service "$ECS_SERVICE_ARN" --arg image "$IMAGE_URI" '
+            .activeConfigurations[0] as $config
+            | {
+                serviceArn: $service,
+                primaryContainer: ($config.primaryContainer + {image: $image}),
+                executionRoleArn: $config.executionRoleArn,
+                healthCheckPath: $config.healthCheckPath,
+                cpu: $config.cpu,
+                memory: $config.memory,
+                networkConfiguration: $config.networkConfiguration,
+                scalingTarget: $config.scalingTarget
+              }
+              + (if $config.taskRoleArn then {taskRoleArn: $config.taskRoleArn} else {} end)
+          ' /tmp/express-service.json > /tmp/update-express-service.json
+          aws ecs update-express-gateway-service \
+            --cli-input-json file:///tmp/update-express-service.json >/dev/null
+
+          for attempt in $(seq 1 120); do
+            aws ecs describe-express-gateway-service \
+              --service-arn "$ECS_SERVICE_ARN" --query service --output json > /tmp/express-service-current.json
+            STATUS=$(jq -r '.status.statusCode' /tmp/express-service-current.json)
+            ACTIVE_IMAGE=$(jq -r --arg image "$IMAGE_URI" '[.activeConfigurations[].primaryContainer.image] | index($image) // empty' /tmp/express-service-current.json)
+            if [[ "$STATUS" == "ACTIVE" && -n "$ACTIVE_IMAGE" ]]; then
+              echo "ECS Express deployment is active with $IMAGE_URI"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Timed out waiting for ECS Express to activate $IMAGE_URI" >&2
+          jq '{status, targetConfiguration, activeConfigurations}' /tmp/express-service-current.json >&2
+          exit 1

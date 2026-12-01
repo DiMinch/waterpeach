@@ -231,4 +231,9 @@ resource "aws_ecs_express_gateway_service" "api" {
     aws_iam_role_policy.runtime_secrets,
     aws_iam_role_policy_attachment.express_infrastructure_managed,
   ]
+
+  lifecycle {
+    # GitHub Actions deploys immutable image tags through the ECS Express API.
+    ignore_changes = [primary_container[0].image]
+  }
 }

@@ -98,7 +98,32 @@ The ECS load balancer health check uses the lightweight `/health` endpoint. `DB_
 
 ## Image updates
 
-Use a new immutable tag for every image. Authenticate with the approved AWS profile, build from `waterpeach-api/`, push to the ECR repository, update `image_tag`, and review a new Terraform plan before applying.
+Use a new immutable tag for every image. Terraform sets the initial image; after GitHub Actions is configured, the workflow builds and deploys each later immutable commit tag. Terraform ignores only the Express service's image field so routine releases do not produce image drift.
+
+## GitHub Actions deployment
+
+`.github/workflows/deploy-api.yml` deploys the API through the ECS Express Mode API. It does not use `TASK_DEFINITION_FAMILY`, `ECS_CLUSTER`, or the conventional ECS `UpdateService` API. It builds an immutable image, registers a one-off migration task from the Express service's current task definition, runs Alembic using the service network, then updates the Express service to the new image.
+
+Create the dedicated OIDC role after logging into the AWS CLI profile:
+
+```powershell
+$env:AWS_PROFILE = "terraform-login"
+terraform -chdir=infra/github-oidc init
+terraform -chdir=infra/github-oidc plan
+terraform -chdir=infra/github-oidc apply
+terraform -chdir=infra/github-oidc output -raw github_deploy_role_arn
+```
+
+The role trusts only the `production` GitHub Environment in `DiMinch/waterpeach`, and its policy grants ECR push plus the ECS Express and migration operations for this service. Restrict that GitHub Environment to the `main` branch. The existing unrelated `devops-lab02-github-actions-role` must not be used.
+
+In GitHub **Settings → Environments → production**, configure:
+
+- Secret `AWS_DEPLOY_ROLE_ARN`: the Terraform `github_deploy_role_arn` output.
+- Variable `AWS_REGION`: `us-east-1`.
+- Variable `ECR_REPOSITORY`: `waterpeach-production-api`.
+- Variable `ECS_SERVICE_ARN`: the value of `terraform -chdir=infra/terraform output -raw ecs_service_arn`.
+
+The workflow runs on API changes merged to `main` or through `workflow_dispatch`. Terraform remains the source of truth for service configuration; GitHub Actions owns later image releases.
 
 ## Cleanup
 
