@@ -314,7 +314,7 @@ Repository được khởi tạo ngày **25/11/2026** (commit đầu tiên `d8a7
 | Tài sản | Nguồn | Ghi chú |
 |---|---|---|
 | Khung dự án Next.js (`waterpeach-web` khởi tạo bằng `create-next-app`) | Vercel / Next.js (MIT) | Cấu hình và trang mặc định ban đầu; đã được thay bằng giao diện của nhóm |
-| `waterpeach-web/src/app/favicon.ico` | <!-- TODO(nhóm): ghi nguồn favicon --> Có từ commit khởi tạo | |
+| `waterpeach-web/src/app/favicon.ico` | Tạo từ logo waterpeach của nhóm (thay favicon mặc định của Next.js) | |
 | Font **Quicksand** (5 file `.ttf` trong `waterpeach-web/src/app/fonts/`) | Andrew Paglinawan — *The Quicksand Project Authors*, SIL Open Font License 1.1 | Kèm giấy phép tại `waterpeach-web/src/app/fonts/OFL.txt` |
 | Logo `waterpeach-web/public/waterpeach_logo.png` | Nhóm tự thiết kế trong thời gian thi | |
 
