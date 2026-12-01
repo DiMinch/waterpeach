@@ -2,29 +2,22 @@ output "ecr_repository_url" {
   value = aws_ecr_repository.api.repository_url
 }
 
-output "ecs_cluster_name" {
-  value = aws_ecs_cluster.main.name
+output "ecr_image_uri" {
+  value = "${aws_ecr_repository.api.repository_url}:${var.image_tag}"
 }
 
-output "task_definition_family" {
-  value = aws_ecs_task_definition.api.family
+output "runtime_secret_arn" {
+  description = "Populate this secret with the six JSON fields described in infra/README.md. Terraform manages only the secret metadata."
+  value       = aws_secretsmanager_secret.runtime.arn
 }
 
-output "ecr_repository_name" {
-  value = aws_ecr_repository.api.name
+output "ecs_service_arn" {
+  value = try(aws_ecs_express_gateway_service.api[0].service_arn, null)
 }
 
-output "ecs_service_name" {
-  value = aws_ecs_service.api.name
-}
-
-output "alb_dns_name" {
-  value = aws_lb.api.dns_name
-}
-
-output "nat_gateway_eip" {
-  description = "Allowlist this address in Supabase network restrictions when NAT is enabled."
-  value       = try(aws_eip.nat[0].public_ip, null)
+output "api_https_endpoint" {
+  description = "AWS-managed HTTPS endpoint for the ECS Express Mode service. Null until enable_service=true."
+  value       = try(aws_ecs_express_gateway_service.api[0].ingress_paths[0].endpoint, null)
 }
 
 output "aws_region" {

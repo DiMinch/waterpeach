@@ -1,103 +1,105 @@
-# AWS API deployment
+# Waterpeach API on AWS with Terraform
 
-This stack deploys only `waterpeach-api` to AWS ECS/Fargate. Keep the Next.js app on Vercel and PostgreSQL on Supabase. Deployments run from GitHub Actions using OIDC; no long-lived AWS access keys are stored in GitHub.
+The deployment target is the AWS root account `105237831888` in `us-east-1`. Do not use the separate Hackathon-193 sandbox account `977042234066` for this stack.
 
-The deployment region is **Asia Pacific (Singapore), `ap-southeast-1`**. The API serves users in Vietnam, and the configured Supabase transaction pooler is in the same region, which avoids cross-region database traffic. Keep the API, Supabase project, and ACM certificate aligned to this region. The AWS Console tab may show another region; the Terraform `aws_region` value controls provisioning.
+The API image is already in the private, immutable ECR repository:
 
-## Resources and network path
-
-`Vercel -> HTTPS/WSS -> ALB -> private ECS Fargate task -> Supabase pooler`
-
-Terraform creates ECR, ECS/Fargate, an internet-facing ALB, HTTPS listener, CloudWatch log group, IAM task/execution roles, VPC, two public and two private subnets, and (by default) one NAT Gateway with a stable EIP. ECS tasks have no public IP. The NAT EIP is output so it can be allowlisted in Supabase Network Restrictions. The NAT Gateway has a material hourly/data-processing cost; `enable_nat_gateway=false` is available for experimentation, but then outbound traffic restrictions and Supabase network access need a different design.
-
-One ECS task is the default. Redis can remain disabled; realtime events then stay within that API process. If `desired_count` is increased, configure a Redis-compatible endpoint and set `redis_url_secret_arn` so the backend Redis relay carries events between tasks. ALB WebSocket connections stay attached to their selected task.
-
-## One-time setup
-
-### 1. AWS and state bucket
-
-Use Terraform 1.10 or newer. The S3 backend uses native state locking (`use_lockfile`). Configure AWS credentials with an administrator/deployment bootstrap identity in `ap-southeast-1`. Create an S3 state bucket before using the remote backend:
-
-Before applying, have the AWS account administrator confirm that the selected identity can create the bootstrap/state bucket and app stack resources (VPC/networking, ECS/Fargate, ECR, ALB, CloudWatch Logs, Secrets Manager references, and the required IAM roles/policies). Restricted lab or hackathon accounts may block some of these operations; confirm access before running `terraform apply`.
-
-```powershell
-cd infra/terraform/bootstrap-state
-Copy-Item terraform.tfvars.example terraform.tfvars
-# Edit bucket_name to a globally unique name, then:
-terraform init
-terraform apply
+```text
+105237831888.dkr.ecr.us-east-1.amazonaws.com/waterpeach-production-api:manual-4223ff7
 ```
 
-Copy `infra/terraform/backend.tf.example` to `infra/terraform/backend.tf`, set its bucket, then run `terraform init -migrate-state` in `infra/terraform`. Keep state in this private bucket; it can contain infrastructure metadata and secret ARNs.
+Terraform uses Amazon ECS Express Mode for a Fargate API service with an AWS-managed HTTPS endpoint. Express Mode creates and manages the ingress load balancer, TLS certificate, logging, networking integration, and autoscaling resources. Fargate, load balancing, public IP addresses, and CloudWatch usage are billed underlying resources.
 
-### 2. ACM and DNS
+## Deployment sequence
 
-Request an ACM public certificate in the same region (`ap-southeast-1`) for `api.example.com`, validate it through DNS, and create/identify the Vercel production hostname. The API hostname must resolve to the ALB after Terraform creates it. Add a Route 53 alias or a CNAME at your DNS provider using Terraform's `alb_dns_name` output.
+The Terraform root module deliberately defaults `enable_service` to `false`. Its first apply imports the existing ECR repository and creates the VPC, runtime-secret metadata, log group, and ECS IAM roles without starting a public API. After runtime secrets have been entered in Secrets Manager, set `enable_service = true`, review the second plan, and apply to start the public HTTPS service.
 
-### 3. Supabase secrets
-
-Create Secrets Manager secrets before the app stack. Values must be raw strings, not JSON wrappers:
-
-- `DATABASE_URL`: Supabase Transaction Pooler on port `6543`, with driver prefix `postgresql+asyncpg://` and URL-encoded password.
-- `DIRECT_URL`: Supabase Session Pooler/direct endpoint on port `5432` for Alembic migrations.
-- `SUPABASE_SERVICE_ROLE_KEY`: server-side only.
-- `GEMINI_API_KEY`, a strong non-default `B2B_API_KEY`, and a random `AUTH_SECRET` of at least 32 characters.
-- Optional `REDIS_URL` using `rediss://` for multi-task realtime.
-
-Do not use the Supabase service-role key or database credentials as Vercel variables. Once the Terraform stack is applied, allowlist its `nat_gateway_eip` in Supabase Network Restrictions. The application tasks use that stable outbound address to reach Supabase.
-
-### 4. Terraform app stack
+Use Terraform 1.14+ and AWS provider 6.74.x. The local AWS CLI profile `waterpeach-deploy` currently uses a short-lived root session for account `105237831888`:
 
 ```powershell
-cd infra/terraform
-Copy-Item terraform.tfvars.example terraform.tfvars
-# Set the real certificate ARN, Vercel origin, Supabase URL and Secrets Manager ARNs.
-terraform init
-terraform validate
-terraform plan -out=tfplan
-terraform apply tfplan
+$env:AWS_PROFILE = "waterpeach-deploy"
+aws sts get-caller-identity --region us-east-1
 ```
 
-The first apply creates the ECS service and ALB; the initial `bootstrap` tag will not be available. The first GitHub Actions deploy builds/pushes the API image, runs Alembic once as an ECS task, then deploys the service. The task definition does not auto-run migrations on every task startup.
+### 1. Create the remote Terraform state bucket
 
-The first migration task and application health check need Supabase reachability. Confirm the Supabase project accepts connections before starting the initial workflow. Existing demo seed data should be loaded explicitly once if needed (`uv run python -m app.seed`); CI does not reset or seed production data.
-
-### 5. GitHub OIDC deploy role
-
-Create GitHub OIDC IAM role with the provided Terraform:
+Run the bootstrap module once with local state. The bucket is private, versioned, and encrypted with SSE-S3:
 
 ```powershell
-cd infra/github-oidc
-Copy-Item terraform.tfvars.example terraform.tfvars
-# Set the GitHub owner and repository.
-terraform init
-terraform apply
+terraform -chdir=infra/terraform/bootstrap-state init -upgrade
+terraform -chdir=infra/terraform/bootstrap-state plan `
+  -var="aws_region=us-east-1" `
+  -var="bucket_name=waterpeach-tfstate-105237831888-us-east-1"
+terraform -chdir=infra/terraform/bootstrap-state apply `
+  -var="aws_region=us-east-1" `
+  -var="bucket_name=waterpeach-tfstate-105237831888-us-east-1"
 ```
 
-In GitHub repository **Settings → Environments**, create the `production` environment. Add:
+### 2. Initialize the main Terraform state
 
-- Environment secret `AWS_DEPLOY_ROLE_ARN`: output `github_deploy_role_arn` from the OIDC stack.
-- Environment variables `AWS_REGION`, `ECR_REPOSITORY`, `ECS_CLUSTER`, `ECS_SERVICE`, `TASK_DEFINITION_FAMILY`: use Terraform outputs `aws_region`, `ecr_repository_name`, `ecs_cluster_name`, `ecs_service_name`, and `task_definition_family`.
-
-The workflow only assumes the role for the `production` GitHub environment and only deploys `main`. Consider adding required reviewers to that environment if production deployments need a human gate.
-
-## Vercel settings
-
-Set `NEXT_PUBLIC_API_URL=https://api.example.com` in Vercel Production and redeploy. The frontend currently derives the WebSocket URL from this value by changing `https` to `wss`, so `NEXT_PUBLIC_WS_URL` is not required for the current implementation. The API task's `CORS_ORIGINS` is set to the exact `vercel_origin` value in Terraform; redeploy Terraform if that origin changes.
-
-## Workflows and operations
-
-`.github/workflows/deploy-api.yml` runs Ruff and backend tests on relevant changes to `main`, builds an immutable ECR image tagged with the commit SHA, runs one Alembic migration task, updates ECS and waits until the service is stable. GitHub Actions uses temporary OIDC credentials.
-
-Inspect logs in CloudWatch Logs group `/ecs/waterpeach-production/api`. Test:
+The main module uses the versioned S3 bucket and Terraform's S3 lockfile. Initialize it after the bucket exists:
 
 ```powershell
-curl.exe https://api.example.com/health
-curl.exe https://api.example.com/health/ready
+terraform -chdir=infra/terraform init `
+  -backend-config="bucket=waterpeach-tfstate-105237831888-us-east-1" `
+  -backend-config="key=waterpeach/production/terraform.tfstate" `
+  -backend-config="region=us-east-1" `
+  -backend-config="encrypt=true" `
+  -backend-config="use_lockfile=true"
 ```
 
-Terraform state is remote in S3. Never commit `terraform.tfvars`, state files, `.env.cloud`, plan files, or secret values.
+Terraform includes an import block for the ECR repository created before this Terraform deployment. Review the plan to confirm it imports that repository instead of replacing it.
 
-## Cost notes
+### 3. Configure non-secret values and create the base infrastructure
 
-The ALB, NAT Gateway/EIP, Fargate tasks, CloudWatch Logs, ECR storage, and Secrets Manager are billed separately. The NAT Gateway is needed here for a private ECS task with a stable outbound IP for Supabase allowlisting and is usually the largest optional fixed cost besides the ALB. Use AWS Pricing Calculator with the selected Singapore region and the anticipated data processed before applying in a billable account.
+Copy `infra/terraform/terraform.tfvars.example` to an ignored `infra/terraform/terraform.tfvars` file. Set:
+
+- `supabase_url` to the project URL.
+- `cors_origins` to the exact deployed frontend origins if a browser frontend will call the API. For a backend-only deployment with no browser frontend, keep it empty (`[]`).
+- `image_tag` to the image tag being deployed.
+- Keep `enable_service = false` for the base deployment.
+
+Then review and apply the base plan:
+
+```powershell
+terraform -chdir=infra/terraform plan -out=base.tfplan
+terraform -chdir=infra/terraform apply base.tfplan
+terraform -chdir=infra/terraform output runtime_secret_arn
+```
+
+### 4. Populate the runtime secret outside Terraform
+
+Terraform creates one Secrets Manager secret named `waterpeach-production/runtime`, but it never reads or writes its value. In the AWS Console, store a JSON secret object with these six keys:
+
+```json
+{
+  "DATABASE_URL": "postgresql+asyncpg://...",
+  "DIRECT_URL": "postgresql+asyncpg://...",
+  "SUPABASE_SERVICE_ROLE_KEY": "...",
+  "GEMINI_API_KEY": "...",
+  "B2B_API_KEY": "...",
+  "AUTH_SECRET": "..."
+}
+```
+
+Use the Supabase transaction pooler on port `6543` for `DATABASE_URL`; use a direct/session connection on port `5432` for `DIRECT_URL`. `B2B_API_KEY` must not be the development default. Generate `AUTH_SECRET` as a random value of at least 32 characters. Do not put secret values in Git, Terraform variables, plan files, shell history, or chat. The ECS execution role can read only this runtime secret.
+
+### 5. Plan and deploy the API service
+
+After all six secret values are present, set `enable_service = true` in `terraform.tfvars`. Review the plan for the public ECS Express Mode endpoint, one Fargate task (`0.5 vCPU / 1 GiB`), the managed HTTPS ingress, and the single-task autoscaling cap. Then apply:
+
+```powershell
+terraform -chdir=infra/terraform plan -out=service.tfplan
+terraform -chdir=infra/terraform apply service.tfplan
+terraform -chdir=infra/terraform output api_https_endpoint
+```
+
+The ECS load balancer health check uses the lightweight `/health` endpoint. `DB_CHECK_TIMEOUT_SECONDS` is 15 seconds because the Supabase transaction-pooler query took about 5.6 seconds from Fargate. Use `/health/ready` for the deeper database/Redis readiness check. The ECS service injects secret JSON keys into environment variables without putting their values in Terraform state. Database migrations remain an explicit one-off operation; they are disabled on service startup.
+
+## Image updates
+
+Use a new immutable tag for every image. Authenticate with the approved AWS profile, build from `waterpeach-api/`, push to the ECR repository, update `image_tag`, and review a new Terraform plan before applying.
+
+## Cleanup
+
+`terraform destroy` removes the VPC, public HTTPS service, IAM roles, log group, and secret metadata; it does not automatically delete the remote state bucket. Before cleanup, confirm the service is no longer needed and preserve any data or secret values required elsewhere. Delete only resources owned by this deployment.

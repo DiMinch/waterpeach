@@ -1,12 +1,12 @@
 variable "aws_region" {
-  description = "AWS region for the API stack. Prefer a region near Supabase and users."
+  description = "AWS region for the Waterpeach API."
   type        = string
-  default     = "ap-southeast-1"
+  default     = "us-east-1"
 }
 
 variable "environment" {
-  type        = string
   description = "Deployment environment name."
+  type        = string
   default     = "production"
 }
 
@@ -16,100 +16,52 @@ variable "name_prefix" {
 }
 
 variable "vpc_cidr" {
-  type    = string
-  default = "10.42.0.0/16"
+  description = "CIDR block for the API VPC."
+  type        = string
+  default     = "10.42.0.0/16"
 }
 
 variable "public_subnet_cidrs" {
-  type    = list(string)
-  default = ["10.42.0.0/20", "10.42.16.0/20"]
+  description = "Public subnets for the Express Mode ALB and Fargate tasks; use separate AZs."
+  type        = list(string)
+  default     = ["10.42.0.0/20", "10.42.16.0/20"]
+
+  validation {
+    condition     = length(var.public_subnet_cidrs) >= 2
+    error_message = "ECS Express Mode needs public subnets in at least two Availability Zones."
+  }
 }
 
-variable "private_subnet_cidrs" {
-  type    = list(string)
-  default = ["10.42.128.0/20", "10.42.144.0/20"]
-}
+variable "cors_origins" {
+  description = "Exact browser origins allowed to call the API; empty is suitable for backend-only deployments with no browser frontend."
+  type        = list(string)
+  default     = []
 
-variable "certificate_arn" {
-  description = "ACM certificate ARN in the same region as the ALB, covering the API domain."
-  type        = string
-}
-
-variable "api_domain_name" {
-  description = "API hostname, e.g. api.example.com. Create its DNS record pointing to the ALB."
-  type        = string
-}
-
-variable "vercel_origin" {
-  description = "Exact production frontend origin, e.g. https://waterpeach.vercel.app."
-  type        = string
-}
-
-variable "supabase_url" {
-  type        = string
-  description = "Supabase project URL."
-}
-
-variable "database_url_secret_arn" {
-  type        = string
-  description = "Secrets Manager ARN containing Supabase transaction-pooler DATABASE_URL."
-}
-
-variable "direct_url_secret_arn" {
-  type        = string
-  description = "Secrets Manager ARN containing the Supabase session/direct connection DIRECT_URL for migrations."
-}
-
-variable "supabase_service_role_key_secret_arn" {
-  type        = string
-  description = "Secrets Manager ARN containing SUPABASE_SERVICE_ROLE_KEY."
-}
-
-variable "gemini_api_key_secret_arn" {
-  type        = string
-  description = "Secrets Manager ARN containing GEMINI_API_KEY."
-}
-
-variable "b2b_api_key_secret_arn" {
-  type        = string
-  description = "Secrets Manager ARN containing a non-default B2B_API_KEY."
-}
-
-variable "auth_secret_secret_arn" {
-  type        = string
-  description = "Secrets Manager ARN containing the strong AUTH_SECRET required in cloud."
-}
-
-variable "redis_url_secret_arn" {
-  description = "Optional Secrets Manager ARN containing REDIS_URL. Empty disables Redis."
-  type        = string
-  default     = ""
-}
-
-variable "task_cpu" {
-  type    = number
-  default = 512
-}
-
-variable "task_memory" {
-  type    = number
-  default = 1024
-}
-
-variable "desired_count" {
-  description = "Keep at 1 when Redis is disabled; the API event bus is then process-local."
-  type        = number
-  default     = 1
+  validation {
+    condition     = alltrue([for origin in var.cors_origins : startswith(origin, "https://") && !strcontains(origin, "localhost")])
+    error_message = "cors_origins must contain deployed HTTPS origins only; leave it empty for backend-only access."
+  }
 }
 
 variable "image_tag" {
+  description = "Immutable image tag to deploy."
   type        = string
-  description = "Immutable image tag deployed by CI."
-  default     = "bootstrap"
+  default     = "manual-4223ff7"
 }
 
-variable "enable_nat_gateway" {
-  description = "Required to keep ECS tasks private while allowlisting a stable NAT EIP in Supabase. Adds hourly and data-processing charges."
+variable "enable_service" {
+  description = "Create the public HTTPS ECS service only after the runtime secret is populated."
   type        = bool
-  default     = true
+  default     = false
+}
+
+variable "log_retention_days" {
+  description = "CloudWatch log retention period."
+  type        = number
+  default     = 14
+
+  validation {
+    condition     = contains([1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1827, 3653], var.log_retention_days)
+    error_message = "Use a supported CloudWatch Logs retention period."
+  }
 }

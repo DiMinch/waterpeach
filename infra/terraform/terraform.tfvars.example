@@ -1,22 +1,11 @@
-aws_region      = "ap-southeast-1"
-environment     = "production"
-api_domain_name = "api.example.com"
-certificate_arn = "arn:aws:acm:ap-southeast-1:123456789012:certificate/replace-me"
-vercel_origin   = "https://your-project.vercel.app"
-supabase_url    = "https://your-project.supabase.co"
+aws_region       = "us-east-1"
+environment      = "production"
+name_prefix      = "waterpeach"
+cors_origins     = []
+image_tag        = "manual-4223ff7"
+enable_service   = false
+log_retention_days = 14
 
-# Create these secrets in Secrets Manager before apply. Secret values are never
-# placed in Terraform state; Terraform only receives their ARNs.
-database_url_secret_arn              = "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:waterpeach/DATABASE_URL-example"
-direct_url_secret_arn                = "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:waterpeach/DIRECT_URL-example"
-supabase_service_role_key_secret_arn = "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:waterpeach/SUPABASE_SERVICE_ROLE_KEY-example"
-gemini_api_key_secret_arn             = "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:waterpeach/GEMINI_API_KEY-example"
-b2b_api_key_secret_arn                = "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:waterpeach/B2B_API_KEY-example"
-auth_secret_secret_arn                = "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:waterpeach/AUTH_SECRET-example"
-redis_url_secret_arn                  = ""
-
-task_cpu       = 512
-task_memory    = 1024
-desired_count  = 1
-image_tag      = "bootstrap"
-enable_nat_gateway = true
+# Do not add secret values here. Terraform creates only the Secrets Manager
+# secret metadata; populate the JSON secret through the AWS console before
+# setting enable_service = true.

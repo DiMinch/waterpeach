@@ -126,7 +126,7 @@ Dùng AWS Console: **Secrets Manager → Store a new secret → Other type of se
 
 ## 5. Khai báo và áp dụng Terraform
 
-Repo đã có Terraform cho VPC, ALB HTTPS, ECS Fargate, ECR, IAM, CloudWatch Logs, state bucket bootstrap và GitHub OIDC. Làm theo hướng dẫn chi tiết tại [`infra/README.md`](../infra/README.md), gồm tạo state bucket, ACM certificate và secrets trước khi `plan/apply`.
+Repo đã có Terraform cho ECS Express Mode, ECR, IAM, CloudWatch Logs và state S3. ECS Express cấp endpoint HTTPS của AWS; không cần mua domain hoặc tự tạo certificate. Làm theo hướng dẫn chi tiết tại [`infra/README.md`](../infra/README.md).
 
 Stack ECS hiện mặc định chạy một task và task definition ban đầu tham chiếu tag `bootstrap`. Sau khi cấu hình GitHub OIDC, workflow deploy API sẽ build/push image theo commit, chạy Alembic một lần rồi cập nhật ECS service. Workflow chỉ tự chạy khi thay đổi API được đưa lên `main` hoặc được gọi thủ công; push nhánh feature không deploy production.
 
@@ -165,16 +165,15 @@ aws ecs run-task `
 
 Tên container, cluster, task family, subnet và security group cần lấy từ Terraform outputs. Nếu không dùng Redis, bỏ `REDIS_URL` khỏi task definition và secret mapping; Secrets Manager không nhận secret rỗng. Chờ task thoát với exit code `0` trong ECS Console hoặc `aws ecs describe-tasks`.
 
-Sau migration, đặt image URI vào task definition/service qua Terraform và desired count `1` cho demo hoặc tối thiểu `2` nếu cần khả năng phục hồi cao hơn. ALB health check gọi `/health`; `/health/ready` dùng để kiểm tra thủ công database/Redis. ALB hỗ trợ WebSocket qua HTTP upgrade; cấu hình idle timeout phù hợp với kết nối dài.
+Sau migration, đặt image URI vào ECS Express service qua Terraform và desired count `1` cho demo hoặc tối thiểu `2` nếu cần khả năng phục hồi cao hơn. Load balancer health check gọi `/health` nhẹ; `/health/ready` kiểm tra database/Redis và có timeout database 15 giây do kết nối Supabase từ Fargate mất khoảng 5,6 giây. ECS Express hỗ trợ HTTPS và WebSocket.
 
-## 8. DNS/TLS và cấu hình Web
+## 8. HTTPS endpoint và cấu hình Web
 
-Để bật HTTPS trên ALB:
+Lấy endpoint HTTPS AWS sau khi Terraform triển khai service:
 
-1. Xin hoặc import certificate trong AWS Certificate Manager cùng region với ALB.
-2. Cấu hình listener 443 trên ALB dùng certificate; chuyển HTTP 80 sang HTTPS.
-3. Trỏ domain API (ví dụ `api.example.com`) tới ALB bằng DNS record phù hợp.
-4. Đặt `CORS_ORIGINS` trong ECS thành JSON origin chính xác, ví dụ `["https://<your-app>.vercel.app"]`, rồi deploy task definition mới.
+1. Chạy `terraform -chdir=infra/terraform output -raw api_https_endpoint`.
+2. Đặt `NEXT_PUBLIC_API_URL` ở Vercel Production thành URL đó, rồi redeploy FE.
+3. Đặt `CORS_ORIGINS` trong ECS thành JSON origin Vercel chính xác, ví dụ `["https://<your-app>.vercel.app"]`.
 
 Web triển khai trên Vercel thông qua GitHub Actions workflow `.github/workflows/deploy-web.yml` (tự động deploy Production khi push/merge vào `main` có thay đổi trong `waterpeach-web/**`, hoặc chạy thủ công qua `workflow_dispatch`):
 
@@ -186,17 +185,17 @@ Web triển khai trên Vercel thông qua GitHub Actions workflow `.github/workfl
 3. Khai báo biến môi trường Production trên Vercel (Project Settings → Environment Variables hoặc `vercel env add`):
 
 ```dotenv
-NEXT_PUBLIC_API_URL=https://api.example.com
+NEXT_PUBLIC_API_URL=https://<service>.ecs.us-east-1.on.aws
 NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<supabase-anon-key>
 ```
 
-`NEXT_PUBLIC_API_URL` chấp nhận cả `https://api.example.com` lẫn `https://api.example.com/api/v1` (frontend tự chuẩn hóa và tự suy ra `NEXT_PUBLIC_WS_URL` dạng `wss://`). Sau khi thêm hoặc đổi `NEXT_PUBLIC_*`, cần chạy lại workflow `Deploy Web to Vercel` (`workflow_dispatch`) hoặc `vercel --prod` để nhúng giá trị mới vào bản build. Không khai báo service role key, Gemini key, B2B key hoặc `AUTH_SECRET` trên Vercel.
+`NEXT_PUBLIC_API_URL` chấp nhận endpoint ECS Express HTTPS (có thể kèm `/api/v1`); frontend tự chuẩn hóa và suy ra WebSocket URL dạng `wss://`. Sau khi thêm hoặc đổi `NEXT_PUBLIC_*`, cần chạy lại workflow `Deploy Web to Vercel` (`workflow_dispatch`) hoặc `vercel --prod` để nhúng giá trị mới vào bản build. Không khai báo service role key, Gemini key, B2B key hoặc `AUTH_SECRET` trên Vercel.
 
 ## 9. Kiểm tra và xử lý lỗi
 
 ```powershell
-$Api = "https://api.example.com"
+$Api = terraform -chdir=infra/terraform output -raw api_https_endpoint
 Invoke-RestMethod "$Api/health"
 Invoke-RestMethod "$Api/health/ready"
 ```
@@ -204,7 +203,7 @@ Invoke-RestMethod "$Api/health/ready"
 Readiness mong đợi có `status=ok`, `database=ok` và `redis=ok` hoặc `redis=skipped`.
 
 - Task không khởi động: xem ECS stopped reason và CloudWatch log group; kiểm tra image platform `linux/amd64`, execution role, secret ARNs, subnet và outbound route.
-- ALB trả 503: kiểm tra target health, security group ALB → task port 8000, container port mapping và `/health`.
+- API endpoint trả 503: kiểm tra target health, security group và `/health`; kiểm tra database riêng bằng `/health/ready`.
 - Database fail: kiểm tra `DATABASE_URL`, Supabase pooler port 6543, URL-encoding password và outbound access từ private subnet.
 - CORS error: origin Vercel phải khớp chính xác trong `CORS_ORIGINS`, sau đó redeploy task.
 - WebSocket disconnect: kiểm tra listener/target group ALB và tăng idle timeout nếu cần.
