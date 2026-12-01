@@ -737,13 +737,13 @@ button {
 }
 .quick-actions {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 12px;
   padding: 17px 0 23px;
 }
 .quick-actions button {
   border: 1px solid var(--line);
-  background: #fff;
+  background: #ffffff;
   border-radius: 11px;
   display: flex;
   flex-direction: column;
@@ -782,7 +782,7 @@ button {
 }
 .peach {
   background: #fff0e9;
-  color: #d08461;
+  color: #e3906a;
 }
 .blue {
   background: #eaf1fc;
@@ -4756,9 +4756,175 @@ textarea {
 }
 .guardian-family-page {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(1, minmax(0, 1fr));
   gap: 16px;
   align-items: stretch;
+}
+
+.family-orbit-card {
+  grid-column: 1 / -1;
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(24px, 7vw, 76px);
+  overflow: hidden;
+  padding: 28px 36px;
+  border: 1px solid #dceee5;
+  border-radius: 24px;
+  background: radial-gradient(
+    circle at 24% 48%,
+    #f0faf5 0,
+    #f8fcf9 36%,
+    #fff 78%
+  );
+}
+
+.family-orbit {
+  position: relative;
+  flex: 0 0 230px;
+  width: 230px;
+  height: 230px;
+  color: #208b68;
+}
+
+.family-orbit-ring,
+.family-orbit-center,
+.family-orbit-person {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.family-orbit-ring {
+  border: 1px dashed #b6ddca;
+}
+
+.family-orbit-ring-outer {
+  width: 216px;
+  height: 216px;
+  animation: family-orbit-spin 44s linear infinite;
+}
+
+.family-orbit-ring-inner {
+  width: 158px;
+  height: 158px;
+  border-style: solid;
+  border-color: #d3eadc;
+  animation: family-orbit-spin 36s linear infinite reverse;
+}
+
+.family-orbit-center {
+  width: 74px;
+  height: 74px;
+  background: linear-gradient(145deg, #27a878, #18765a);
+  color: white;
+  box-shadow: 0 8px 22px rgb(32 139 104 / 28%);
+}
+
+.family-orbit-person {
+  width: 0;
+  height: 0;
+  animation: family-orbit-spin 44s linear infinite;
+}
+
+.family-orbit-avatar {
+  --orbit-radius: 94px;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  color: #285c49;
+  font-size: 13px;
+  font-weight: 750;
+  box-shadow: 0 5px 14px rgb(36 76 58 / 14%);
+  transform: rotate(calc(-1 * var(--orbit-angle)))
+    translateY(calc(-1 * var(--orbit-radius))) rotate(var(--orbit-angle));
+}
+
+.family-orbit-person {
+  transform: translate(-50%, -50%) rotate(var(--orbit-angle));
+}
+
+.family-orbit-person .family-orbit-avatar {
+  transform: translateY(-94px) rotate(calc(-1 * var(--orbit-angle)));
+}
+
+.family-orbit-avatar-0 {
+  background: #f6d9c9;
+}
+.family-orbit-avatar-1 {
+  background: #d9e9fa;
+}
+.family-orbit-avatar-2 {
+  background: #f7e7ae;
+}
+.family-orbit-avatar-3 {
+  background: #e7dcf6;
+}
+.family-orbit-avatar-4 {
+  background: #d5eee0;
+}
+
+.family-orbit-copy {
+  max-width: 360px;
+}
+
+.family-orbit-copy .eyebrow {
+  color: #318365;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+}
+
+.family-orbit-copy h2 {
+  margin: 9px 0;
+  color: #183d30;
+  font-size: clamp(23px, 3vw, 30px);
+}
+
+.family-orbit-copy p {
+  margin: 0;
+  color: #687b71;
+  line-height: 1.6;
+}
+
+.family-orbit-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  color: #31785e;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.family-orbit-caption > span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #39ad79;
+  box-shadow: 0 0 0 4px #dff4e8;
+}
+
+@keyframes family-orbit-spin {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .family-orbit-ring,
+  .family-orbit-person {
+    animation: none;
+  }
 }
 
 /* Victim và Guardian dùng cùng một kiểu thanh điều hướng trên mọi cỡ màn hình. */
@@ -4890,6 +5056,39 @@ textarea {
 @media (max-width: 760px) {
   .guardian-family-page {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .family-orbit-card {
+    min-height: 0;
+    flex-direction: column;
+    gap: 16px;
+    padding: 22px 16px;
+    text-align: center;
+  }
+
+  .family-orbit {
+    flex-basis: 190px;
+    width: 190px;
+    height: 190px;
+  }
+
+  .family-orbit-ring-outer {
+    width: 180px;
+    height: 180px;
+  }
+  .family-orbit-ring-inner {
+    width: 132px;
+    height: 132px;
+  }
+  .family-orbit-person .family-orbit-avatar {
+    transform: translateY(-78px) rotate(calc(-1 * var(--orbit-angle)));
+  }
+  .family-orbit-avatar {
+    width: 44px;
+    height: 44px;
+  }
+  .family-orbit-copy h2 {
+    font-size: 23px;
   }
 }
 @media (max-width: 760px) {
@@ -5497,15 +5696,12 @@ body:has(.mobile-app) {
   max-width: 100%;
 }
 
-.ops-shell
-  :is(
-    .incident-info b,
-    .incident-reason,
-    .case-panel p,
-    .ops-chat-message p,
-    .threat-note,
-    .ops-table-wrap td
-  ) {
+.ops-shell .incident-info b,
+.ops-shell .incident-reason,
+.ops-shell .case-panel p,
+.ops-shell .ops-chat-message p,
+.ops-shell .threat-note,
+.ops-shell .ops-table-wrap td {
   overflow-wrap: anywhere;
   word-break: normal;
 }
@@ -5864,7 +6060,6 @@ body:has(.mobile-app) {
   }
 }
 
-
 @media (prefers-reduced-motion: reduce) {
   .mobile-app :is(.victim-tabs button, .guardian-bottom-nav a) {
     transition: none;
@@ -5925,7 +6120,8 @@ body:has(.login-shell) {
   color: #1d4ed8;
 }
 
-.app-shell :is(.side-link.active > span:nth-child(2), .guardian-desktop-nav .is-active) {
+.app-shell
+  :is(.side-link.active > span:nth-child(2), .guardian-desktop-nav .is-active) {
   color: #1d4ed8;
 }
 
@@ -6052,17 +6248,43 @@ body:has(.login-shell) {
   line-height: 1.5;
 }
 
-.mobile-app :is(small, .eyebrow, .balance-label, .summary-caption, .count-pill, .critical-tag, .status-text, .member-status, .privacy-proof, .cooling-banner-top small) {
+.mobile-app
+  :is(
+    small,
+    .eyebrow,
+    .balance-label,
+    .summary-caption,
+    .count-pill,
+    .critical-tag,
+    .status-text,
+    .member-status,
+    .privacy-proof,
+    .cooling-banner-top small
+  ) {
   font-size: 12px;
   line-height: 1.4;
 }
 
-.mobile-app :is(.tx-main b, .feed-row b, .summary-card > small, .field-label, .section-row h3) {
+.mobile-app
+  :is(
+    .tx-main b,
+    .feed-row b,
+    .summary-card > small,
+    .field-label,
+    .section-row h3
+  ) {
   font-size: 14px;
   line-height: 1.4;
 }
 
-.mobile-app :is(.section-row p, .guardian-section-head p, .risk-explanation p, .alert-amount > span, .cooling-banner p) {
+.mobile-app
+  :is(
+    .section-row p,
+    .guardian-section-head p,
+    .risk-explanation p,
+    .alert-amount > span,
+    .cooling-banner p
+  ) {
   font-size: 13px;
   line-height: 1.5;
 }
@@ -6155,7 +6377,10 @@ body:has(.login-shell) {
   background: #fff;
   color: var(--ink);
   text-align: left;
-  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease;
 }
 
 .register-role-option:hover {

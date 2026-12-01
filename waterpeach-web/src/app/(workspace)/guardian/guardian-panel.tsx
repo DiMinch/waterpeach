@@ -8,7 +8,13 @@ import { fmt, riskLabel, tacticLabel } from "../workspace-utils";
 import { CountdownBadge } from "../countdown-badge";
 import { WorkspaceMobileNav } from "../mobile-nav";
 import type { AddProtectedMemberRequest, ProtectedMember } from "@/types/api";
-import type { Decision, GuardianPage, Persisted, ScamResult, Tx } from "../workspace-types";
+import type {
+  Decision,
+  GuardianPage,
+  Persisted,
+  ScamResult,
+  Tx,
+} from "../workspace-types";
 import type { LucideIcon } from "lucide-react";
 import {
   Bell,
@@ -22,6 +28,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   FileText,
+  Heart,
   Sparkles,
   Users,
   UserCircle2,
@@ -45,7 +52,8 @@ function ProfileSettings({
       >
         <UserCircle2 />
         <span>
-          Hồ sơ của tôi<small>Thông tin cá nhân và thành viên được bảo vệ</small>
+          Hồ sơ của tôi
+          <small>Thông tin cá nhân và thành viên được bảo vệ</small>
         </span>
         <ChevronRight />
       </button>
@@ -208,7 +216,9 @@ export function GuardianPanel({
       {activePage === "alerts" && (
         <>
           <div className="guardian-kpi-strip" aria-label="Tổng quan nhanh">
-            <div className={`guardian-kpi-cell ${pending.length > 0 ? "is-alert" : ""}`}>
+            <div
+              className={`guardian-kpi-cell ${pending.length > 0 ? "is-alert" : ""}`}
+            >
               <span>Chờ xử lý</span>
               <b>{pending.length}</b>
             </div>
@@ -222,13 +232,20 @@ export function GuardianPanel({
             </div>
           </div>
 
-          <Link href="/guardian/feed#scam-check" className="guardian-scam-shortcut">
+          <Link
+            href="/guardian/feed#scam-check"
+            className="guardian-scam-shortcut"
+          >
             <Sparkles size={15} />
             <span>Quét ảnh chụp màn hình / tin nhắn lừa đảo cùng AI</span>
             <ChevronRight size={15} />
           </Link>
 
-          <div className="guardian-alert-tabs" role="tablist" aria-label="Phân loại cảnh báo">
+          <div
+            className="guardian-alert-tabs"
+            role="tablist"
+            aria-label="Phân loại cảnh báo"
+          >
             <button
               type="button"
               role="tab"
@@ -255,7 +272,8 @@ export function GuardianPanel({
                 <div>
                   <h2>Cần bạn kiểm tra</h2>
                   <p>
-                    Chỉ hiển thị giao dịch bất thường cần xác minh, tôn trọng riêng tư của người thân.
+                    Chỉ hiển thị giao dịch bất thường cần xác minh, tôn trọng
+                    riêng tư của người thân.
                   </p>
                 </div>
                 <span className="count-pill">{pending.length} đang chờ</span>
@@ -276,8 +294,15 @@ export function GuardianPanel({
                         </div>
                         <div>
                           <b>
-                            {tx.victimName ?? primaryMember?.victim_name ?? "Người thân"}{" "}
-                            <span>· {tx.relationship ?? primaryMember?.relationship ?? "Gia đình"}</span>
+                            {tx.victimName ??
+                              primaryMember?.victim_name ??
+                              "Người thân"}{" "}
+                            <span>
+                              ·{" "}
+                              {tx.relationship ??
+                                primaryMember?.relationship ??
+                                "Gia đình"}
+                            </span>
                           </b>
                           <small>Giao dịch cần kiểm tra · {tx.created}</small>
                           <CountdownBadge expiresAt={tx.coolingOffExpiresAt} />
@@ -306,16 +331,17 @@ export function GuardianPanel({
                           <small>RỦI RO</small>
                         </span>
                       </div>
-                      {tx.verificationQuestions && tx.verificationQuestions.length > 0 && (
-                        <div className="guardian-questions-box">
-                          <b>Gợi ý 3 câu hỏi xác minh nhẹ nhàng</b>
-                          <ul>
-                            {tx.verificationQuestions.map((question) => (
-                              <li key={question}>{question}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
+                      {tx.verificationQuestions &&
+                        tx.verificationQuestions.length > 0 && (
+                          <div className="guardian-questions-box">
+                            <b>Gợi ý 3 câu hỏi xác minh nhẹ nhàng</b>
+                            <ul>
+                              {tx.verificationQuestions.map((question) => (
+                                <li key={question}>{question}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
                       <div className="guardian-actions">
                         <button
                           type="button"
@@ -355,7 +381,8 @@ export function GuardianPanel({
                         </button>
                       </div>
                       <div className="call-reminder">
-                        <MessageCircle size={15} /> Chưa chắc chắn? Hãy gọi điện trực tiếp cho người thân bằng số đã lưu.
+                        <MessageCircle size={15} /> Chưa chắc chắn? Hãy gọi điện
+                        trực tiếp cho người thân bằng số đã lưu.
                       </div>
                     </div>
                   );
@@ -367,7 +394,8 @@ export function GuardianPanel({
                   </span>
                   <h3>Chưa có cảnh báo cần xử lý</h3>
                   <p>
-                    Khi người thân có giao dịch cần bạn xác minh, thông báo sẽ xuất hiện ở đây.
+                    Khi người thân có giao dịch cần bạn xác minh, thông báo sẽ
+                    xuất hiện ở đây.
                   </p>
                 </div>
               )}
@@ -377,19 +405,26 @@ export function GuardianPanel({
               <div className="guardian-section-head">
                 <div>
                   <h2>Lịch sử cảnh báo đã xử lý</h2>
-                  <p>Các giao dịch bất thường đã được bạn hoặc bộ phận vận hành chốt phương án.</p>
+                  <p>
+                    Các giao dịch bất thường đã được bạn hoặc bộ phận vận hành
+                    chốt phương án.
+                  </p>
                 </div>
                 <span className="count-pill">{history.length} mục</span>
               </div>
               {history.length ? (
                 history.map((tx) => {
-                  const isBlocked = tx.status === "blocked" || tx.decision === "flag_scam";
+                  const isBlocked =
+                    tx.status === "blocked" || tx.decision === "flag_scam";
                   return (
                     <article className="guardian-history-card" key={tx.id}>
                       <div className="guardian-history-top">
                         <div>
                           <b>
-                            {tx.victimName ?? primaryMember?.victim_name ?? "Người thân"} → {tx.recipient}
+                            {tx.victimName ??
+                              primaryMember?.victim_name ??
+                              "Người thân"}{" "}
+                            → {tx.recipient}
                           </b>
                           <small>
                             {tx.bank} · {tx.account} · {tx.created}
@@ -398,7 +433,9 @@ export function GuardianPanel({
                         <span
                           className={`guardian-history-badge ${isBlocked ? "is-blocked" : "is-safe"}`}
                         >
-                          {isBlocked ? "Đã chặn lừa đảo" : "Đã xác nhận an toàn"}
+                          {isBlocked
+                            ? "Đã chặn lừa đảo"
+                            : "Đã xác nhận an toàn"}
                         </span>
                       </div>
                       <div className="guardian-history-meta">
@@ -415,7 +452,10 @@ export function GuardianPanel({
                     <ShieldCheck />
                   </span>
                   <h3>Chưa có lịch sử cảnh báo</h3>
-                  <p>Những cảnh báo sau khi bạn bấm Chặn hoặc An toàn sẽ được lưu lại ở đây để tiện đối chiếu.</p>
+                  <p>
+                    Những cảnh báo sau khi bạn bấm Chặn hoặc An toàn sẽ được lưu
+                    lại ở đây để tiện đối chiếu.
+                  </p>
                 </div>
               )}
             </div>
@@ -425,12 +465,19 @@ export function GuardianPanel({
       {/* Bảng tin an toàn: tích hợp quét ảnh/ghi âm/tin nhắn lừa đảo & khuyến nghị gia đình. */}
       {activePage === "feed" && (
         <div className="guardian-feed-stack">
-          <section className="white-card scam-card guardian-scam-card" id="scam-check">
+          <section
+            className="white-card scam-card guardian-scam-card"
+            id="scam-check"
+          >
             <div className="section-row">
               <div>
                 <span className="eyebrow">KIỂM TRA ĐA PHƯƠNG THỨC</span>
                 <h2>Quét ảnh, tin nhắn hoặc ghi âm lừa đảo</h2>
-                <p>Tải ảnh chụp màn hình (Zalo/SMS), file ghi âm cuộc gọi hoặc dán nội dung đáng ngờ để AI phân tích và chia sẻ cho cả gia đình.</p>
+                <p>
+                  Tải ảnh chụp màn hình (Zalo/SMS), file ghi âm cuộc gọi hoặc
+                  dán nội dung đáng ngờ để AI phân tích và chia sẻ cho cả gia
+                  đình.
+                </p>
               </div>
             </div>
             <form onSubmit={analyzeScam}>
@@ -443,8 +490,13 @@ export function GuardianPanel({
                 <span className="upload-symbol">
                   <Plus />
                 </span>
-                <b>{scamFile ? scamFile.name : "Chọn ảnh chụp hoặc file ghi âm"}</b>
-                <small>Hỗ trợ ảnh chụp màn hình tin nhắn, văn bản giả mạo, ghi âm cuộc gọi</small>
+                <b>
+                  {scamFile ? scamFile.name : "Chọn ảnh chụp hoặc file ghi âm"}
+                </b>
+                <small>
+                  Hỗ trợ ảnh chụp màn hình tin nhắn, văn bản giả mạo, ghi âm
+                  cuộc gọi
+                </small>
                 {scamFile?.type.startsWith("image/") && (
                   <Image
                     unoptimized
@@ -471,13 +523,19 @@ export function GuardianPanel({
             {scamResult && (
               <div className="analysis-result">
                 <div className="result-score">
-                  <span className={scamResult.risk_score > 60 ? "risk-high" : "risk-low"}>
+                  <span
+                    className={
+                      scamResult.risk_score > 60 ? "risk-high" : "risk-low"
+                    }
+                  >
                     <ShieldAlert size={19} />
                   </span>
                   <div>
                     <b>
                       {scamResult.risk_score}/100 ·{" "}
-                      {scamResult.risk_score > 60 ? "Cần cảnh giác" : "Ít dấu hiệu rủi ro"}
+                      {scamResult.risk_score > 60
+                        ? "Cần cảnh giác"
+                        : "Ít dấu hiệu rủi ro"}
                     </b>
                     <small>{riskLabel(scamResult.scam_category)}</small>
                   </div>
@@ -516,12 +574,16 @@ export function GuardianPanel({
                           : "Chưa thấy bất thường điểm ảnh"}
                       </b>
                       <span>
-                        {Math.round(scamResult.forensic_analysis.ela_anomaly_score)}/100
+                        {Math.round(
+                          scamResult.forensic_analysis.ela_anomaly_score,
+                        )}
+                        /100
                       </span>
                     </div>
                     {scamResult.forensic_analysis.software_signature && (
                       <small>
-                        Phần mềm chỉnh sửa: {scamResult.forensic_analysis.software_signature}
+                        Phần mềm chỉnh sửa:{" "}
+                        {scamResult.forensic_analysis.software_signature}
                       </small>
                     )}
                     <p>{scamResult.forensic_analysis.forensic_note}</p>
@@ -565,45 +627,103 @@ export function GuardianPanel({
       {activePage === "family" && (
         <div className="guardian-family-page">
           {protectedMembers.length ? (
-            protectedMembers.map((member) => (
-              <section className="white-card guardian-member-card" key={member.link_id}>
-                <span className="alert-avatar">
-                  {member.victim_name
-                    .split(" ")
-                    .map((part) => part[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase()}
-                </span>
-                <div>
-                  <h2>{member.victim_name}</h2>
+            <>
+              <section
+                className="family-orbit-card"
+                aria-label="Vòng tròn gia đình"
+              >
+                <div className="family-orbit-copy">
+                  <span className="eyebrow">GẮN KẾT & AN TOÀN</span>
+                  <h2>Vòng tròn gia đình</h2>
                   <p>
-                    {member.relationship} · Người thân được bảo vệ
-                    {member.pending_alerts > 0
-                      ? ` (${member.pending_alerts} cảnh báo chờ)`
-                      : ""}
+                    {protectedMembers.length} người thân đang được kết nối và
+                    bảo vệ cùng bạn.
                   </p>
-                  <span className="member-status">
-                    <Check size={14} /> Đang liên kết
+                  <span className="family-orbit-caption">
+                    <span /> Kết nối an toàn
                   </span>
                 </div>
+                <div className="family-orbit" aria-hidden="true">
+                  <span className="family-orbit-ring family-orbit-ring-outer" />
+                  <span className="family-orbit-ring family-orbit-ring-inner" />
+                  <span className="family-orbit-center">
+                    <Heart size={22} fill="currentColor" />
+                  </span>
+                  {protectedMembers.map((member, index) => {
+                    const angle = (360 / protectedMembers.length) * index - 90;
+                    const initials = member.victim_name
+                      .split(" ")
+                      .map((part) => part[0])
+                      .join("")
+                      .slice(0, 2)
+                      .toUpperCase();
+                    return (
+                      <span
+                        className="family-orbit-person"
+                        key={member.link_id}
+                        style={
+                          {
+                            "--orbit-angle": `${angle}deg`,
+                          } as React.CSSProperties
+                        }
+                      >
+                        <span
+                          className={`family-orbit-avatar family-orbit-avatar-${index % 5}`}
+                        >
+                          {initials}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </div>
               </section>
-            ))
+              {protectedMembers.map((member) => (
+                <section
+                  className="white-card guardian-member-card"
+                  key={member.link_id}
+                >
+                  <span className="alert-avatar">
+                    {member.victim_name
+                      .split(" ")
+                      .map((part) => part[0])
+                      .join("")
+                      .slice(0, 2)
+                      .toUpperCase()}
+                  </span>
+                  <div>
+                    <h2>{member.victim_name}</h2>
+                    <p>
+                      {member.relationship} · Người thân được bảo vệ
+                      {member.pending_alerts > 0
+                        ? ` (${member.pending_alerts} cảnh báo chờ)`
+                        : ""}
+                    </p>
+                    <span className="member-status">
+                      <Check size={14} /> Đang liên kết
+                    </span>
+                  </div>
+                </section>
+              ))}
+            </>
           ) : (
             <section className="white-card guardian-member-card">
               <span className="alert-avatar">WT</span>
               <div>
                 <h2>Chưa có thành viên được liên kết</h2>
-                <p>Khi người thân mời bạn vào Vòng tròn tin cậy, thông tin sẽ hiển thị ở đây.</p>
+                <p>
+                  Khi người thân mời bạn vào Vòng tròn tin cậy, thông tin sẽ
+                  hiển thị ở đây.
+                </p>
               </div>
             </section>
           )}
           <section className="white-card guardian-add-member-card">
             <div className="guardian-add-head">
               <div>
-                <h3>Tạo / Liên kết người thân cần bảo vệ</h3>
+                <h3>Thêm người thân cần bảo vệ</h3>
                 <p>
-                  Tạo tài khoản cho bố mẹ hoặc ông bà và tự động kết nối vào Vòng tròn tin cậy.
+                  Tạo tài khoản cho bố mẹ hoặc ông bà và tự động kết nối vào
+                  Vòng tròn tin cậy.
                 </p>
               </div>
               {!addOpen && (
@@ -612,12 +732,15 @@ export function GuardianPanel({
                   className="primary-btn"
                   onClick={() => setAddOpen(true)}
                 >
-                  <Plus size={16} /> Thêm người thân
+                  Thêm
                 </button>
               )}
             </div>
             {addOpen && (
-              <form className="guardian-add-form" onSubmit={submitProtectedMember}>
+              <form
+                className="guardian-add-form"
+                onSubmit={submitProtectedMember}
+              >
                 <label>
                   Họ tên người thân
                   <input
@@ -739,7 +862,9 @@ export function GuardianPanel({
                 {primaryMember && (
                   <li>
                     <span>Liên kết chính</span>
-                    <b>{primaryMember.victim_name} ({primaryMember.relationship})</b>
+                    <b>
+                      {primaryMember.victim_name} ({primaryMember.relationship})
+                    </b>
                   </li>
                 )}
               </ul>
@@ -749,9 +874,18 @@ export function GuardianPanel({
             <div className="profile-detail-card">
               <h4>Bảo vệ tài khoản &amp; riêng tư</h4>
               <ul className="profile-policy-list">
-                <li>Phiên đăng nhập được bảo vệ bằng JWT theo đúng vai trò Người giám hộ.</li>
-                <li>Bạn chỉ nhận cảnh báo giao dịch có dấu hiệu bất thường — không truy cập số dư hoặc giao dịch thường ngày của người thân.</li>
-                <li>Mọi quyết định xác minh đều ghi nhận trạng thái thời gian thực tới ngân hàng và gia đình.</li>
+                <li>
+                  Phiên đăng nhập được bảo vệ bằng JWT theo đúng vai trò Người
+                  giám hộ.
+                </li>
+                <li>
+                  Bạn chỉ nhận cảnh báo giao dịch có dấu hiệu bất thường — không
+                  truy cập số dư hoặc giao dịch thường ngày của người thân.
+                </li>
+                <li>
+                  Mọi quyết định xác minh đều ghi nhận trạng thái thời gian thực
+                  tới ngân hàng và gia đình.
+                </li>
               </ul>
             </div>
           )}
@@ -759,9 +893,18 @@ export function GuardianPanel({
             <div className="profile-detail-card">
               <h4>Chính sách Waterpeach</h4>
               <ul className="profile-policy-list">
-                <li>Thiết kế Privacy-First: tôn trọng sự tự chủ tài chính của người cao tuổi.</li>
-                <li>Chỉ chia sẻ cảnh báo cần xác minh với thành viên trong Vòng tròn tin cậy đã duyệt.</li>
-                <li>Dữ liệu cảnh báo được xử lý tự động theo chính sách an toàn ngân hàng.</li>
+                <li>
+                  Thiết kế Privacy-First: tôn trọng sự tự chủ tài chính của
+                  người cao tuổi.
+                </li>
+                <li>
+                  Chỉ chia sẻ cảnh báo cần xác minh với thành viên trong Vòng
+                  tròn tin cậy đã duyệt.
+                </li>
+                <li>
+                  Dữ liệu cảnh báo được xử lý tự động theo chính sách an toàn
+                  ngân hàng.
+                </li>
               </ul>
             </div>
           )}
