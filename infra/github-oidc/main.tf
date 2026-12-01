@@ -101,6 +101,7 @@ resource "aws_iam_role_policy" "deploy" {
           "ecr:BatchCheckLayerAvailability",
           "ecr:BatchGetImage",
           "ecr:CompleteLayerUpload",
+          "ecr:DescribeImages",
           "ecr:InitiateLayerUpload",
           "ecr:PutImage",
           "ecr:UploadLayerPart"
@@ -158,7 +159,9 @@ resource "aws_iam_role_policy" "deploy" {
         Action   = ["iam:PassRole"]
         Resource = local.execution_role_arn
         Condition = {
-          StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" }
+          StringEquals = {
+            "iam:PassedToService" = ["ecs-tasks.amazonaws.com", "ecs.amazonaws.com"]
+          }
         }
       }
     ]

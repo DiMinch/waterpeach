@@ -72,8 +72,14 @@ jobs:
         run: |
           set -euo pipefail
           IMAGE="$REGISTRY/$ECR_REPOSITORY:$SHA"
-          docker build --pull -t "$IMAGE" waterpeach-api
-          docker push "$IMAGE"
+          if aws ecr describe-images \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag="$SHA" >/dev/null 2>&1; then
+            echo "Reusing existing immutable image $IMAGE"
+          else
+            docker build --pull -t "$IMAGE" waterpeach-api
+            docker push "$IMAGE"
+          fi
           echo "uri=$IMAGE" >> "$GITHUB_OUTPUT"
 
       - name: Read current ECS Express configuration
