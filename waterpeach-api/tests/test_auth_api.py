@@ -31,7 +31,7 @@ async def test_seed_accounts_log_in_and_me_returns_user(api: AsyncClient) -> Non
         "name": "Bác Minh",
         "role": "victim",
         "phone": MINH_PHONE,
-        "avatar": "/avatars/minh.png",
+        "avatar": "/waterpeach_logo.png",
         "account_number": "1012345678",
         "bank_name": "MoMo / Vietcombank",
     }

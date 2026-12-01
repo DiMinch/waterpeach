@@ -129,7 +129,7 @@ Người dùng tự đăng ký với vai trò `victim` (Người được bảo 
   "expires_at": "2026-12-01T09:00:00+07:00",
   "user": {
     "user_id": "usr_minh_01", "name": "Bác Minh", "role": "victim", "phone": "0901234567",
-    "avatar": "/avatars/minh.png", "account_number": "1012345678", "bank_name": "MoMo / Vietcombank"
+    "avatar": "/waterpeach_logo.png", "account_number": "1012345678", "bank_name": "MoMo / Vietcombank"
   }
 }
 ```
@@ -148,7 +148,7 @@ Hỗ trợ UX: gõ SĐT là biết số đó của ai trước khi bấm thêm n
   "phone": "0987001122",
   "valid_phone": true,
   "found": true,
-  "user": { "user_id": "usr_nam_02", "name": "Anh Nam", "role": "guardian", "avatar": "/avatars/nam.png" },
+  "user": { "user_id": "usr_nam_02", "name": "Anh Nam", "role": "guardian", "avatar": "/waterpeach_logo.png" },
   "can_add_as_guardian": false,
   "already_in_circle": true,
   "hint": "Anh Nam đã ở trong Vòng tròn tin cậy"
@@ -297,7 +297,7 @@ Danh sách người thân mà người giám hộ đang bảo vệ (trang "Gia �
   "members": [
     {
       "link_id": "lnk_01", "victim_id": "usr_minh_01", "victim_name": "Bác Minh", "relationship": "Con trai",
-      "age_group": "55_plus_senior", "avatar": "/avatars/minh.png", "status": "active",
+      "age_group": "55_plus_senior", "avatar": "/waterpeach_logo.png", "status": "active",
       "pending_alerts": 1, "linked_at": "2026-11-30T09:00:00+07:00"
     }
   ],
