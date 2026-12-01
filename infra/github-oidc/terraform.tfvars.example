@@ -1,4 +1,6 @@
 aws_region = "us-east-1"
 github_org  = "DiMinch"
+github_owner_id = "205201810"
 github_repo = "waterpeach"
+github_repository_id = "1471400965"
 environment = "production"
