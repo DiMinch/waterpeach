@@ -27,7 +27,7 @@ Danh sách đủ 11 tài khoản (5 gia đình) nằm trong [`waterpeach-api/app
 
 **Thử 3 kịch bản trong 3 phút:** đăng nhập Bác Minh → bấm kịch bản mẫu 1 (lừa đảo giả danh Công an) → đăng nhập Anh Nam ở tab khác để thấy cảnh báo realtime và bấm Chặn → đăng nhập Chị Linh để xem AI Case Brief và đưa STK vào Blacklist. Kịch bản 2 (giao dịch hợp lệ, người thân bấm An toàn) và 3 (quét tin nhắn lừa đảo) xem ở [Mục 7](#7-trải-nghiệm-mobile-banking-thực-chiến--zero-friction-demo-ux).
 
-Người không rành kỹ thuật: xem **[Hướng dẫn sử dụng](docs/guide/HUONG_DAN_SU_DUNG.md)** (chạy app trên máy bằng Docker, từng màn hình của 3 vai trò) và **[Kịch bản demo từng bước để chụp màn hình](docs/guide/KICH_BAN_DEMO.md)**.
+Người không rành kỹ thuật: xem **[Hướng dẫn nhanh (không hình: luồng, tài khoản, biến môi trường)](docs/guide/HUONG_DAN_NHANH.md)**, **[Hướng dẫn sử dụng có ảnh](docs/guide/HUONG_DAN_SU_DUNG.md)** (chạy app trên máy bằng Docker, từng màn hình của 3 vai trò) và **[Kịch bản demo từng bước để chụp màn hình](docs/guide/KICH_BAN_DEMO.md)**.
 
 ---
 
