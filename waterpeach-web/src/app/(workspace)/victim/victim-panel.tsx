@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { fmt, riskLabel, statusText, tacticLabel } from "../workspace-utils";
 import { CountdownBadge } from "../countdown-badge";
 import { WorkspaceMobileNav } from "../mobile-nav";
+import { LogoutConfirmDialog } from "@/components/shared/logout-confirm-dialog";
 import type { Persisted, ScamResult } from "../workspace-types";
 import type {
   AccountLookupResponse,
@@ -77,6 +78,8 @@ type VictimProps = {
   data: Persisted;
   currentUserId: string;
   currentUserName: string;
+  profilePage?: boolean;
+  profileSection?: string;
   amount: string;
   setAmount: (v: string) => void;
   account: string;
@@ -115,6 +118,8 @@ type VictimProps = {
 };
 
 export function VictimPanel(p: VictimProps) {
+  const router = useRouter();
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [memberName, setMemberName] = useState("");
   const [memberPhone, setMemberPhone] = useState("");
   const [relationship, setRelationship] = useState("");
@@ -139,12 +144,14 @@ export function VictimPanel(p: VictimProps) {
   }
   const [screen, setScreen] = useState<
     "home" | "transfer" | "circle" | "security" | "profile"
-  >("home");
+  >(p.profilePage ? "profile" : "home");
   const [selectedWalletId, setSelectedWalletId] = useState<string>("wp_safe");
   const [walletPickerOpen, setWalletPickerOpen] = useState(false);
   const [showScam, setShowScam] = useState(false);
   const [search, setSearch] = useState("");
-  const [profileSection, setProfileSection] = useState("");
+  const profileSection = p.profileSection ?? "";
+  const openProfileSection = (section: string) =>
+    router.push(`/victim/profile?section=${encodeURIComponent(section)}`);
   const activeWallet =
     WALLET_OPTIONS.find((item) => item.id === selectedWalletId) ?? WALLET_OPTIONS[0];
   const incomingVictimInvites = p.circleMembers.filter(
@@ -161,7 +168,15 @@ export function VictimPanel(p: VictimProps) {
       <WorkspaceMobileNav
         label="Điều hướng cá nhân"
         activeId={screen === "security" ? "profile" : screen}
-        onSelect={(id) => setScreen(id as typeof screen)}
+        onSelect={(id) => {
+          if (id === "profile") {
+            router.push("/victim/profile");
+          } else if (p.profilePage) {
+            router.push("/victim");
+          } else {
+            setScreen(id as typeof screen);
+          }
+        }}
         items={[
           { id: "home", label: "Tổng quan", icon: House },
           { id: "transfer", label: "Chuyển tiền", icon: SendIcon },
@@ -170,7 +185,7 @@ export function VictimPanel(p: VictimProps) {
         ]}
       />
       {/* Hồ sơ người dùng, tùy chọn bảo mật và đăng xuất. */}
-      {screen === "profile" && (
+      {screen === "profile" && !profileSection && (
         <section className="profile-page" aria-labelledby="profile-title">
           <div className="section-row">
             <div>
@@ -182,10 +197,7 @@ export function VictimPanel(p: VictimProps) {
           <div className="profile-settings-list">
             <button
               type="button"
-              className={profileSection === "profile" ? "is-selected" : ""}
-              onClick={() =>
-                setProfileSection((curr) => (curr === "profile" ? "" : "profile"))
-              }
+              onClick={() => openProfileSection("account")}
             >
               <UserCircle2 />
               <span>
@@ -193,7 +205,7 @@ export function VictimPanel(p: VictimProps) {
               </span>
               <ChevronRight />
             </button>
-            <button type="button" onClick={() => setScreen("security")}>
+            <button type="button" onClick={() => openProfileSection("security")}>
               <ShieldCheck />
               <span>
                 Bảo mật<small>Cài đặt bảo vệ và hạn mức chuyển tiền</small>
@@ -202,10 +214,7 @@ export function VictimPanel(p: VictimProps) {
             </button>
             <button
               type="button"
-              className={profileSection === "policy" ? "is-selected" : ""}
-              onClick={() =>
-                setProfileSection((curr) => (curr === "policy" ? "" : "policy"))
-              }
+              onClick={() => openProfileSection("policy")}
             >
               <FileText />
               <span>
@@ -213,36 +222,33 @@ export function VictimPanel(p: VictimProps) {
               </span>
               <ChevronRight />
             </button>
-            <Link href="/login" onClick={p.logout}>
+            <button type="button" onClick={() => setLogoutConfirmOpen(true)}>
               <LogOut />
               <span>Đăng xuất</span>
               <ChevronRight />
-            </Link>
+            </button>
           </div>
-          {profileSection === "profile" && (
+        </section>
+      )}
+      {screen === "profile" && profileSection && profileSection !== "security" && (
+        <section className="profile-page profile-subpage" aria-labelledby="victim-profile-subpage-title">
+          <button type="button" className="profile-back-button" onClick={() => router.push("/victim/profile")}>
+            ‹ Quay lại
+          </button>
+          <h2 id="victim-profile-subpage-title">
+            {profileSection === "account" ? "Hồ sơ của tôi" : "Chính sách"}
+          </h2>
+          {profileSection === "account" ? (
             <div className="profile-detail-card">
               <h4>Thông tin tài khoản</h4>
               <ul className="profile-detail-list">
-                <li>
-                  <span>Họ tên</span>
-                  <b>{p.currentUserName}</b>
-                </li>
-                <li>
-                  <span>Vai trò</span>
-                  <b>Người được bảo vệ</b>
-                </li>
-                <li>
-                  <span>Người thân tin cậy</span>
-                  <b>{p.circleMembers.length} thành viên</b>
-                </li>
-                <li>
-                  <span>Hạn mức tự động bảo vệ</span>
-                  <b>{fmt(p.threshold)}</b>
-                </li>
+                <li><span>Họ tên</span><b>{p.currentUserName}</b></li>
+                <li><span>Vai trò</span><b>Người được bảo vệ</b></li>
+                <li><span>Người thân tin cậy</span><b>{activeProtectedCount} thành viên</b></li>
+                <li><span>Hạn mức tự động bảo vệ</span><b>{fmt(p.threshold)}</b></li>
               </ul>
             </div>
-          )}
-          {profileSection === "policy" && (
+          ) : (
             <div className="profile-detail-card">
               <h4>Chính sách bảo vệ &amp; quyền riêng tư</h4>
               <ul className="profile-policy-list">
@@ -477,7 +483,50 @@ export function VictimPanel(p: VictimProps) {
       )}
       {/* Danh sách người thân tin cậy và thao tác liên kết người thân. */}
       {screen === "circle" && (
-        <div className="white-card circle-page">
+        <div className="guardian-family-page victim-trusted-circle">
+          <section className="family-orbit-card" aria-label="Vòng tròn tin cậy">
+            <div className="family-orbit-copy">
+              <span className="eyebrow">GẮN KẾT &amp; AN TOÀN</span>
+              <h2>Vòng tròn tin cậy</h2>
+              <p>
+                {activeProtectedCount} người thân đang kết nối và chỉ nhận cảnh
+                báo giao dịch cần kiểm tra.
+              </p>
+              <span className="family-orbit-caption">
+                <span /> Kết nối an toàn
+              </span>
+            </div>
+            <div className="family-orbit" aria-hidden="true">
+              <span className="family-orbit-ring family-orbit-ring-outer" />
+              <span className="family-orbit-ring family-orbit-ring-inner" />
+              <span className="family-orbit-center">
+                <ShieldCheck size={22} />
+              </span>
+              {circleListMembers.map((member, index) => {
+                const angle = (360 / circleListMembers.length) * index - 90;
+                const initials = member.guardian_name
+                  .split(" ")
+                  .map((part) => part[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase();
+                return (
+                  <span
+                    className="family-orbit-person"
+                    key={member.link_id}
+                    style={{ "--orbit-angle": `${angle}deg` } as React.CSSProperties}
+                  >
+                    <span
+                      className={`family-orbit-avatar family-orbit-avatar-${index % 5}`}
+                    >
+                      {initials}
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
+          </section>
+          <section className="white-card circle-page circle-members-list">
           <div className="section-row">
             <div>
               <h2>Vòng tròn tin cậy</h2>
@@ -561,11 +610,18 @@ export function VictimPanel(p: VictimProps) {
               </small>
             </span>
           </div>
+          </section>
         </div>
       )}
       {/* Cài đặt bảo vệ giao dịch và ngưỡng cảnh báo. */}
-      {screen === "security" && (
+      {((screen === "security" && !p.profilePage) ||
+        (screen === "profile" && profileSection === "security")) && (
         <div className="white-card security-page">
+          {p.profilePage && (
+            <button type="button" className="profile-back-button" onClick={() => router.push("/victim/profile")}>
+              ‹ Quay lại
+            </button>
+          )}
           <div className="section-row">
             <div>
               <h2>Cài đặt bảo vệ</h2>
@@ -622,6 +678,15 @@ export function VictimPanel(p: VictimProps) {
       <div className="victim-footer">
         <span>◉</span> An toàn hơn khi có gia đình bên cạnh
       </div>
+      <LogoutConfirmDialog
+        open={logoutConfirmOpen}
+        roleName="Victim"
+        onCancel={() => setLogoutConfirmOpen(false)}
+        onConfirm={() => {
+          p.logout();
+          window.location.replace("/login");
+        }}
+      />
     </div>
   );
 }

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,10 +12,9 @@ import {
   UserRound,
 } from "lucide-react";
 
-import { loginWithPassword, roleToPath } from "@/lib/auth-session";
+import { loginWithPassword, redirectToRoleHome } from "@/lib/auth-session";
 
 export default function GuardianLoginPage() {
-  const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -43,7 +41,7 @@ export default function GuardianLoginPage() {
         password,
         role: "guardian",
       });
-      router.push(roleToPath(result.user.role));
+      redirectToRoleHome(result.user.role);
     } catch (err) {
       setError(
         err instanceof Error

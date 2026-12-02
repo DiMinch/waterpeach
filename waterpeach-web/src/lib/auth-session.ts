@@ -4,9 +4,14 @@ import type { AuthResponse, AuthUser, UserRole } from "@/types/api";
 const TOKEN_KEY = "waterpeach-access-token";
 const ROLE_KEY = "waterpeach-demo-role";
 const USER_KEY = "waterpeach-user";
+const AUTH_STORAGE_KEYS = [TOKEN_KEY, ROLE_KEY, USER_KEY] as const;
 
 export function roleToPath(role: UserRole): string {
   return role === "fraud_ops" ? "/fraud-ops" : `/${role}`;
+}
+
+export function redirectToRoleHome(role: UserRole): void {
+  window.location.replace(roleToPath(role));
 }
 
 export function saveAuthSession(auth: AuthResponse): void {
@@ -30,9 +35,20 @@ export function readStoredAuthUser(expectedRole: UserRole): AuthUser | null {
 }
 
 export function clearAuthSession(): void {
-  sessionStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(ROLE_KEY);
-  sessionStorage.removeItem(USER_KEY);
+  if (typeof window === "undefined") return;
+
+  for (const key of AUTH_STORAGE_KEYS) {
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch {
+      // Storage can be unavailable in restricted browser contexts.
+    }
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // Continue clearing the other auth keys and finish the logout redirect.
+    }
+  }
 }
 
 export async function loginWithPassword(payload: {

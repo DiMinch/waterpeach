@@ -445,11 +445,19 @@
     min-width: 720px;
   }
 
-  .ops-shell :is(.ops-kpi > b, .ops-risk-row > b, .ops-risk-badge, .ops-threat-status) {
+  .ops-shell
+    :is(.ops-kpi > b, .ops-risk-row > b, .ops-risk-badge, .ops-threat-status) {
     font-variant-numeric: tabular-nums;
   }
 
-  .ops-shell :is(.ops-kpi-label, .ops-kpi small, .ops-card-heading h3, .ops-card-heading p, .ops-threat-entity b) {
+  .ops-shell
+    :is(
+      .ops-kpi-label,
+      .ops-kpi small,
+      .ops-card-heading h3,
+      .ops-card-heading p,
+      .ops-threat-entity b
+    ) {
     overflow-wrap: anywhere;
   }
 
@@ -473,7 +481,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 0 14px;
+    padding: aut;
     border: 0;
     border-radius: 8px;
     background: #1c4c77;
@@ -1459,7 +1467,8 @@
     padding: 10px;
   }
 
-  .ops-shell :is(input, select, textarea, .filter-tabs button, .case-tabs button) {
+  .ops-shell
+    :is(input, select, textarea, .filter-tabs button, .case-tabs button) {
     min-height: 44px;
   }
 
@@ -1482,6 +1491,146 @@
     gap: 6px;
     padding-right: 8px;
     padding-left: 8px;
+  }
+}
+
+/* Keep the AI workspace readable and prevent the composer from covering chat. */
+@media (max-width: 760px) {
+  .ops-shell .ops-copilot-layout {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 14px;
+  }
+
+  .ops-shell .ops-copilot-chat {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .ops-shell .ops-chat-heading {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 8px 10px;
+    min-height: 0;
+    padding: 14px;
+  }
+
+  .ops-shell .ops-chat-heading > div {
+    min-width: 0;
+  }
+
+  .ops-shell .ops-chat-heading h2 {
+    font-size: 16px;
+    line-height: 1.3;
+    overflow-wrap: normal;
+  }
+
+  .ops-shell .ops-chat-heading > div > span {
+    font-size: 12px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .ops-shell .ops-chat-new {
+    grid-column: 2;
+    justify-self: start;
+    min-height: 38px;
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  .ops-shell .ops-chat-online {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+
+  .ops-shell .ops-chat-messages {
+    min-height: 190px;
+    max-height: min(48dvh, 420px);
+    flex: 0 1 auto;
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .ops-shell .ops-chat-message {
+    max-width: 100%;
+  }
+
+  .ops-shell .ops-chat-bubble {
+    min-width: 0;
+    padding: 10px 12px;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .ops-shell .ops-chat-empty {
+    min-height: 0;
+    gap: 12px;
+    padding: 12px 0;
+  }
+
+  .ops-shell .ops-chat-empty-copy b {
+    font-size: 18px;
+  }
+
+  .ops-shell .ops-chat-empty-copy > span {
+    font-size: 13px;
+  }
+
+  .ops-shell .ops-chat-capabilities {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .ops-shell .ops-chat-capabilities article {
+    padding: 10px;
+  }
+
+  .ops-shell .ops-chat-prompts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 10px 12px 0;
+  }
+
+  .ops-shell .ops-chat-composer {
+    position: static;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 8px;
+    padding: 12px 12px 28px;
+  }
+
+  .ops-shell .ops-chat-composer textarea {
+    min-width: 0;
+    min-height: 48px;
+    max-height: 120px;
+    resize: vertical;
+    font-size: 16px;
+  }
+
+  .ops-shell .ops-chat-composer button {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .ops-shell .ops-chat-composer > small {
+    bottom: 8px;
+    left: 14px;
+    right: 12px;
+    line-height: 1.3;
+  }
+
+  .ops-shell .ops-copilot-context {
+    min-width: 0;
+  }
+
+  .ops-shell .ops-copilot-picker-head {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 5px 8px;
   }
 }
 
@@ -1706,6 +1855,43 @@
   }
 }
 
+/* Keep tablet navigation readable when the compact rail is expanded. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .ops-shell .ops-sidebar.open {
+    z-index: 41;
+    width: min(310px, calc(100vw - 48px));
+    align-items: stretch;
+    padding: 22px 15px 18px;
+    background: #fff;
+    box-shadow: 16px 0 48px rgb(10 30 50 / 20%);
+  }
+
+  .ops-shell .ops-sidebar.open .ops-sidebar-brand {
+    gap: 11px;
+    padding: 0 8px 24px;
+  }
+
+  .ops-shell .ops-sidebar.open .ops-sidebar-brand > span:last-child,
+  .ops-shell .ops-sidebar.open .ops-nav-caption,
+  .ops-shell .ops-sidebar.open .ops-side-link > span,
+  .ops-shell .ops-sidebar.open .ops-sidebar-bottom .ops-system-status {
+    display: block;
+  }
+
+  .ops-shell .ops-sidebar.open .ops-side-link {
+    justify-content: flex-start;
+    padding-inline: 11px;
+  }
+
+  .ops-shell .ops-sidebar-backdrop {
+    position: fixed;
+    z-index: 40;
+    inset: 0;
+    display: block;
+    background: rgb(13 29 46 / 42%);
+  }
+}
+
 /* Keep the fixed toolbar and content aligned while the desktop workspace scales. */
 @media (min-width: 761px) and (max-width: 1100px) {
   .ops-shell .content-wrap {
@@ -1802,6 +1988,46 @@
   border-radius: 16px;
   background: #fff;
   box-shadow: 0 18px 52px rgb(18 43 73 / 20%);
+}
+
+.ops-profile-page {
+  box-sizing: border-box;
+  width: min(760px, 100%);
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.ops-profile-back {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  color: var(--ops-navy-soft);
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.ops-profile-page .ops-card-heading {
+  align-items: flex-start;
+}
+
+.ops-profile-page .ops-card-heading h2 {
+  margin: 6px 0;
+  color: var(--ops-navy);
+  font-size: 24px;
+}
+
+.ops-profile-page .ops-card-heading p {
+  margin: 0;
+  color: var(--ops-muted);
+}
+
+@media (max-width: 760px) {
+  .ops-profile-page {
+    padding: 18px 14px;
+  }
 }
 
 .ops-profile-popover .section-row {
@@ -2758,8 +2984,11 @@
     z-index: 30;
     inset: 0 0 auto;
     box-sizing: border-box;
+    display: flex;
+    align-items: center;
     min-height: calc(58px + env(safe-area-inset-top));
     gap: 8px;
+    flex-wrap: nowrap;
     margin: 0;
     padding: env(safe-area-inset-top) 10px 0;
     border-bottom: 1px solid var(--ops-line);
@@ -2781,17 +3010,21 @@
     min-width: 0;
     flex: 1 1 auto;
     margin: 0;
+    max-width: none;
   }
 
   .ops-shell .ops-global-search > label {
     box-sizing: border-box;
     height: 42px;
+    min-height: 42px;
     min-width: 0;
     padding-inline: 9px;
   }
 
   .ops-shell .ops-global-search > label input {
     min-width: 0;
+    height: 100%;
+    min-height: 0;
     font-size: 13px;
   }
 
@@ -2808,6 +3041,9 @@
     box-sizing: border-box;
     width: min(310px, calc(100vw - 48px));
     max-width: 88vw;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
     overflow-x: hidden;
     overflow-y: auto;
     padding: max(20px, env(safe-area-inset-top)) 14px
@@ -2815,12 +3051,112 @@
     background: #fff;
   }
 
+  .ops-shell .ops-sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 0 8px 24px;
+    color: var(--ops-navy);
+    font-size: 19px;
+    font-weight: 750;
+  }
+
+  .ops-shell .ops-sidebar-brand small {
+    display: block;
+    margin-top: 2px;
+    color: #8795a4;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+  }
+
+  .ops-shell .ops-brand-mark {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    place-items: center;
+    border-radius: 11px;
+    background: var(--ops-navy);
+    color: #fff;
+    font-size: 22px;
+    font-weight: 700;
+  }
+
+  .ops-shell .ops-nav-caption {
+    display: block;
+    padding: 4px 10px 8px;
+    color: #91a0af;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.1px;
+  }
+
   .ops-shell .ops-sidebar-backdrop {
     z-index: 40;
   }
 
   .ops-shell .ops-side-link {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 11px;
     min-height: 48px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: #56697d;
+    text-align: left;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .ops-shell .ops-side-link > span {
+    display: block;
+    flex: 1;
+  }
+
+  .ops-shell .ops-side-link.active {
+    background: #eaf0f7;
+    color: var(--ops-navy);
+    box-shadow: inset 3px 0 #285886;
+  }
+
+  .ops-shell .ops-side-link > b {
+    min-width: 23px;
+    padding: 2px 6px;
+    border-radius: 20px;
+    background: #edf1f5;
+    color: #53677d;
+    text-align: center;
+    font-size: 12px;
+  }
+
+  .ops-shell .ops-sidebar-bottom {
+    display: grid;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 16px;
+    border-top: 1px solid var(--ops-line);
+  }
+
+  .ops-shell .ops-system-status {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px;
+    color: #53677a;
+    font-size: 13px;
+  }
+
+  .ops-shell .ops-system-status i {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: #2d9b70;
+    box-shadow: 0 0 0 3px #e8f5ee;
   }
 
   .ops-shell .ops-bottom-nav {
@@ -2994,9 +3330,28 @@
   }
 
   .ops-shell .queue-tools {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 9px;
     padding: 0 12px 12px;
+  }
+
+  .ops-shell .queue-tools .search-box {
+    box-sizing: border-box;
+    display: flex;
+    width: 100%;
+    height: 44px;
+    min-height: 44px;
+    align-items: center;
+    margin: 0;
+    padding: 0 10px;
+  }
+
+  .ops-shell .queue-tools .search-box input {
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
   }
 
   .ops-shell .filter-tabs {
@@ -3127,7 +3482,7 @@
   .ops-shell .ops-profile-popover {
     z-index: 45;
     right: 10px;
-    bottom: calc(76px + env(safe-area-inset-bottom));
+    bottom: calc(16px + env(safe-area-inset-bottom));
     left: 10px;
     width: auto;
     max-width: none;
@@ -3157,6 +3512,25 @@
     overflow-y: auto;
     padding: 16px;
   }
+
+  .ops-shell .case-panel {
+    min-height: 0;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  .ops-shell .ops-grid {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .ops-shell .queue-panel {
+    max-height: none;
+  }
+
+  .ops-shell .case-panel {
+    max-height: none;
+  }
 }
 
 @media (max-width: 380px) {
@@ -3167,6 +3541,41 @@
 
   .ops-shell .ops-kpi-grid {
     grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .ops-shell .ops-kpi {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    grid-template-rows: minmax(68px, auto);
+    align-items: center;
+    column-gap: 10px;
+    min-height: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--ops-line);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 3px 12px rgb(18 43 73 / 5%);
+  }
+
+  .ops-shell .ops-kpi-icon {
+    grid-column: 1;
+    grid-row: 1;
+    width: 34px;
+    height: 34px;
+  }
+
+  .ops-shell .ops-kpi-label {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .ops-shell .ops-kpi > b {
+    grid-column: 3;
+    grid-row: 1;
+    font-size: 23px;
   }
 
   .ops-shell .ops-stats > div {
@@ -3178,3 +3587,257 @@
   }
 }
 
+/* Restore the base dashboard components outside the desktop-only stylesheet block. */
+@media (max-width: 760px) {
+  .ops-shell .ops-page-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ops-shell .ops-primary-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 0;
+    border-radius: 8px;
+    background: #1c4c77;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 650;
+  }
+
+  .ops-shell .ops-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ops-shell .ops-kpi,
+  .ops-shell .ops-card {
+    border: 1px solid var(--ops-line);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 4px 18px rgb(18 43 73 / 5%);
+  }
+
+  .ops-shell .ops-kpi {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+  }
+
+  .ops-shell .ops-kpi-icon {
+    width: 35px;
+    height: 35px;
+    display: grid;
+    flex: none;
+    place-items: center;
+    border-radius: 9px;
+    background: #edf2f7;
+    color: #315d83;
+  }
+
+  .ops-shell .ops-kpi-label {
+    color: #5d6f82;
+    font-weight: 650;
+  }
+
+  .ops-shell .ops-kpi > b {
+    color: var(--ops-navy);
+    line-height: 1.1;
+  }
+
+  .ops-shell .ops-overview-grid,
+  .ops-shell .ops-reports-grid,
+  .ops-shell .ops-copilot-layout,
+  .ops-shell .ops-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ops-shell .ops-card-heading {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .ops-shell .ops-card-heading h3 {
+    color: var(--ops-navy);
+    font-size: 16px;
+  }
+
+  .ops-shell .ops-risk-row {
+    display: grid;
+    grid-template-columns: minmax(78px, auto) minmax(0, 1fr) 24px;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0;
+    color: #56697d;
+  }
+
+  .ops-shell .ops-risk-row > div {
+    height: 8px;
+    overflow: hidden;
+    border-radius: 20px;
+    background: #edf1f4;
+  }
+
+  .ops-shell .risk-bar {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+  }
+
+  .ops-shell .ops-table-wrap table {
+    border-collapse: collapse;
+    text-align: left;
+  }
+}
+
+@media (max-width: 380px) {
+  .ops-shell .ops-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .ops-shell .content-wrap {
+    padding-right: 14px;
+    padding-left: 14px;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .ops-shell .ops-page-heading {
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .ops-shell .ops-kpi-grid {
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .ops-shell .ops-kpi {
+    padding: 14px;
+  }
+
+  .ops-shell .ops-overview-grid,
+  .ops-shell .ops-reports-grid,
+  .ops-shell .ops-copilot-layout,
+  .ops-shell .ops-grid {
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .ops-shell .ops-card {
+    padding: 16px;
+  }
+
+  .ops-shell .ops-card-heading {
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .ops-shell .ops-card-heading > button,
+  .ops-shell .ai-summary > button {
+    display: inline-flex;
+    width: auto;
+    min-width: max-content;
+    min-height: 40px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 4px;
+    white-space: nowrap;
+  }
+
+  .ops-shell .ops-threat-entity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 0;
+    border-top: 1px solid #edf1f4;
+    color: #526579;
+  }
+
+  .ops-shell .ops-threat-entity > svg {
+    flex: none;
+  }
+
+  .ops-shell .ops-threat-entity b {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .ops-shell .ops-threat-status {
+    display: inline-flex;
+    flex: none;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+
+  .ops-shell .ops-risk-row {
+    grid-template-columns: minmax(86px, max-content) minmax(0, 1fr) 24px;
+    gap: 8px;
+    margin: 12px 0;
+  }
+
+  .ops-shell :is(
+    .ops-page-heading h2,
+    .ops-page-heading p,
+    .ops-card-heading h3,
+    .ops-card-heading p,
+    .ops-kpi-label,
+    .ops-risk-row > span,
+    .incident-info b,
+    .incident-info small,
+    .incident-reason,
+    .case-title h2,
+    .case-title p,
+    .case-facts b,
+    .ops-action-item-body,
+    .ops-chat-bubble p,
+    .ops-profile-page p
+  ) {
+    overflow-wrap: break-word;
+    word-break: normal;
+    hyphens: none;
+  }
+
+  .ops-shell .ops-table-wrap th,
+  .ops-shell .ops-table-wrap td {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  .ops-shell .incident-tail b,
+  .ops-shell .incident-tail small,
+  .ops-shell .ops-risk-badge,
+  .ops-shell .ops-threat-status {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: keep-all;
+  }
+}
+
+@media (max-width: 380px) {
+  .ops-shell .content-wrap {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .ops-shell .ops-card {
+    padding: 14px;
+  }
+
+  .ops-shell .ops-risk-row {
+    grid-template-columns: minmax(82px, max-content) minmax(0, 1fr) 22px;
+    gap: 6px;
+  }
+}

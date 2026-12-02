@@ -30,7 +30,7 @@ export default function LoginLayout({
             <ShieldCheck size={15} /> BẢO VỆ TÀI CHÍNH GIA ĐÌNH
           </span>
           <h1>
-            An tâm hơn, <em>vì có gia đình.</em>
+            An tâm hơn, vì có gia đình.
           </h1>
           <p>
             waterpeach kết nối người thân và công nghệ AI để nhận diện giao dịch

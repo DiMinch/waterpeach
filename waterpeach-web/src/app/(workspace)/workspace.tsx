@@ -67,9 +67,15 @@ const DEFAULT_ACTORS: Record<Role, { user_id: string; name: string }> = {
 export function Workspace({
   role,
   guardianPage,
+  victimProfilePage,
+  victimProfileSection,
+  guardianProfileSection,
 }: {
   role: Role;
   guardianPage?: GuardianPage;
+  victimProfilePage?: boolean;
+  victimProfileSection?: string;
+  guardianProfileSection?: string;
 }) {
   const [data, setData] = useState<Persisted>(emptyData);
   const [ready, setReady] = useState(false);
@@ -851,6 +857,8 @@ export function Workspace({
               data={data}
               currentUserId={currentUserId}
               currentUserName={currentUserName}
+              profilePage={victimProfilePage}
+              profileSection={victimProfileSection}
               amount={amount}
               setAmount={setAmount}
               account={account}
@@ -910,6 +918,7 @@ export function Workspace({
               respondFamilyLink={respondFamilyLink}
               logout={clearAuthSession}
               page={guardianPage ?? "alerts"}
+              profileSection={guardianProfileSection}
             />
           ) : (
             <FraudOpsWorkspace
