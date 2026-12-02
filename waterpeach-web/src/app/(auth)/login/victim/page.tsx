@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Eye,
@@ -12,10 +11,9 @@ import {
   Wallet,
 } from "lucide-react";
 
-import { loginWithPassword, roleToPath } from "@/lib/auth-session";
+import { loginWithPassword, redirectToRoleHome } from "@/lib/auth-session";
 
 export default function VictimLoginPage() {
-  const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [quickLogin, setQuickLogin] = useState(false);
@@ -36,7 +34,7 @@ export default function VictimLoginPage() {
         password,
         role: "victim",
       });
-      router.push(roleToPath(result.user.role));
+      redirectToRoleHome(result.user.role);
     } catch (err) {
       setError(
         err instanceof Error

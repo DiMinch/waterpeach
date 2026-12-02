@@ -90,7 +90,7 @@ body {
   border-radius: 50%;
   background: #3c9b73;
 }
-.profile-security-link {
+.security-link {
   width: 100%;
   display: flex;
   align-items: center;
@@ -110,6 +110,95 @@ body {
   min-height: 44px;
   padding: 10px 16px;
   font-size: var(--wp-text-base);
+}
+.profile-route-fallback {
+  min-height: 60svh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: #64748b;
+  font-size: 14px;
+}
+.logout-dialog-backdrop {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: max(16px, env(safe-area-inset-top)) 16px
+    max(16px, env(safe-area-inset-bottom));
+  background: rgb(12 28 46 / 55%);
+  overscroll-behavior: contain;
+}
+.logout-dialog {
+  position: relative;
+  box-sizing: border-box;
+  width: min(420px, 100%);
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  padding: clamp(18px, 5vw, 26px);
+  border: 1px solid #e5eaf0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 20px 70px rgb(0 0 0 / 24%);
+}
+.logout-dialog-icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: #fff0ee;
+  color: #b94346;
+}
+.logout-dialog h2 {
+  margin: 16px 0 8px;
+  color: #18354e;
+  font-size: clamp(19px, 5vw, 22px);
+  line-height: 1.3;
+}
+.logout-dialog p {
+  margin: 0;
+  color: #5e6f81;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.logout-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}
+.logout-dialog-actions button {
+  min-width: 104px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #d8e0e8;
+  border-radius: 9px;
+  background: #fff;
+  color: #29445e;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+}
+.logout-dialog-actions .logout-dialog-confirm {
+  border-color: #b94346;
+  background: #b94346;
+  color: #fff;
+}
+@media (max-width: 420px) {
+  .logout-dialog-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .logout-dialog-actions button {
+    min-width: 0;
+    width: 100%;
+  }
 }
 .role-profile-card {
   max-width: 760px;
@@ -749,7 +838,7 @@ button {
   flex-direction: column;
   align-items: center;
   gap: 9px;
-  padding: 13px 5px 12px;
+  padding: 13px;
   transition:
     transform 0.15s,
     border 0.15s;
@@ -3085,8 +3174,6 @@ body {
   flex: none;
 }
 .brand-mark img {
-  width: 42px;
-  height: 42px;
   object-fit: contain;
 }
 .main-area {
@@ -3102,10 +3189,6 @@ body {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-}
-.topbar-brand .brand-mark img {
-  width: 34px;
-  height: 34px;
 }
 .topbar-brand .crumb {
   font-size: 10px;
@@ -3126,10 +3209,6 @@ body {
     gap: 8px;
   }
   .topbar-brand .brand-mark {
-    width: 31px;
-    height: 31px;
-  }
-  .topbar-brand .brand-mark img {
     width: 31px;
     height: 31px;
   }
@@ -4601,10 +4680,6 @@ textarea {
     width: 30px;
     height: 30px;
   }
-  .topbar-brand .brand-mark img {
-    width: 30px;
-    height: 30px;
-  }
   .topbar-brand .crumb {
     font-size: 13px;
   }
@@ -4776,7 +4851,7 @@ textarea {
   grid-column: 1 / -1;
   min-height: 300px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
   gap: clamp(24px, 7vw, 76px);
@@ -4925,6 +5000,47 @@ textarea {
   box-shadow: 0 0 0 4px #dff4e8;
 }
 
+.victim-trusted-circle .family-orbit-card {
+  flex-direction: row;
+  justify-content: space-around;
+  perspective: 900px;
+}
+
+.victim-trusted-circle .family-orbit {
+  transform-style: preserve-3d;
+  animation: trusted-orbit-3d 12s ease-in-out infinite;
+  filter: drop-shadow(0 18px 18px rgb(32 94 69 / 12%));
+}
+
+.victim-trusted-circle .family-orbit-ring-outer {
+  border-style: solid;
+  border-width: 2px;
+  box-shadow: 0 0 24px rgb(39 168 120 / 12%), inset 0 0 20px rgb(39 168 120 / 8%);
+}
+
+.victim-trusted-circle .family-orbit-ring-inner {
+  box-shadow: 0 0 20px rgb(39 168 120 / 10%);
+}
+
+@keyframes trusted-orbit-3d {
+  0%, 100% { transform: rotateX(13deg) rotateY(-12deg) rotateZ(-3deg); }
+  50% { transform: rotateX(-10deg) rotateY(12deg) rotateZ(3deg); }
+}
+
+.circle-members-list {
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  .victim-trusted-circle .family-orbit-card {
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px 18px;
+  }
+  .victim-trusted-circle .family-orbit-copy { text-align: center; }
+}
+
 @keyframes family-orbit-spin {
   to {
     transform: translate(-50%, -50%) rotate(360deg);
@@ -4936,6 +5052,7 @@ textarea {
   .family-orbit-person {
     animation: none;
   }
+  .victim-trusted-circle .family-orbit { animation: none; }
 }
 
 /* Victim và Guardian dùng cùng một kiểu thanh điều hướng trên mọi cỡ màn hình. */
@@ -5512,11 +5629,6 @@ body:has(.mobile-app) {
   height: 38px;
 }
 
-.mobile-app .topbar-brand .brand-mark img {
-  width: auto;
-  height: 38px;
-}
-
 .mobile-app .victim-view,
 .mobile-app .guardian-view {
   padding-bottom: 0;
@@ -5796,7 +5908,7 @@ body:has(.mobile-app) {
 }
 
 .mobile-app .victim-view .quick-actions {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-flow: row;
   gap: 8px;
 }
@@ -5808,7 +5920,7 @@ body:has(.mobile-app) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 7px;
   padding: 10px 4px;
   text-align: center;

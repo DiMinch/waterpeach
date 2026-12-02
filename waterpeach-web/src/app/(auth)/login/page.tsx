@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Eye,
@@ -15,7 +14,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { loginWithPassword, roleToPath } from "@/lib/auth-session";
+import { loginWithPassword, redirectToRoleHome } from "@/lib/auth-session";
 import type { UserRole } from "@/types/api";
 
 const demoAccounts: {
@@ -53,7 +52,6 @@ const demoAccounts: {
 ];
 
 export default function LoginPage() {
-  const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -94,7 +92,7 @@ export default function LoginPage() {
         password,
         role: selectedDemo?.role,
       });
-      router.push(roleToPath(result.user.role));
+      redirectToRoleHome(result.user.role);
     } catch (err) {
       setError(
         err instanceof Error
@@ -224,7 +222,6 @@ export default function LoginPage() {
                     <small>{description}</small>
                     <span className="login-role-phone">{demoPhone}</span>
                   </span>
-                  <ArrowRight size={18} />
                 </button>
               ))}
             </div>

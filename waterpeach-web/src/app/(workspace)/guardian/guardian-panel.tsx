@@ -4,9 +4,11 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { fmt, riskLabel, tacticLabel } from "../workspace-utils";
 import { CountdownBadge } from "../countdown-badge";
 import { WorkspaceMobileNav } from "../mobile-nav";
+import { LogoutConfirmDialog } from "@/components/shared/logout-confirm-dialog";
 import type {
   AddProtectedMemberRequest,
   LinkExistingProtectedMemberRequest,
@@ -88,11 +90,11 @@ function ProfileSettings({
         </span>
         <ChevronRight />
       </button>
-      <Link href="/login" onClick={onLogout}>
+      <button type="button" onClick={onLogout}>
         <LogOut />
         <span>Đăng xuất</span>
         <ChevronRight />
-      </Link>
+      </button>
     </div>
   );
 }
@@ -116,6 +118,7 @@ export function GuardianPanel({
   respondFamilyLink,
   logout,
   page,
+  profileSection = "",
 }: {
   data: Persisted;
   currentUserId: string;
@@ -139,7 +142,9 @@ export function GuardianPanel({
   respondFamilyLink: (linkId: string, accept: boolean) => Promise<void>;
   logout: () => void;
   page: GuardianPage;
+  profileSection?: string;
 }) {
+  const router = useRouter();
   const activeMembers = protectedMembers.filter(
     (member) => member.status === "active" || member.status === "unlink_pending",
   );
@@ -154,7 +159,6 @@ export function GuardianPanel({
   );
   const primaryMember = activeMembers[0] ?? protectedMembers[0];
   const activePage = page;
-  const [profileSection, setProfileSection] = useState("");
   const [alertTab, setAlertTab] = useState<"pending" | "history">("pending");
   const [addOpen, setAddOpen] = useState(false);
   const [addMode, setAddMode] = useState<"existing" | "create">("existing");
@@ -168,6 +172,7 @@ export function GuardianPanel({
   const [relationship, setRelationship] = useState("Con trai");
   const [victimPassword, setVictimPassword] = useState("");
   const [adding, setAdding] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   async function lookupVictimByPhone() {
     const cleaned = lookupPhone.replace(/\s/g, "");
@@ -1135,7 +1140,7 @@ export function GuardianPanel({
         </div>
       )}
       {/* Hồ sơ, bảo mật, chính sách và đăng xuất. */}
-      {activePage === "profile" && (
+      {activePage === "profile" && !profileSection && (
         <section className="role-profile-card" id="guardian-profile">
           <div className="section-row">
             <div>
@@ -1146,11 +1151,25 @@ export function GuardianPanel({
           </div>
           <ProfileSettings
             activeSection={profileSection}
-            onLogout={logout}
+            onLogout={() => setLogoutConfirmOpen(true)}
             onSelect={(title) =>
-              setProfileSection((curr) => (curr === title ? "" : title))
+              router.push(`/guardian/profile?section=${encodeURIComponent(title)}`)
             }
           />
+        </section>
+      )}
+      {activePage === "profile" && profileSection && (
+        <section className="role-profile-card profile-subpage" aria-labelledby="guardian-profile-subpage-title">
+          <button type="button" className="profile-back-button" onClick={() => router.push("/guardian/profile")}>
+            ‹ Quay lại hồ sơ
+          </button>
+          <div className="section-row">
+            <div>
+              <span className="eyebrow">TÀI KHOẢN</span>
+              <h2 id="guardian-profile-subpage-title">{profileSection}</h2>
+              <p>{currentUserName}</p>
+            </div>
+          </div>
           {profileSection === "Hồ sơ của tôi" && (
             <div className="profile-detail-card">
               <h4>Thông tin người giám hộ</h4>
@@ -1231,6 +1250,15 @@ export function GuardianPanel({
               ? pending.length + incomingInvites.length + unlinkRequests.length
               : undefined,
         }))}
+      />
+      <LogoutConfirmDialog
+        open={logoutConfirmOpen}
+        roleName="Guardian"
+        onCancel={() => setLogoutConfirmOpen(false)}
+        onConfirm={() => {
+          logout();
+          router.replace("/login");
+        }}
       />
     </div>
   );

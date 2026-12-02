@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   Bell,
+  ArrowLeft,
   Check,
   ChevronDown,
   ChevronRight,
@@ -24,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { request } from "@/lib/api-client";
+import { LogoutConfirmDialog } from "@/components/shared/logout-confirm-dialog";
 import type {
   BlacklistCreateRequest,
   BlacklistEntry,
@@ -199,7 +201,6 @@ export function FraudOpsWorkspace({
   onError: (message: string) => void;
 }) {
   const [tab, setTab] = useState("brief");
-  const [profileOpen, setProfileOpen] = useState(false);
   const [profileSection, setProfileSection] = useState("");
   const pathname = usePathname();
   const router = useRouter();
@@ -215,7 +216,9 @@ export function FraudOpsWorkspace({
   const activePage = sections.includes(routeSection)
     ? routeSection
     : "overview";
+  const isProfilePage = routeSection === "profile";
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [copilotQuestion, setCopilotQuestion] = useState("");
   const [copilotMessages, setCopilotMessages] = useState<CopilotMessage[]>([]);
@@ -909,14 +912,23 @@ export function FraudOpsWorkspace({
           ["scams", "Báo cáo lừa đảo", FileText],
           ["copilot", "Trợ lý AI", Sparkles],
           ["reports", "Báo cáo xử lý", Check],
+          ["profile", "Hồ sơ", UserCircle2],
         ].map(([key, label, Icon]) => {
           const ItemIcon = Icon as typeof Activity;
+          const isProfile = key === "profile";
           return (
             <button
               key={key as string}
-              className={`ops-side-link ${activePage === key ? "active" : ""}`}
-              aria-current={activePage === key ? "page" : undefined}
-              onClick={() => navigateTo(key as string)}
+              className={`ops-side-link ${activePage === key || (isProfile && isProfilePage) ? "active" : ""}`}
+              aria-current={!isProfile && activePage === key ? "page" : undefined}
+              onClick={() => {
+                if (isProfile) {
+                  setSidebarOpen(false);
+                  router.push("/fraud-ops/profile");
+                  return;
+                }
+                navigateTo(key as string);
+              }}
             >
               <ItemIcon size={19} />
               <span>{label as string}</span>
@@ -931,14 +943,18 @@ export function FraudOpsWorkspace({
             <i />
             Hệ thống đang hoạt động
           </div>
-          <button
+          <Link
+            href="#"
             className="ops-side-link"
-            onClick={() => setProfileOpen(!profileOpen)}
+            onClick={(event) => {
+              event.preventDefault();
+              setSidebarOpen(false);
+              setLogoutConfirmOpen(true);
+            }}
           >
-            <UserCircle2 size={19} />
-            <span>{currentUserName} · Vận hành</span>
-            <ChevronRight size={16} />
-          </button>
+            <LogOut size={19} />
+            <span>Đăng xuất</span>
+          </Link>
         </div>
       </aside>
       {/* Lớp phủ để đóng menu bên khi chạm ra ngoài trên màn hình nhỏ. */}
@@ -1065,7 +1081,7 @@ export function FraudOpsWorkspace({
         <span className="ops-admin-avatar">CL</span>
       </div>
       {/* Tổng quan: chỉ số vận hành, phân bố rủi ro, tóm tắt AI và vụ việc gần đây. */}
-      {activePage === "overview" && (
+      {!isProfilePage && activePage === "overview" && (
         <section
           className="ops-overview"
           aria-label="Tổng quan vận hành gian lận"
@@ -1274,7 +1290,7 @@ export function FraudOpsWorkspace({
         </section>
       )}
       {/* Danh sách đối tượng và số báo cáo trong cơ sở dữ liệu tình báo. */}
-      {activePage === "threats" && (
+      {!isProfilePage && activePage === "threats" && (
         <section className="ops-card ops-page-table">
           <div className="ops-page-heading">
             <div>
@@ -1410,7 +1426,7 @@ export function FraudOpsWorkspace({
         </section>
       )}
       {/* Danh sách báo cáo lừa đảo và trạng thái xử lý liên quan. */}
-      {activePage === "scams" && (
+      {!isProfilePage && activePage === "scams" && (
         <section className="ops-card ops-page-table">
           <div className="ops-page-heading">
             <div>
@@ -1482,7 +1498,7 @@ export function FraudOpsWorkspace({
         </section>
       )}
       {/* Trợ lý AI: khung hội thoại bên trái, ngữ cảnh vụ việc bên phải. */}
-      {activePage === "copilot" && (
+      {!isProfilePage && activePage === "copilot" && (
         <section className="ops-copilot-layout">
           <div className="ops-card ops-copilot-chat">
             <div className="ops-chat-heading">
@@ -1663,10 +1679,8 @@ export function FraudOpsWorkspace({
                 }
                 aria-label="Gửi tin nhắn"
               >
-                {copilotLoading ? "Đang gửi…" : "Gửi"}
-                <ChevronRight size={16} />
+                {copilotLoading ? "..." : "GỬI"}
               </button>
-              <small>Enter để gửi · Shift + Enter để xuống dòng</small>
             </form>
           </div>
           <aside className="ops-card ops-copilot-context">
@@ -1780,7 +1794,7 @@ export function FraudOpsWorkspace({
         </section>
       )}
       {/* Báo cáo xử lý: phân tích hiệu quả bảo vệ tài sản, tồn đọng và action items. */}
-      {activePage === "reports" && (() => {
+      {!isProfilePage && activePage === "reports" && (() => {
         const totalVnd = allIncidents.reduce((sum, tx) => sum + tx.amount, 0);
         const blockedOrFlagged = allIncidents.filter(
           (tx) => tx.status === "blocked" || tx.decision === "flag_scam",
@@ -2007,7 +2021,7 @@ export function FraudOpsWorkspace({
         );
       })()}
       {/* Hàng đợi: bộ lọc, danh sách vụ việc và hồ sơ chi tiết đang chọn. */}
-      {activePage === "queue" && (
+      {!isProfilePage && activePage === "queue" && (
         <>
           <div className="ops-stats">
             <div>
@@ -2610,54 +2624,18 @@ export function FraudOpsWorkspace({
           </div>
         </>
       )}
-      {/* Điều hướng nhanh trên điện thoại tới hàng đợi, hồ sơ AI, cảnh báo và hồ sơ cá nhân. */}
-      <nav
-        className="workspace-bottom-nav ops-bottom-nav"
-        aria-label="Điều hướng Fraud Ops"
-      >
-        <button onClick={() => navigateTo("queue")}>
-          <Activity size={18} />
-          <span>Hàng đợi</span>
-        </button>
-        <button
-          onClick={() => {
-            setTab("brief");
-            navigateTo("queue");
-          }}
-        >
-          <FileSearch size={18} />
-          <span>Hồ sơ AI</span>
-        </button>
-        <button
-          onClick={() => {
-            setTab("evidence");
-            navigateTo("threats");
-          }}
-        >
-          <ShieldAlert size={18} />
-          <span>Cảnh báo</span>
-        </button>
-        <button onClick={() => setProfileOpen(!profileOpen)}>
-          <UserCircle2 size={18} />
-          <span>Hồ sơ</span>
-        </button>
-      </nav>
-      {/* Cài đặt tài khoản nhân viên Fraud Ops. */}
-      {profileOpen && (
-        <section className="ops-profile-popover" aria-label="Hồ sơ Fraud Ops">
-          <div className="section-row">
+      {/* Trang hồ sơ nhân viên Fraud Ops. */}
+      {isProfilePage && (
+        <section className="ops-card ops-profile-page" aria-label="Hồ sơ Fraud Ops">
+          <Link className="ops-profile-back" href="/fraud-ops">
+            <ArrowLeft size={17} /> Quay lại tổng quan
+          </Link>
+          <div className="ops-card-heading">
             <div>
               <span className="eyebrow">TÀI KHOẢN NỘI BỘ</span>
               <h2>Hồ sơ Fraud Ops</h2>
               <p>{currentUserName} · Nhân viên vận hành</p>
             </div>
-            <button
-              className="ops-profile-close"
-              aria-label="Đóng hồ sơ"
-              onClick={() => setProfileOpen(false)}
-            >
-              <X size={18} />
-            </button>
           </div>
           <OpsProfileSettings
             activeSection={profileSection}
@@ -2711,6 +2689,16 @@ export function FraudOpsWorkspace({
           )}
         </section>
       )}
+      <LogoutConfirmDialog
+        open={logoutConfirmOpen}
+        roleName="Fraud Ops"
+        onCancel={() => setLogoutConfirmOpen(false)}
+        onConfirm={() => {
+          setLogoutConfirmOpen(false);
+          logout();
+          router.replace("/login");
+        }}
+      />
       {/* Hộp thoại xác nhận hành động chặn giao dịch. */}
       {confirmOpen && (
         <div className="ops-modal-backdrop" role="presentation">
@@ -2810,11 +2798,11 @@ function OpsProfileSettings({
         </span>
         <ChevronRight />
       </button>
-      <Link href="/login" onClick={onLogout}>
+      <button type="button" onClick={onLogout}>
         <LogOut />
         <span>Đăng xuất</span>
         <ChevronRight />
-      </Link>
+      </button>
     </div>
   );
 }
