@@ -1,6 +1,6 @@
 """DTOs for Scam Check, Fraud Ops Workspace, Threat Blacklist, demo and realtime events."""
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -98,6 +98,8 @@ class BlacklistEntry(BaseModel):
     entity_type: EntityType
     entity_value: str
     report_count: int
+    distinct_family_count: int = 0
+    consensus_threshold: int = 3
     scam_pattern: str
     status: BlacklistStatus
     created_at: VNDateTime
@@ -113,6 +115,87 @@ class BlacklistCreateRequest(BaseModel):
     entity_value: str = Field(..., min_length=3, max_length=500)
     scam_pattern: str = Field(default="MANUAL_REPORT", max_length=100)
     status: BlacklistStatus = BlacklistStatus.CONFIRMED_BLACKLISTED
+
+
+class BlacklistAppealCreateRequest(BaseModel):
+    entity_type: EntityType
+    entity_value: str = Field(..., min_length=3, max_length=500)
+    merchant_name: str = Field(..., min_length=2, max_length=200)
+    tax_code: str | None = Field(default=None, max_length=32)
+    contact_phone: str = Field(..., min_length=8, max_length=20)
+    reason: str = Field(..., min_length=5, max_length=1000)
+    evidence_note: str = Field(default="", max_length=1000)
+
+
+class BlacklistAppealReviewRequest(BaseModel):
+    decision: Literal["approve", "reject"]
+    review_notes: str = Field(default="", max_length=1000)
+
+
+class BlacklistAppealOut(BaseModel):
+    appeal_id: str
+    blacklist_id: str | None = None
+    entity_type: EntityType
+    entity_value: str
+    merchant_name: str
+    tax_code: str | None = None
+    contact_phone: str
+    reason: str
+    evidence_note: str
+    tax_verification: dict[str, Any] = Field(default_factory=dict)
+    status: str
+    reviewed_by: str | None = None
+    review_notes: str | None = None
+    reviewed_at: VNDateTime | None = None
+    created_at: VNDateTime
+
+
+class BlacklistAppealListResponse(BaseModel):
+    appeals: list[BlacklistAppealOut]
+
+
+class FraudGraphNode(BaseModel):
+    id: str
+    node_type: Literal["sender", "recipient", "device", "ip"]
+    label: str
+    risk_level: str = "LOW"
+    blacklisted: bool = False
+    degree: int = 0
+
+
+class FraudGraphEdge(BaseModel):
+    source: str
+    target: str
+    edge_type: Literal["TRANSFERRED_TO", "USED_DEVICE", "USED_IP"]
+    tx_count: int = 1
+    total_amount: int = 0
+
+
+class FraudGraphRing(BaseModel):
+    ring_id: str
+    pattern: Literal["FAN_IN_MULE", "FAN_OUT_BURST", "SHARED_DEVICE", "SHARED_IP"]
+    hub_node_id: str
+    hub_label: str
+    member_count: int
+    total_amount: int
+    risk_score: int
+    summary: str
+
+
+class FraudGraphSummary(BaseModel):
+    total_nodes: int
+    total_edges: int
+    suspect_rings_count: int
+    fan_in_accounts_count: int
+    shared_infra_clusters_count: int
+
+
+class FraudGraphResponse(BaseModel):
+    window_hours: int
+    nodes: list[FraudGraphNode]
+    edges: list[FraudGraphEdge]
+    suspect_rings: list[FraudGraphRing]
+    summary: FraudGraphSummary
 
 
 class OpsActionResponse(BaseModel):

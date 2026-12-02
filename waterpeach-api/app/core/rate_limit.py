@@ -36,6 +36,19 @@ def reset_rate_limits() -> None:
     _MEMORY_WINDOWS.clear()
 
 
+async def reset_rate_limits_async() -> None:
+    """Clear both in-memory and Redis rate-limit counters."""
+    reset_rate_limits()
+    client = get_redis()
+    if client is not None and hasattr(client, "scan_iter"):
+        try:
+            keys = [key async for key in client.scan_iter(match="wp:rl:*")]
+            if keys:
+                await client.delete(*keys)
+        except Exception as exc:
+            logger.warning("Redis rate-limit clear failed: %s", exc)
+
+
 def _extract_client_ip(scope: Scope) -> str:
     for raw_name, raw_val in scope.get("headers") or ():
         if raw_name.lower() == b"x-forwarded-for":

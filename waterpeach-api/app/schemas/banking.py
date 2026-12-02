@@ -59,6 +59,11 @@ class TransferRequest(BaseModel):
 
 class RiskEvaluateRequest(TransferRequest):
     partner_tx_ref: str = Field(..., min_length=1, max_length=64)
+    webhook_url: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Optional HTTPS callback URL for async cooling-off updates",
+    )
 
 
 class TxAiAnalysis(BaseModel):
@@ -99,3 +104,33 @@ class RiskEvaluateResponse(BaseModel):
     blacklist_hit: bool
     ai_analysis: TxAiAnalysis
     guardian_notified: bool
+    webhook_registered: bool = False
+
+
+class WebhookDeliveryOut(BaseModel):
+    delivery_id: str
+    tx_id: str
+    partner_tx_ref: str | None = None
+    event: str
+    target_url: str
+    signature: str
+    status: str
+    attempts: int
+    http_status: int | None = None
+    last_error: str | None = None
+    delivered_at: VNDateTime | None = None
+    created_at: VNDateTime
+
+
+class WebhookDeliveryListResponse(BaseModel):
+    deliveries: list[WebhookDeliveryOut]
+
+
+class WebhookVerifyRequest(BaseModel):
+    payload: str = Field(..., min_length=1)
+    timestamp: int
+    signature: str = Field(..., min_length=1)
+
+
+class WebhookVerifyResponse(BaseModel):
+    valid: bool

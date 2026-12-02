@@ -46,8 +46,12 @@ async def analyze(
 
     blacklisted = 0
     if result.verdict != ScamVerdict.SAFE:
+        family_id = await blacklist_service.resolve_family_root_id(db, user.id)
         blacklisted = await blacklist_service.upsert_entities(
-            db, result.extracted_entities, scam_pattern=result.scam_category
+            db,
+            result.extracted_entities,
+            scam_pattern=result.scam_category,
+            family_id=family_id,
         )
 
     report = ScamReport(

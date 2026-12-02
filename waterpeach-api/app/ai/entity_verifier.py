@@ -1,3 +1,4 @@
+import logging
 import re
 import time
 from urllib.parse import urlparse
@@ -13,12 +14,16 @@ from app.ai.knowledge_base import (
 )
 from app.ai.security import fold_vietnamese_accents
 from app.core.config import get_settings
+from app.db.redis import get_redis
 from app.schemas.ai import (
     ExtractedEntities,
     RecipientEntityType,
     TaxLookupResult,
     UrlRiskResult,
 )
+
+logger = logging.getLogger(__name__)
+TAX_CACHE_PREFIX = "wp:tax:"
 
 VN_PHONE_RE = re.compile(r"(?<!\d)(?:\+?84|0)(?:3|5|7|8|9)\d{8}(?!\d)")
 DIGIT_SEQ_RE = re.compile(r"(?<!\d)\d{8,16}(?!\d)")
@@ -52,6 +57,16 @@ async def lookup_vietqr_tax_code(
         return TaxLookupResult(found=False, tax_code=tax_code, error="Invalid tax code format")
 
     now = time.monotonic()
+    redis_client = get_redis()
+    redis_key = f"{TAX_CACHE_PREFIX}{clean_tax}"
+    if redis_client is not None and hasattr(redis_client, "get"):
+        try:
+            raw_cached = await redis_client.get(redis_key)
+            if raw_cached:
+                return TaxLookupResult.model_validate_json(raw_cached)
+        except Exception as exc:
+            logger.warning("Redis tax cache read failed: %s", exc)
+
     cached = _TAX_CACHE.get(clean_tax)
     if cached and (now - cached[0]) < _TAX_CACHE_TTL_SECONDS:
         return cached[1]
@@ -88,6 +103,13 @@ async def lookup_vietqr_tax_code(
                 error=payload.get("desc", "Tax code not found"),
             )
         _TAX_CACHE[clean_tax] = (now, result)
+        if redis_client is not None and hasattr(redis_client, "set"):
+            try:
+                await redis_client.set(
+                    redis_key, result.model_dump_json(), ex=int(_TAX_CACHE_TTL_SECONDS)
+                )
+            except Exception as exc:
+                logger.warning("Redis tax cache write failed: %s", exc)
         return result
     except Exception as exc:
         return TaxLookupResult(found=False, tax_code=clean_tax, error=str(exc))

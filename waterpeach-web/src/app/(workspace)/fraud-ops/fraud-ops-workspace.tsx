@@ -27,10 +27,13 @@ import {
 import { request } from "@/lib/api-client";
 import { LogoutConfirmDialog } from "@/components/shared/logout-confirm-dialog";
 import type {
+  BlacklistAppealListResponse,
+  BlacklistAppealOut,
   BlacklistCreateRequest,
   BlacklistEntry,
   BlacklistListResponse,
   EntityType,
+  FraudGraphResponse,
   Incident,
   IncidentQueueResponse,
   IncidentBrief,
@@ -231,6 +234,9 @@ export function FraudOpsWorkspace({
   const [blacklist, setBlacklist] = useState<BlacklistListResponse["entries"]>(
     [],
   );
+  const [appeals, setAppeals] = useState<BlacklistAppealOut[]>([]);
+  const [appealBusyId, setAppealBusyId] = useState<string | null>(null);
+  const [fraudGraph, setFraudGraph] = useState<FraudGraphResponse | null>(null);
   const [scamReports, setScamReports] = useState<OpsScamReportItem[]>([]);
   const [blType, setBlType] = useState<EntityType>("bank_account");
   const [blValue, setBlValue] = useState("");
@@ -603,6 +609,7 @@ export function FraudOpsWorkspace({
     let cancelled = false;
     request<IncidentBrief>(
       `/ops/incidents/${encodeURIComponent(selected.id)}/brief`,
+      { authRole: "fraud_ops" },
     )
       .then((brief) => {
         if (!cancelled) {
@@ -625,7 +632,7 @@ export function FraudOpsWorkspace({
   useEffect(() => {
     if (!apiConnected) return;
     let cancelled = false;
-    request<IncidentQueueResponse>("/ops/incidents").then((queue) => {
+    request<IncidentQueueResponse>("/ops/incidents", { authRole: "fraud_ops" }).then((queue) => {
       if (!cancelled) setOpsStats(queue.stats);
     }).catch((error: unknown) => {
       if (!cancelled) onError(error instanceof Error ? `Không tải được chỉ số hàng đợi: ${error.message}` : "Không tải được chỉ số hàng đợi.");
@@ -654,7 +661,9 @@ export function FraudOpsWorkspace({
       if (copilotSearch.trim()) {
         qs.set("q", copilotSearch.trim());
       }
-      request<IncidentQueueResponse>(`/ops/incidents?${qs.toString()}`)
+      request<IncidentQueueResponse>(`/ops/incidents?${qs.toString()}`, {
+        authRole: "fraud_ops",
+      })
         .then((res) => {
           if (!cancelled) {
             setCopilotCandidates({
@@ -706,7 +715,7 @@ export function FraudOpsWorkspace({
   useEffect(() => {
     if (activePage !== "threats" && activePage !== "overview") return;
     let cancelled = false;
-    request<BlacklistListResponse>("/ops/blacklist")
+    request<BlacklistListResponse>("/ops/blacklist", { authRole: "fraud_ops" })
       .then((result) => {
         if (!cancelled) setBlacklist(result.entries);
       })
@@ -723,9 +732,73 @@ export function FraudOpsWorkspace({
     };
   }, [activePage, onError]);
   useEffect(() => {
+    if (activePage !== "threats") return;
+    let cancelled = false;
+    Promise.all([
+      request<BlacklistAppealListResponse>("/ops/appeals", { authRole: "fraud_ops" }),
+      request<FraudGraphResponse>("/ops/fraud-graph?window_hours=168", {
+        authRole: "fraud_ops",
+      }),
+    ])
+      .then(([appealsRes, graphRes]) => {
+        if (!cancelled) {
+          setAppeals(appealsRes.appeals);
+          setFraudGraph(graphRes);
+        }
+      })
+      .catch(() => {
+        // Non-blocking: keep Threat Blacklist table usable even if graph/appeals empty.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePage, data.transactions.length]);
+
+  async function reviewMerchantAppeal(
+    appealId: string,
+    decision: "approve" | "reject",
+  ) {
+    if (appealBusyId) return;
+    setAppealBusyId(appealId);
+    try {
+      const updated = await request<BlacklistAppealOut>(
+        `/ops/appeals/${encodeURIComponent(appealId)}/review`,
+        {
+          method: "POST",
+          authRole: "fraud_ops",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            decision,
+            review_notes:
+              decision === "approve"
+                ? "Đã đối chiếu MST/hồ sơ hợp lệ, gỡ khỏi Threat Blacklist."
+                : "Chưa đủ căn cứ hợp lệ để gỡ cảnh báo.",
+          }),
+        },
+      );
+      setAppeals((prev) =>
+        prev.map((a) => (a.appeal_id === appealId ? updated : a)),
+      );
+      if (decision === "approve") {
+        const refreshed = await request<BlacklistListResponse>("/ops/blacklist", {
+          authRole: "fraud_ops",
+        });
+        setBlacklist(refreshed.entries);
+      }
+    } catch (error) {
+      onError(
+        error instanceof Error
+          ? `Không thể xử lý khiếu nại: ${error.message}`
+          : "Không thể xử lý khiếu nại.",
+      );
+    } finally {
+      setAppealBusyId(null);
+    }
+  }
+  useEffect(() => {
     if (activePage !== "scams") return;
     let cancelled = false;
-    request<OpsScamReportListResponse>("/ops/scam-reports")
+    request<OpsScamReportListResponse>("/ops/scam-reports", { authRole: "fraud_ops" })
       .then((result) => {
         if (!cancelled) setScamReports(result.items);
       })
@@ -755,6 +828,7 @@ export function FraudOpsWorkspace({
       };
       const entry = await request<BlacklistEntry>("/ops/blacklist", {
         method: "POST",
+        authRole: "fraud_ops",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
@@ -783,6 +857,7 @@ export function FraudOpsWorkspace({
     try {
       const res = await request<VerifyEntityResponse>("/ai/verify-entity", {
         method: "POST",
+        authRole: "fraud_ops",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           recipient_name: verifyName.trim() || null,
@@ -832,6 +907,7 @@ export function FraudOpsWorkspace({
     try {
       const result = await request<OpsCopilotBrief>("/ai/ops-copilot", {
         method: "POST",
+        authRole: "fraud_ops",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tx_id: selected.id,
@@ -1380,7 +1456,7 @@ export function FraudOpsWorkspace({
                 <tr>
                   <th>ĐỐI TƯỢNG</th>
                   <th>LOẠI</th>
-                  <th>SỐ BÁO CÁO</th>
+                  <th>BÁO CÁO / ĐỒNG THUẬN</th>
                   <th>KIỂU LỪA ĐẢO</th>
                   <th>TRẠNG THÁI</th>
                 </tr>
@@ -1404,7 +1480,13 @@ export function FraudOpsWorkspace({
                             ? "Số điện thoại"
                             : "Tài khoản ngân hàng"}
                       </td>
-                      <td>{entry.report_count}</td>
+                      <td>
+                        {entry.report_count} lượt ·{" "}
+                        <small>
+                          {entry.distinct_family_count ?? 0}/
+                          {entry.consensus_threshold ?? 3} gia đình
+                        </small>
+                      </td>
                       <td>{scamPatternText(entry.scam_pattern)}</td>
                       <td>
                         <span className="ops-threat-status">
@@ -1422,6 +1504,178 @@ export function FraudOpsWorkspace({
                 Chưa có dữ liệu cảnh báo từ máy chủ.
               </div>
             )}
+          </div>
+          <div className="ops-tools-grid" style={{ marginTop: "1rem" }}>
+            <div className="ops-tool-card">
+              <h3>Đồ thị Mạng lưới Gian lận (Mule-Ring Graph)</h3>
+              {fraudGraph ? (
+                <>
+                  <p style={{ fontSize: "0.84rem", margin: "0 0 0.5rem" }}>
+                    {fraudGraph.summary.total_nodes} nút ·{" "}
+                    {fraudGraph.summary.total_edges} cạnh ·{" "}
+                    <b>{fraudGraph.summary.suspect_rings_count} cụm nghi vấn</b>{" "}
+                    (Fan-in: {fraudGraph.summary.fan_in_accounts_count}, Shared Dev/IP:{" "}
+                    {fraudGraph.summary.shared_infra_clusters_count})
+                  </p>
+                  {fraudGraph.nodes.length > 0 && (() => {
+                    const displayNodes = fraudGraph.nodes.slice(0, 14);
+                    const coords = new Map<string, { x: number; y: number }>();
+                    const w = 440;
+                    const h = 210;
+                    displayNodes.forEach((n, idx) => {
+                      const angle = (idx / displayNodes.length) * Math.PI * 2;
+                      coords.set(n.id, {
+                        x: w / 2 + Math.cos(angle) * 155,
+                        y: h / 2 + Math.sin(angle) * 76,
+                      });
+                    });
+                    return (
+                      <svg
+                        viewBox={`0 0 ${w} ${h}`}
+                        style={{
+                          width: "100%",
+                          height: "190px",
+                          background: "rgba(15, 23, 42, 0.03)",
+                          borderRadius: "10px",
+                          border: "1px solid rgba(0, 0, 0, 0.08)",
+                          marginBottom: "0.5rem",
+                        }}
+                        aria-label="Đồ thị mạng lưới tài khoản, thiết bị và IP"
+                      >
+                        {fraudGraph.edges.map((e) => {
+                          const p1 = coords.get(e.source);
+                          const p2 = coords.get(e.target);
+                          if (!p1 || !p2) return null;
+                          return (
+                            <line
+                              key={`${e.source}-${e.target}-${e.edge_type}`}
+                              x1={p1.x}
+                              y1={p1.y}
+                              x2={p2.x}
+                              y2={p2.y}
+                              stroke={
+                                e.edge_type === "TRANSFERRED_TO"
+                                  ? "#94a3b8"
+                                  : "#f59e0b"
+                              }
+                              strokeWidth={e.tx_count > 1 ? 2 : 1.2}
+                              strokeDasharray={
+                                e.edge_type === "TRANSFERRED_TO" ? undefined : "4 2"
+                              }
+                            />
+                          );
+                        })}
+                        {displayNodes.map((n) => {
+                          const pos = coords.get(n.id);
+                          if (!pos) return null;
+                          const fill = n.blacklisted
+                            ? "#dc2626"
+                            : n.node_type === "sender"
+                              ? "#2563eb"
+                              : n.node_type === "recipient"
+                                ? "#0d9488"
+                                : "#d97706";
+                          return (
+                            <g key={n.id}>
+                              <circle cx={pos.x} cy={pos.y} r={8} fill={fill} />
+                              <text
+                                x={pos.x}
+                                y={pos.y + 16}
+                                textAnchor="middle"
+                                fontSize="8.5"
+                                fill="#334155"
+                              >
+                                {n.label.slice(0, 16)}
+                              </text>
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    );
+                  })()}
+                  {fraudGraph.suspect_rings.length === 0 ? (
+                    <small>Chưa phát hiện cụm tài khoản mồi / dùng chung thiết bị-IP.</small>
+                  ) : (
+                    <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.4rem" }}>
+                      {fraudGraph.suspect_rings.map((ring) => (
+                        <li
+                          key={ring.ring_id}
+                          style={{
+                            border: "1px solid rgba(220,38,38,0.22)",
+                            background: "rgba(220,38,38,0.04)",
+                            borderRadius: "8px",
+                            padding: "0.45rem 0.65rem",
+                            fontSize: "0.8rem",
+                          }}
+                        >
+                          <b>
+                            {ring.pattern} · Điểm {ring.risk_score}/100
+                          </b>
+                          <div>{ring.summary}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              ) : (
+                <small>Đang tải dữ liệu đồ thị…</small>
+              )}
+            </div>
+            <div className="ops-tool-card">
+              <h3>Khiếu nại Mở khóa (Merchant Appeals)</h3>
+              {appeals.length === 0 ? (
+                <small>Chưa có hồ sơ khiếu nại từ hộ kinh doanh/shop nào.</small>
+              ) : (
+                <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.5rem" }}>
+                  {appeals.map((appeal) => (
+                    <li
+                      key={appeal.appeal_id}
+                      style={{
+                        border: "1px solid rgba(0,0,0,0.08)",
+                        borderRadius: "8px",
+                        padding: "0.6rem",
+                        fontSize: "0.82rem",
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
+                        <b>
+                          {appeal.merchant_name} ({appeal.entity_value})
+                        </b>
+                        <span>{appeal.status.toUpperCase()}</span>
+                      </div>
+                      <div style={{ opacity: 0.85 }}>{appeal.reason}</div>
+                      {appeal.tax_code && (
+                        <small style={{ display: "block", opacity: 0.75 }}>
+                          MST: {appeal.tax_code}
+                        </small>
+                      )}
+                      {appeal.status === "pending" && (
+                        <div style={{ display: "flex", gap: "0.45rem", marginTop: "0.45rem" }}>
+                          <button
+                            type="button"
+                            disabled={appealBusyId === appeal.appeal_id}
+                            onClick={() =>
+                              void reviewMerchantAppeal(appeal.appeal_id, "approve")
+                            }
+                          >
+                            Mở khóa (Approve)
+                          </button>
+                          <button
+                            type="button"
+                            disabled={appealBusyId === appeal.appeal_id}
+                            onClick={() =>
+                              void reviewMerchantAppeal(appeal.appeal_id, "reject")
+                            }
+                          >
+                            Từ chối
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         </section>
       )}
@@ -2736,7 +2990,9 @@ export function FraudOpsWorkspace({
                     const result = await onOpsAction("blacklist_recipient");
                     if (result) {
                       setConfirmOpen(false);
-                      const refreshed = await request<BlacklistListResponse>("/ops/blacklist");
+                      const refreshed = await request<BlacklistListResponse>("/ops/blacklist", {
+                        authRole: "fraud_ops",
+                      });
                       setBlacklist(refreshed.entries);
                     }
                   } finally {

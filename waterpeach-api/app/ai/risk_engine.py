@@ -15,12 +15,12 @@ from app.schemas.ai import (
 )
 
 
-def _merge_velocity_context(request: TxRiskRequest) -> VelocityContext:
+async def _merge_velocity_context(request: TxRiskRequest) -> VelocityContext:
     """Use tracked sliding-window metrics when track_velocity=True, merged with explicit fields."""
     if not request.track_velocity:
         return request.velocity_context
 
-    tracked = get_velocity_tracker().record_and_summarize(
+    tracked = await get_velocity_tracker().record_and_summarize_async(
         sender_id=request.sender_id,
         amount=request.amount,
         recipient_account=request.recipient_account,
@@ -83,7 +83,7 @@ async def analyze_transaction_risk(
             signals.append("INVALID_TAX_CODE")
 
     # Dimension 1: RFM Sliding-Window Velocity & Structuring
-    vel_ctx = _merge_velocity_context(request)
+    vel_ctx = await _merge_velocity_context(request)
     vel_score, vel_signals = evaluate_velocity_and_structuring(request.amount, rel, vel_ctx)
     score += vel_score
     signals.extend(vel_signals)
@@ -91,6 +91,10 @@ async def analyze_transaction_risk(
     if request.balance and request.balance > 0 and (request.amount / request.balance) >= 0.70 and is_unfamiliar:
         score += 15
         signals.append("HIGH_BALANCE_DRAIN_RATIO")
+
+    if request.graph_risk_bonus > 0:
+        score += request.graph_risk_bonus
+        signals.extend(request.graph_signals)
 
     # Dimension 3: Behavioral Coercion Telemetry
     tel = request.telemetry_context

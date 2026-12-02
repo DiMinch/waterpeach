@@ -39,7 +39,7 @@ from app.schemas.banking import (
     UserProfile,
 )
 from app.schemas.common import VN_TZ, BlacklistStatus, EntityType, UserRole
-from app.services import blacklist_service
+from app.services import blacklist_service, graph_service, push_service, webhook_service
 from app.services.realtime import EventType, get_event_bus
 
 SETTLED_STATUSES = (TransactionStatus.COMPLETED.value, TransactionStatus.RELEASED.value)
@@ -96,6 +96,31 @@ async def get_transaction(
     if tx is None:
         raise not_found("TX_NOT_FOUND", "Transaction not found")
     return tx
+
+
+async def get_transaction_for_actor(
+    db: AsyncSession, tx_id: str, *, actor_id: str, actor_role: str
+) -> Transaction:
+    """Load a transaction if ``actor_id`` is the sender, their active guardian, or Fraud Ops."""
+    tx = await get_transaction(db, tx_id)
+    if actor_role == UserRole.FRAUD_OPS.value or tx.sender_id == actor_id:
+        return tx
+    if actor_role == UserRole.GUARDIAN.value:
+        links = await active_links_for_victim(db, tx.sender_id)
+        if any(link.guardian_id == actor_id for link in links):
+            from app.services import audit_service
+
+            logged = await audit_service.record_guardian_access(
+                db,
+                victim_id=tx.sender_id,
+                guardian_id=actor_id,
+                tx_id=tx.id,
+                action="viewed_tx_detail",
+            )
+            if logged is not None:
+                await db.commit()
+            return tx
+    raise forbidden("FORBIDDEN_TX_ACCESS", "Bạn không có quyền xem giao dịch này")
 
 
 ACTIVE_PROTECTIVE_LINK_STATUSES = ("active", "unlink_pending")
@@ -265,6 +290,8 @@ async def create_transfer(
     *,
     source: str = "web",
     partner_tx_ref: str | None = None,
+    webhook_url: str | None = None,
+    client_ip: str | None = None,
 ) -> TransferOutcome:
     sender = await get_user(db, req.sender_id, for_update=True)
     if sender.role != UserRole.VICTIM.value:
@@ -277,6 +304,13 @@ async def create_transfer(
         db, EntityType.BANK_ACCOUNT, req.recipient_account
     )
     prior = await count_prior_transfers(db, sender.id, req.recipient_account)
+    graph_signal = await graph_service.evaluate_graph_risk(
+        db,
+        sender_id=sender.id,
+        recipient_account=req.recipient_account,
+        device_id=req.device_id,
+        client_ip=client_ip,
+    )
 
     analysis = await analyze_transaction_risk(
         TxRiskRequest(
@@ -307,6 +341,8 @@ async def create_transfer(
                 is_copy_pasted_account=req.is_copy_pasted_account,
             ),
             track_velocity=True,
+            graph_risk_bonus=graph_signal.bonus_score,
+            graph_signals=graph_signal.signals,
         )
     )
 
@@ -324,6 +360,9 @@ async def create_transfer(
         ai_risk_score=analysis.risk_score,
         ai_analysis_json=analysis.model_dump(mode="json"),
         partner_tx_ref=partner_tx_ref,
+        webhook_url=webhook_url,
+        device_id=req.device_id,
+        client_ip=graph_service.normalize_client_ip(client_ip),
         source=source,
     )
     tx.sender = sender
@@ -339,6 +378,12 @@ async def create_transfer(
     bus = get_event_bus()
     if status == TransactionStatus.COOLING_OFF:
         bus.publish(EventType.TX_COOLING_OFF_TRIGGERED, event_payload(tx))
+        if links:
+            try:
+                await push_service.send_cooling_off_push(db, tx, links)
+            except Exception:
+                pass
     elif status == TransactionStatus.BLOCKED:
         bus.publish(EventType.OPS_INCIDENT_ESCALATED, event_payload(tx))
+        await webhook_service.dispatch_tx_webhook(db, tx, "TX_BLOCKED")
     return TransferOutcome(transaction=tx, analysis=analysis, guardian_notified=guardian_notified)

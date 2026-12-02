@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
 from app.ai.client import get_gemini_client
 from app.ai.entity_verifier import (
@@ -11,6 +11,7 @@ from app.ai.entity_verifier import (
 from app.ai.ops_copilot import generate_ops_copilot_brief
 from app.ai.risk_engine import analyze_transaction_risk
 from app.ai.scam_analyzer import analyze_multimodal_scam
+from app.core.auth import require_token_or_b2b_key
 from app.schemas.ai import (
     GuardianRelationship,
     OpsCopilotBrief,
@@ -26,7 +27,11 @@ from app.schemas.ai import (
     VictimAgeGroup,
 )
 
-router = APIRouter(prefix="/ai", tags=["AI Engines"])
+router = APIRouter(
+    prefix="/ai",
+    tags=["AI Engines"],
+    dependencies=[Depends(require_token_or_b2b_key)],
+)
 
 
 @router.post(

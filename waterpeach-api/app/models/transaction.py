@@ -31,6 +31,9 @@ class Transaction(TimestampMixin, Base):
     ops_decision: Mapped[str] = mapped_column(String(20), default="pending")
     ops_notes: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     partner_tx_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    webhook_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    device_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    client_ip: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     source: Mapped[str] = mapped_column(String(8), default="web")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow

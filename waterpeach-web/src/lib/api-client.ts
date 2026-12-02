@@ -1,3 +1,5 @@
+import type { UserRole } from "@/types/api";
+
 export class ApiRequestError extends Error {
   status: number;
   errorCode?: string;
@@ -7,6 +9,27 @@ export class ApiRequestError extends Error {
     this.name = "ApiRequestError";
     this.status = status;
     this.errorCode = errorCode;
+  }
+}
+
+function readAccessToken(role?: UserRole): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    if (role) {
+      const roleToken = window.sessionStorage.getItem(`waterpeach-access-token:${role}`);
+      if (roleToken) return roleToken;
+      const rawUser = window.sessionStorage.getItem("waterpeach-user");
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser) as { role?: string };
+        if (parsed.role === role) {
+          return window.sessionStorage.getItem("waterpeach-access-token");
+        }
+      }
+      return null;
+    }
+    return window.sessionStorage.getItem("waterpeach-access-token");
+  } catch {
+    return null;
   }
 }
 
@@ -65,15 +88,29 @@ function formatApiErrorMessage(status: number, body: unknown): string {
   return `Lỗi máy chủ (${status})`;
 }
 
+export interface ApiRequestInit extends RequestInit {
+  authRole?: UserRole;
+  skipAuth?: boolean;
+}
+
 export async function request<T>(
   path: string,
-  init?: RequestInit,
+  init?: ApiRequestInit,
 ): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 25000);
+  const { authRole, skipAuth, headers: rawHeaders, ...fetchInit } = init ?? {};
+  const headers = new Headers(rawHeaders);
+  if (!skipAuth && !headers.has("Authorization")) {
+    const token = readAccessToken(authRole);
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+  }
   try {
     const response = await fetch(`${endpoint}${path}`, {
-      ...init,
+      ...fetchInit,
+      headers,
       signal: controller.signal,
     });
     if (!response.ok) {

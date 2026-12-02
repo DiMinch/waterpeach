@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -9,6 +9,11 @@ import { fmt, riskLabel, tacticLabel } from "../workspace-utils";
 import { CountdownBadge } from "../countdown-badge";
 import { WorkspaceMobileNav } from "../mobile-nav";
 import { LogoutConfirmDialog } from "@/components/shared/logout-confirm-dialog";
+import {
+  disableGuardianWebPush,
+  enableGuardianWebPush,
+  getStoredPushToken,
+} from "@/lib/web-push";
 import type {
   AddProtectedMemberRequest,
   LinkExistingProtectedMemberRequest,
@@ -173,6 +178,45 @@ export function GuardianPanel({
   const [victimPassword, setVictimPassword] = useState("");
   const [adding, setAdding] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushStatusText, setPushStatusText] = useState("");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setPushEnabled(Boolean(getStoredPushToken(currentUserId)));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [currentUserId]);
+
+  async function toggleWebPush() {
+    if (pushBusy) return;
+    setPushBusy(true);
+    setPushStatusText("");
+    try {
+      if (pushEnabled) {
+        await disableGuardianWebPush(currentUserId);
+        setPushEnabled(false);
+        setPushStatusText("Đã tắt thông báo đẩy ngoài app.");
+      } else {
+        const res = await enableGuardianWebPush(currentUserId);
+        if (res.subscription) {
+          setPushEnabled(true);
+          setPushStatusText("Đã bật Web Push (FCM): sẽ báo ngay cả khi đóng tab.");
+        } else if (!res.supported) {
+          setPushStatusText("Trình duyệt hiện tại không hỗ trợ Web Push.");
+        } else {
+          setPushStatusText("Bạn cần cấp quyền Thông báo trên trình duyệt.");
+        }
+      }
+    } catch (err) {
+      setPushStatusText(
+        err instanceof Error ? err.message : "Không thể cập nhật thông báo đẩy.",
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  }
 
   async function lookupVictimByPhone() {
     const cleaned = lookupPhone.replace(/\s/g, "");
@@ -181,6 +225,7 @@ export function GuardianPanel({
     try {
       const res = await request<UserSearchResponse>(
         `/users/search?phone=${encodeURIComponent(cleaned)}&guardian_id=${encodeURIComponent(currentUserId)}`,
+        { authRole: "guardian" },
       );
       setLookupResult(res);
     } catch {
@@ -373,6 +418,41 @@ export function GuardianPanel({
             <span>Quét ảnh chụp màn hình / tin nhắn lừa đảo cùng AI</span>
             <ChevronRight size={15} />
           </Link>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "0.75rem",
+              padding: "0.65rem 0.85rem",
+              borderRadius: "12px",
+              background: pushEnabled ? "rgba(43, 146, 115, 0.1)" : "rgba(15, 23, 42, 0.04)",
+              border: "1px solid rgba(0, 0, 0, 0.08)",
+              marginBottom: "0.75rem",
+              fontSize: "0.82rem",
+            }}
+          >
+            <div>
+              <b style={{ display: "block" }}>
+                <Bell size={13} style={{ display: "inline", marginRight: 4 }} />
+                {pushEnabled ? "Web Push (FCM) đang bật" : "Bật thông báo đẩy Web Push (FCM)"}
+              </b>
+              <small style={{ opacity: 0.8 }}>
+                {pushStatusText ||
+                  "Nhận cảnh báo tức thì ngay cả khi bạn không mở trình duyệt."}
+              </small>
+            </div>
+            <button
+              type="button"
+              className="secondary-btn"
+              disabled={pushBusy}
+              onClick={() => void toggleWebPush()}
+              style={{ whiteSpace: "nowrap", fontSize: "0.78rem", padding: "0.35rem 0.7rem" }}
+            >
+              {pushBusy ? "Đang xử lý…" : pushEnabled ? "Tắt Push" : "Bật ngay"}
+            </button>
+          </div>
 
           <div
             className="guardian-alert-tabs"

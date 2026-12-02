@@ -118,6 +118,8 @@ class TxRiskRequest(BaseModel):
         default=False,
         description="Whether to record this evaluation in the in-memory sliding-window tracker",
     )
+    graph_risk_bonus: int = Field(default=0, ge=0, le=100)
+    graph_signals: list[str] = Field(default_factory=list)
 
 
 class TxRiskAnalysis(BaseModel):

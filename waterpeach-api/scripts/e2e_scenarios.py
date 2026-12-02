@@ -59,11 +59,17 @@ class Run:
 
 
 class Scenarios:
-    def __init__(self, client: httpx.AsyncClient, run: Run, b2b_key: str) -> None:
+    def __init__(
+        self, client: httpx.AsyncClient, run: Run, b2b_key: str, tokens: dict[str, str]
+    ) -> None:
         self.c = client
         self.run = run
         self.b2b_key = b2b_key
+        self.tokens = tokens
         self.section = ""
+
+    def hdr(self, role: str) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.tokens[role]}"}
 
     # ------------------------------------------------------------------ helpers
     def check(self, name: str, ok: bool, detail: Any = "") -> bool:
@@ -90,7 +96,9 @@ class Scenarios:
         await asyncio.sleep(0.4)  # let WebSocket frames arrive
 
     async def balance(self) -> int:
-        return (await self.get(f"/api/v1/users/{VICTIM}/profile")).json()["balance"]
+        return (
+            await self.get(f"/api/v1/users/{VICTIM}/profile", headers=self.hdr("victim"))
+        ).json()["balance"]
 
     async def transfer(self, account: str, amount: int, **extra: Any) -> dict[str, Any]:
         body = {
@@ -102,7 +110,7 @@ class Scenarios:
             "transfer_note": extra.pop("note", "chuyen tien"),
             **extra,
         }
-        r = await self.post("/api/v1/transactions/transfer", json=body)
+        r = await self.post("/api/v1/transactions/transfer", json=body, headers=self.hdr("victim"))
         return {"status_code": r.status_code, **r.json()}
 
     # ------------------------------------------------------------------ sections
@@ -154,7 +162,9 @@ class Scenarios:
             ev,
         )
 
-        r = await self.get("/api/v1/guardian/alerts", params={"guardian_id": GUARDIAN})
+        r = await self.get(
+            "/api/v1/guardian/alerts", params={"guardian_id": GUARDIAN}, headers=self.hdr("guardian")
+        )
         alerts = r.json()["alerts"]
         self.run.samples["guardian_alerts"] = alerts
         self.check("Anh Nam sees the alert", any(a["tx_id"] == tx_id for a in alerts))
@@ -168,6 +178,7 @@ class Scenarios:
         r = await self.post(
             f"/api/v1/guardian/transactions/{tx_id}/decision",
             json={"guardian_id": GUARDIAN, "decision": "flag_scam", "note": "Bố đang bị lừa"},
+            headers=self.hdr("guardian"),
         )
         d = r.json()
         self.check("flag_scam -> blocked", d["status"] == "blocked", d)
@@ -177,9 +188,11 @@ class Scenarios:
         self.check("GUARDIAN_DECISION_MADE broadcast", "GUARDIAN_DECISION_MADE" in ev, ev)
         self.check("flag_scam escalates to Ops (OPS_INCIDENT_ESCALATED)", "OPS_INCIDENT_ESCALATED" in ev, ev)
 
-        q = (await self.get("/api/v1/ops/incidents")).json()
+        q = (await self.get("/api/v1/ops/incidents", headers=self.hdr("fraud_ops"))).json()
         self.check("Chị Linh's queue has the incident", any(i["tx_id"] == tx_id for i in q["incidents"]))
-        brief = (await self.get(f"/api/v1/ops/incidents/{tx_id}/brief")).json()
+        brief = (
+            await self.get(f"/api/v1/ops/incidents/{tx_id}/brief", headers=self.hdr("fraud_ops"))
+        ).json()
         self.run.ai_fallback["ops_copilot (brief)"] = brief.get("used_fallback")
         self.run.samples["scenario1_brief"] = brief
         self.check("AI Case Brief has summary", bool(brief["case_summary"]))
@@ -198,6 +211,7 @@ class Scenarios:
                 "add_to_blacklist": True,
                 "notes": "Xác nhận giả danh công an",
             },
+            headers=self.hdr("fraud_ops"),
         )
         a = r.json()
         self.check("ops action -> confirmed_fraud", a["transaction"]["ops_decision"] == "confirmed_fraud", a.get("transaction"))
@@ -213,11 +227,13 @@ class Scenarios:
         r = await self.post(
             f"/api/v1/ops/incidents/{tx_id}/action",
             json={"ops_id": OPS, "action": "export_report"},
+            headers=self.hdr("fraud_ops"),
         )
         self.check("export_report keeps status blocked", r.json()["transaction"]["status"] == "blocked")
         r = await self.post(
             f"/api/v1/ops/incidents/{tx_id}/action",
             json={"ops_id": GUARDIAN, "action": "cancel_and_refund"},
+            headers=self.hdr("guardian"),
         )
         self.check("non-Ops action -> 403 ROLE_NOT_ALLOWED", r.status_code == 403, r.status_code)
 
@@ -235,7 +251,7 @@ class Scenarios:
 
     async def scenario2(self) -> None:
         self.section = "3. Scenario 2 - legitimate purchase (false-positive reduction)"
-        before = (await self.get("/api/v1/ops/incidents")).json()["stats"]
+        before = (await self.get("/api/v1/ops/incidents", headers=self.hdr("fraud_ops"))).json()["stats"]
         tx = (await self.post("/api/v1/demo/scenario/2")).json()["transaction"]
         tx_id = tx["tx_id"]
         self.run.samples["scenario2_transaction"] = tx
@@ -245,12 +261,13 @@ class Scenarios:
         r = await self.post(
             f"/api/v1/guardian/transactions/{tx_id}/decision",
             json={"guardian_id": GUARDIAN, "decision": "approve_safe"},
+            headers=self.hdr("guardian"),
         )
         d = r.json()
         self.check("approve_safe -> released", d["status"] == "released", d)
         self.check("Ops case auto-closed (false_positive)", d["ops_decision"] == "false_positive", d)
         self.check("money settled to recipient", await self.balance() == SEED_BALANCE - 18_000_000)
-        after = (await self.get("/api/v1/ops/incidents")).json()["stats"]
+        after = (await self.get("/api/v1/ops/incidents", headers=self.hdr("fraud_ops"))).json()["stats"]
         self.run.samples["ops_stats"] = after
         self.check(
             "auto_resolved_count increased",
@@ -264,11 +281,13 @@ class Scenarios:
         r = await self.post(
             f"/api/v1/guardian/transactions/{tx_id}/decision",
             json={"guardian_id": GUARDIAN, "decision": "flag_scam"},
+            headers=self.hdr("guardian"),
         )
         self.check("decision on released tx -> 409 TX_NOT_PENDING", r.status_code == 409, r.text)
         r = await self.post(
             f"/api/v1/ops/incidents/{tx_id}/action",
             json={"ops_id": OPS, "action": "cancel_and_refund"},
+            headers=self.hdr("fraud_ops"),
         )
         self.check("Ops cancel on released tx -> 409 TX_ALREADY_RESOLVED", r.status_code == 409, r.text)
 
@@ -291,23 +310,36 @@ class Scenarios:
         await self.settle()
         self.check("FAMILY_SCAM_ALERT_SHARED broadcast", "FAMILY_SCAM_ALERT_SHARED" in self.events_since(mark))
 
-        feed = (await self.get("/api/v1/family/safety-feed", params={"family_member_id": GUARDIAN})).json()
+        feed = (
+            await self.get(
+                "/api/v1/family/safety-feed",
+                params={"family_member_id": GUARDIAN},
+                headers=self.hdr("guardian"),
+            )
+        ).json()
         self.check(
             "Anh Nam's safety feed shows the report",
             any(rep["report_id"] in json.dumps(i) for i in feed["items"]),
         )
-        bl = (await self.get("/api/v1/ops/blacklist", params={"status": "suspected"})).json()
+        bl = (
+            await self.get(
+                "/api/v1/ops/blacklist", params={"status": "suspected"}, headers=self.hdr("fraud_ops")
+            )
+        ).json()
         values = {e["entity_value"] for e in bl["entries"]}
         self.check("phone 0987654321 is suspected in blacklist", "0987654321" in values, sorted(values))
 
         r = await self.post(
             "/api/v1/scam-check/analyze",
             data={"submitted_by": VICTIM, "raw_text": "Chúc mừng sinh nhật bố, tối nay cả nhà ăn cơm nhé!"},
+            headers=self.hdr("victim"),
         )
         benign = r.json()
         self.run.samples["benign_scam_check"] = {k: benign.get(k) for k in ("verdict", "risk_score", "used_fallback")}
         self.check("benign message not flagged as scam", benign.get("verdict") != "SCAM", benign.get("verdict"))
-        r = await self.post("/api/v1/scam-check/analyze", data={"submitted_by": VICTIM})
+        r = await self.post(
+            "/api/v1/scam-check/analyze", data={"submitted_by": VICTIM}, headers=self.hdr("victim")
+        )
         self.check("empty scam check -> 400", r.status_code == 400, r.status_code)
 
     async def hold_and_low_risk(self) -> None:
@@ -317,6 +349,7 @@ class Scenarios:
             r = await self.post(
                 f"/api/v1/guardian/transactions/{tx['tx_id']}/decision",
                 json={"guardian_id": GUARDIAN, "decision": "hold_verify"},
+                headers=self.hdr("guardian"),
             )
             d = r.json()
             self.check("hold_verify keeps cooling_off", d["status"] == "cooling_off", d)
@@ -328,7 +361,13 @@ class Scenarios:
             self.check("hold_verify returns verification questions", len(d["suggested_verification_questions"]) >= 1)
         small = await self.transfer(FAMILIAR_ACCOUNT, 200_000, name="NGUYEN THI LAN", note="tien cho")
         self.check("small familiar transfer completes immediately", small["status"] == "completed", small.get("status"))
-        alerts = (await self.get("/api/v1/guardian/alerts", params={"guardian_id": GUARDIAN})).json()["alerts"]
+        alerts = (
+            await self.get(
+                "/api/v1/guardian/alerts",
+                params={"guardian_id": GUARDIAN},
+                headers=self.hdr("guardian"),
+            )
+        ).json()["alerts"]
         self.check(
             "completed transfer hidden from guardian",
             all(a["tx_id"] != small.get("tx_id") for a in alerts),
@@ -336,6 +375,7 @@ class Scenarios:
         r = await self.post(
             f"/api/v1/guardian/transactions/{tx['tx_id']}/decision",
             json={"guardian_id": OPS, "decision": "approve_safe"},
+            headers=self.hdr("fraud_ops"),
         )
         self.check("non-guardian decision rejected (403)", r.status_code == 403, r.status_code)
         big = await self.transfer(FAMILIAR_ACCOUNT, 10_000_000_000)
@@ -346,30 +386,40 @@ class Scenarios:
         r = await self.get(
             "/api/v1/transactions/lookup-account",
             params={"bank": "Techcombank", "account": SCENARIO1_ACCOUNT, "sender_id": VICTIM},
+            headers=self.hdr("victim"),
         )
         lk = r.json()
         self.check("lookup flags blacklisted account", lk["blacklist_status"] == "confirmed_blacklisted", lk)
         self.check("lookup shows warning banner", bool(lk.get("warning_banner")))
 
-        circle = (await self.get("/api/v1/family/trusted-circle", params={"victim_id": VICTIM})).json()
+        circle = (
+            await self.get(
+                "/api/v1/family/trusted-circle",
+                params={"victim_id": VICTIM},
+                headers=self.hdr("victim"),
+            )
+        ).json()
         self.check("trusted circle lists Anh Nam", any(m["guardian_id"] == GUARDIAN for m in circle["members"]))
         r = await self.post(
             "/api/v1/family/members",
             json={"victim_id": VICTIM, "guardian_name": "Chị Hoa", "guardian_phone": "0912345678", "relationship": "Con gái"},
+            headers=self.hdr("victim"),
         )
         self.check("add member -> 201", r.status_code == 201, r.text)
         link_id = r.json().get("link_id") or r.json().get("id")
         r = await self.post(
             "/api/v1/family/members",
             json={"victim_id": VICTIM, "guardian_name": "Chị Hoa", "guardian_phone": "0912345678", "relationship": "Con gái"},
+            headers=self.hdr("victim"),
         )
         self.check("duplicate member -> 409", r.status_code == 409, r.status_code)
-        r = await self.req("DELETE", f"/api/v1/family/members/{link_id}")
+        r = await self.req("DELETE", f"/api/v1/family/members/{link_id}", headers=self.hdr("victim"))
         self.check("remove member -> 200", r.status_code == 200, r.text)
         r = await self.req(
             "PUT",
             "/api/v1/family/settings",
             json={"victim_id": VICTIM, "protection_threshold": 3_000_000, "sensitive_hours_enabled": False},
+            headers=self.hdr("victim"),
         )
         s = r.json()
         self.check(
@@ -405,6 +455,7 @@ class Scenarios:
         r = await self.post(
             "/api/v1/ai/verify-entity",
             json={"phone": "0987654321", "url": "http://thue-xacminh-vn.xyz"},
+            headers=self.hdr("fraud_ops"),
         )
         self.check("POST /ai/verify-entity -> 200", r.status_code == 200, r.text[:200])
         if r.status_code == 200:
@@ -524,19 +575,35 @@ async def main() -> int:
     args = parser.parse_args()
 
     run = Run(args.base_url, args.label, datetime.now().astimezone().isoformat(timespec="seconds"))
-    ws_base = args.base_url.replace("http", "ws", 1) + "/api/v1/ws/events"
-    guardian_base = args.guardian_ws or args.base_url
-    guardian_ws = guardian_base.replace("http", "ws", 1) + "/api/v1/ws/events"
-    run.samples["guardian_socket"] = guardian_ws
-    ready_all, ready_g = asyncio.Event(), asyncio.Event()
-    listeners = [
-        asyncio.create_task(listen(ws_base, run.events_all, ready_all)),
-        asyncio.create_task(listen(guardian_ws + "?role=guardian", run.events_guardian, ready_g)),
-    ]
-    await asyncio.wait_for(asyncio.gather(ready_all.wait(), ready_g.wait()), 10)
-
     async with httpx.AsyncClient(base_url=args.base_url, timeout=60) as client:
-        s = Scenarios(client, run, args.b2b_key)
+        tokens: dict[str, str] = {}
+        for role, phone in (
+            ("victim", "0901234567"),
+            ("guardian", "0987001122"),
+            ("fraud_ops", "0909888777"),
+        ):
+            auth_res = await client.post(
+                "/api/v1/auth/login",
+                json={"phone": phone, "password": "waterpeach-demo", "role": role},
+            )
+            auth_res.raise_for_status()
+            tokens[role] = auth_res.json()["access_token"]
+
+        ws_base = args.base_url.replace("http", "ws", 1) + f"/api/v1/ws/events?token={tokens['fraud_ops']}"
+        guardian_base = args.guardian_ws or args.base_url
+        guardian_ws = (
+            guardian_base.replace("http", "ws", 1)
+            + f"/api/v1/ws/events?role=guardian&token={tokens['guardian']}"
+        )
+        run.samples["guardian_socket"] = guardian_ws.split("?")[0] + "?role=guardian"
+        ready_all, ready_g = asyncio.Event(), asyncio.Event()
+        listeners = [
+            asyncio.create_task(listen(ws_base, run.events_all, ready_all)),
+            asyncio.create_task(listen(guardian_ws, run.events_guardian, ready_g)),
+        ]
+        await asyncio.wait_for(asyncio.gather(ready_all.wait(), ready_g.wait()), 10)
+
+        s = Scenarios(client, run, args.b2b_key, tokens)
         for step in (s.health, s.reset, s.scenario1, s.scenario2, s.scenario3, s.hold_and_low_risk, s.lookup_and_circle, s.b2b, s.ai_direct):
             print(f"\n== {step.__name__}")
             try:
@@ -547,8 +614,8 @@ async def main() -> int:
         s.realtime_filter()
         await s.post("/api/v1/demo/reset")
 
-    for task in listeners:
-        task.cancel()
+        for task in listeners:
+            task.cancel()
     json_path, md_path = write_reports(run, Path(args.out))
     failed = [c for c in run.checks if not c.passed]
     print(f"\n{len(run.checks) - len(failed)}/{len(run.checks)} checks passed -> {md_path}")

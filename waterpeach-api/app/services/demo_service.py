@@ -6,9 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai.client import get_gemini_client
 from app.ai.velocity_tracker import get_velocity_tracker
 from app.core.errors import not_found
-from app.core.idempotency import clear_idempotency_cache
-from app.core.rate_limit import reset_rate_limits
-from app.models import Transaction, User
+from app.core.idempotency import clear_idempotency_cache_async
+from app.core.rate_limit import reset_rate_limits_async
+from app.models import (
+    BlacklistAppeal,
+    PrivacyAuditLog,
+    PushSubscription,
+    Transaction,
+    User,
+    WebhookDelivery,
+)
 from app.schemas.banking import TransferRequest
 from app.schemas.ops import DemoResetResponse, DemoScenarioResponse
 from app.services import blacklist_service, scam_check_service, seed_loader, transaction_service
@@ -29,6 +36,8 @@ SCENARIO_3_TEXT = (
 async def reset(db: AsyncSession) -> DemoResetResponse:
     """Wipe every demo table and reload ``app/seed_data/demo_seed.json``."""
     seed = seed_loader.build_seed_rows()
+    for model in (WebhookDelivery, PrivacyAuditLog, PushSubscription, BlacklistAppeal):
+        await db.execute(delete(model))
     for _, model in reversed(seed_loader.TABLES):
         await db.execute(delete(model))
     for name, _ in seed_loader.TABLES:  # flush per table so foreign keys resolve in order
@@ -36,10 +45,10 @@ async def reset(db: AsyncSession) -> DemoResetResponse:
         await db.flush()
     await db.commit()
     await blacklist_service.clear_cache()
-    get_velocity_tracker().clear()
-    get_gemini_client().reset_state()
-    reset_rate_limits()
-    clear_idempotency_cache()
+    await get_velocity_tracker().clear_async()
+    await get_gemini_client().reset_state_async()
+    await reset_rate_limits_async()
+    await clear_idempotency_cache_async()
 
     users = int(await db.scalar(select(func.count()).select_from(User)) or 0)
     txs = int(await db.scalar(select(func.count()).select_from(Transaction)) or 0)

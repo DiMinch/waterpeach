@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import {
-  ArrowRight,
   Eye,
   EyeOff,
   Fingerprint,

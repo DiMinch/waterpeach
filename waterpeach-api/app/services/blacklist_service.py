@@ -10,10 +10,11 @@ import re
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.db.redis import get_redis
-from app.models import ThreatBlacklist, new_id
+from app.models import FamilyLink, ThreatBlacklist, User, new_id
 from app.schemas.ai import ExtractedEntities
-from app.schemas.common import BlacklistStatus, EntityType
+from app.schemas.common import BlacklistStatus, EntityType, UserRole
 from app.schemas.ops import BlacklistEntry
 
 logger = logging.getLogger(__name__)
@@ -39,16 +40,36 @@ def normalize_entity(entity_type: EntityType, value: str) -> str:
 
 
 def to_entry(row: ThreatBlacklist) -> BlacklistEntry:
+    threshold = get_settings().BLACKLIST_CONSENSUS_FAMILIES
     return BlacklistEntry(
         id=row.id,
         entity_type=EntityType(row.entity_type),
         entity_value=row.entity_value,
         report_count=row.report_count,
+        distinct_family_count=row.distinct_family_count,
+        consensus_threshold=threshold,
         scam_pattern=row.scam_pattern,
         status=BlacklistStatus(row.status),
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
+
+
+async def resolve_family_root_id(db: AsyncSession, user_id: str) -> str:
+    """Map any member (victim or guardian) to their independent family root ID."""
+    user = await db.get(User, user_id)
+    if user is not None and user.role == UserRole.GUARDIAN.value:
+        link = await db.scalar(
+            select(FamilyLink)
+            .where(
+                FamilyLink.guardian_id == user_id,
+                FamilyLink.status.in_(("active", "unlink_pending")),
+            )
+            .order_by(FamilyLink.created_at)
+        )
+        if link is not None:
+            return link.victim_id
+    return user_id
 
 
 async def find(
@@ -130,24 +151,52 @@ async def upsert(
     scam_pattern: str,
     status: BlacklistStatus,
     count_report: bool = True,
+    family_id: str | None = None,
+    verified_by_ops: bool = False,
 ) -> ThreatBlacklist:
-    """Insert or update an entity; status only ever escalates (suspected -> confirmed)."""
+    """Insert or update an entity with multi-family consensus enforcement.
+
+    Community reports cap at ``suspected`` until ``distinct_family_count >= threshold``
+    (default 3 independent families) or Fraud Ops explicitly verifies the entry.
+    """
+    threshold = get_settings().BLACKLIST_CONSENSUS_FAMILIES
     row = await find(db, entity_type, value)
     if row is None:
+        families = [family_id] if family_id else []
+        effective_status = status
+        if not verified_by_ops and status == BlacklistStatus.CONFIRMED_BLACKLISTED and len(families) < threshold:
+            effective_status = BlacklistStatus.SUSPECTED
+        elif not verified_by_ops and len(families) >= threshold:
+            effective_status = BlacklistStatus.CONFIRMED_BLACKLISTED
         row = ThreatBlacklist(
             id=new_id("bl"),
             entity_type=entity_type.value,
             entity_value=normalize_entity(entity_type, value),
             report_count=1,
+            reporting_families_json=families,
+            distinct_family_count=len(families),
             scam_pattern=scam_pattern,
-            status=status.value,
+            status=effective_status.value,
         )
         db.add(row)
     else:
         if count_report:
             row.report_count += 1
-        if _STATUS_RANK[status] > _STATUS_RANK[BlacklistStatus(row.status)]:
-            row.status = status.value
+        families = list(row.reporting_families_json or [])
+        if family_id and family_id not in families:
+            families = [*families, family_id]
+            row.reporting_families_json = families
+            row.distinct_family_count = len(families)
+
+        desired_status = status
+        if not verified_by_ops:
+            desired_status = (
+                BlacklistStatus.CONFIRMED_BLACKLISTED
+                if row.distinct_family_count >= threshold
+                else BlacklistStatus.SUSPECTED
+            )
+        if _STATUS_RANK[desired_status] > _STATUS_RANK[BlacklistStatus(row.status)]:
+            row.status = desired_status.value
         row.scam_pattern = scam_pattern or row.scam_pattern
     await db.flush()
     await _cache_delete(cache_key(entity_type, value))
@@ -155,7 +204,11 @@ async def upsert(
 
 
 async def upsert_entities(
-    db: AsyncSession, entities: ExtractedEntities, *, scam_pattern: str
+    db: AsyncSession,
+    entities: ExtractedEntities,
+    *,
+    scam_pattern: str,
+    family_id: str | None = None,
 ) -> int:
     pairs = (
         [(EntityType.BANK_ACCOUNT, v) for v in entities.bank_accounts]
@@ -169,9 +222,26 @@ async def upsert_entities(
             continue
         seen.add(key)
         await upsert(
-            db, entity_type, value, scam_pattern=scam_pattern, status=BlacklistStatus.SUSPECTED
+            db,
+            entity_type,
+            value,
+            scam_pattern=scam_pattern,
+            status=BlacklistStatus.SUSPECTED,
+            family_id=family_id,
+            verified_by_ops=False,
         )
     return len(seen)
+
+
+async def remove_entry(db: AsyncSession, entity_type: EntityType, value: str) -> bool:
+    """Remove an entity from Threat Blacklist (e.g. approved merchant appeal) and clear cache."""
+    row = await find(db, entity_type, value)
+    if row is None:
+        return False
+    await db.delete(row)
+    await db.flush()
+    await _cache_delete(cache_key(entity_type, value))
+    return True
 
 
 async def list_entries(

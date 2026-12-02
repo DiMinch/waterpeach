@@ -1,10 +1,7 @@
-"""Lightweight demo auth: PBKDF2 password hashes and HMAC-signed bearer tokens.
+"""Bearer token authentication, role-based access control & anti-IDOR guards.
 
-Standard library only. A token is ``<payload>.<signature>`` where payload is base64url JSON
+A token is ``<payload>.<signature>`` where payload is base64url JSON
 ``{"sub": user_id, "role": role, "exp": unix_seconds}`` signed with ``AUTH_SECRET``.
-
-Existing endpoints still take ``victim_id`` / ``guardian_id`` explicitly; only ``/auth/me`` (and
-any route that adds :data:`CurrentUser`) requires a token. This keeps the demo flows unchanged.
 """
 
 import base64
@@ -18,7 +15,8 @@ from typing import Annotated, Any
 from fastapi import Depends, Header
 
 from app.core.config import get_settings
-from app.core.errors import unauthorized
+from app.core.errors import forbidden, unauthorized
+from app.schemas.common import UserRole
 
 _ALGO = "pbkdf2_sha256"
 _ITERATIONS = 120_000
@@ -67,17 +65,94 @@ def decode_token(token: str, *, now: float | None = None) -> dict[str, Any]:
     return claims
 
 
+def extract_bearer_token(authorization: str | None) -> str | None:
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return None
+    return token.strip()
+
+
 async def require_token_claims(
     authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
     """FastAPI dependency: ``Authorization: Bearer <token>`` -> verified claims."""
-    scheme, _, token = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not token:
+    token = extract_bearer_token(authorization)
+    if not token:
         raise unauthorized("NOT_AUTHENTICATED", "Missing 'Authorization: Bearer <token>' header")
-    return decode_token(token.strip())
+    return decode_token(token)
 
 
 TokenClaims = Annotated[dict[str, Any], Depends(require_token_claims)]
+
+
+def assert_roles(claims: dict[str, Any], *roles: UserRole) -> None:
+    """Require the authenticated token role to be in ``roles``."""
+    allowed = {r.value for r in roles}
+    if claims.get("role") not in allowed:
+        raise forbidden("ROLE_NOT_ALLOWED", "Vai trò tài khoản không được phép thực hiện thao tác này")
+
+
+def assert_actor_matches(
+    claims: dict[str, Any],
+    actor_id: str,
+    *,
+    allow_roles: tuple[UserRole, ...] = (),
+) -> None:
+    """Prevent IDOR by ensuring token ``sub`` matches ``actor_id`` (unless role in ``allow_roles``)."""
+    if allow_roles and claims.get("role") in {r.value for r in allow_roles}:
+        return
+    if claims.get("sub") != actor_id:
+        raise forbidden(
+            "FORBIDDEN_ACTOR_MISMATCH",
+            "Bạn không có quyền thao tác thay tài khoản khác",
+        )
+
+
+async def require_fraud_ops(claims: TokenClaims) -> dict[str, Any]:
+    assert_roles(claims, UserRole.FRAUD_OPS)
+    return claims
+
+
+FraudOpsClaims = Annotated[dict[str, Any], Depends(require_fraud_ops)]
+
+
+async def require_token_or_b2b_key(
+    authorization: str | None = Header(default=None),
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+) -> dict[str, Any]:
+    """Allow either a valid Bearer token or a valid B2B ``X-API-Key``."""
+    expected = get_settings().B2B_API_KEY
+    if x_api_key is not None:
+        if expected and secrets.compare_digest(x_api_key, expected):
+            return {"sub": "b2b_partner", "role": "b2b"}
+        raise unauthorized("INVALID_API_KEY", "Invalid X-API-Key")
+    token = extract_bearer_token(authorization)
+    if not token:
+        raise unauthorized(
+            "NOT_AUTHENTICATED",
+            "Missing 'Authorization: Bearer <token>' or 'X-API-Key' header",
+        )
+    return decode_token(token)
+
+
+def decode_stream_claims(
+    token: str | None, requested_role: UserRole | None
+) -> tuple[dict[str, Any], UserRole | None]:
+    """Validate token for WebSocket/SSE and return ``(claims, effective_role)``."""
+    if not token or not token.strip():
+        raise unauthorized("NOT_AUTHENTICATED", "Missing realtime authentication token")
+    claims = decode_token(token.strip())
+    token_role_raw = claims.get("role")
+    try:
+        token_role = UserRole(str(token_role_raw))
+    except ValueError as exc:
+        raise unauthorized("INVALID_TOKEN", "Invalid role in access token") from exc
+
+    if requested_role is None:
+        return (claims, None if token_role == UserRole.FRAUD_OPS else token_role)
+    if requested_role != token_role:
+        raise forbidden("ROLE_MISMATCH", "Realtime stream role does not match your account role")
+    return (claims, requested_role)
 
 
 def _sign(payload: str) -> str:
