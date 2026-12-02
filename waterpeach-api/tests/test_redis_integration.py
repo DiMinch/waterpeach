@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient, Response
 
+from app.core.auth import issue_token
 from app.schemas.common import BlacklistStatus, EntityType, UserRole
 from app.services import blacklist_service
 from app.services.realtime import (
@@ -113,10 +114,14 @@ async def _wait_until(predicate: Callable[[], bool], timeout: float = 2.0) -> No
 async def test_blacklist_status_is_cached_and_invalidated(
     api: AsyncClient, fake_redis: FakeRedis
 ) -> None:
+    v_headers = {"Authorization": f"Bearer {issue_token(VICTIM, 'victim')[0]}"}
+    o_headers = {"Authorization": f"Bearer {issue_token('usr_linh_03', 'fraud_ops')[0]}"}
+
     async def lookup(account: str) -> Response:
         return await api.get(
             f"{API}/transactions/lookup-account",
             params={"bank": "Techcombank", "account": account, "sender_id": VICTIM},
+            headers=v_headers,
         )
 
     key = blacklist_service.cache_key(EntityType.BANK_ACCOUNT, SEEDED_SCAM_ACCOUNT)
@@ -136,6 +141,7 @@ async def test_blacklist_status_is_cached_and_invalidated(
     created = await api.post(
         f"{API}/ops/blacklist",
         json={"entity_type": "bank_account", "entity_value": new_account},
+        headers=o_headers,
     )
     assert created.status_code == 201
     assert new_key not in fake_redis.store
@@ -152,13 +158,18 @@ async def test_blacklist_falls_back_to_db_when_redis_fails(
     api: AsyncClient, fake_redis: FakeRedis
 ) -> None:
     fake_redis.fail = True
+    v_headers = {"Authorization": f"Bearer {issue_token(VICTIM, 'victim')[0]}"}
+    o_headers = {"Authorization": f"Bearer {issue_token('usr_linh_03', 'fraud_ops')[0]}"}
     lookup = await api.get(
         f"{API}/transactions/lookup-account",
         params={"bank": "Techcombank", "account": SEEDED_SCAM_ACCOUNT, "sender_id": VICTIM},
+        headers=v_headers,
     )
     assert lookup.json()["blacklist_status"] == "confirmed_blacklisted"
     created = await api.post(
-        f"{API}/ops/blacklist", json={"entity_type": "phone", "entity_value": "0909000111"}
+        f"{API}/ops/blacklist",
+        json={"entity_type": "phone", "entity_value": "0909000111"},
+        headers=o_headers,
     )
     assert created.status_code == 201
     assert (await api.post(f"{API}/demo/reset")).status_code == 200

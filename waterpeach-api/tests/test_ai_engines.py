@@ -477,8 +477,9 @@ async def test_gemini_client_structured_cache_rate_limit_and_grounding() -> None
 
 
 async def test_fastapi_ai_endpoints_integration() -> None:
+    headers = {"X-API-Key": get_settings().B2B_API_KEY}
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+    async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
         health = await ac.get("/health")
         assert health.status_code == 200
         assert health.json()["status"] == "ok"

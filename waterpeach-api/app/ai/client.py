@@ -9,11 +9,15 @@ from google import genai
 from pydantic import BaseModel
 
 from app.core.config import Settings, get_settings
+from app.db.redis import get_redis
 from app.schemas.ai import CitationItem, WebGroundingIntel
 
 logger = logging.getLogger(__name__)
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
 _MODEL_COOLDOWN_SECONDS = 60.0
+_AI_CACHE_PREFIX = "wp:ai:cache:"
+_AI_RL_PREFIX = "wp:ai:rl:"
+_AI_DEGRADED_PREFIX = "wp:ai:degraded:"
 
 
 class GeminiAIClient:
@@ -47,6 +51,49 @@ class GeminiAIClient:
                 healthy.append(model)
         return [*healthy, *degraded]
 
+    async def _ordered_models_async(self, settings: Settings) -> list[str]:
+        """Return candidate models with healthy models first (checks Redis + memory)."""
+        client = get_redis()
+        if client is not None and hasattr(client, "get"):
+            candidates = settings.gemini_model_candidates()
+            healthy: list[str] = []
+            degraded: list[str] = []
+            now = time.monotonic()
+            for model in candidates:
+                in_cooldown = self._degraded_models.get(model, 0.0) > now
+                if not in_cooldown:
+                    try:
+                        if await client.get(f"{_AI_DEGRADED_PREFIX}{model}"):
+                            in_cooldown = True
+                    except Exception:
+                        pass
+                if in_cooldown:
+                    degraded.append(model)
+                else:
+                    healthy.append(model)
+            return [*healthy, *degraded]
+        return self._ordered_models(settings)
+
+    async def _mark_degraded_async(self, model: str) -> None:
+        self._degraded_models[model] = time.monotonic() + _MODEL_COOLDOWN_SECONDS
+        client = get_redis()
+        if client is not None and hasattr(client, "set"):
+            try:
+                await client.set(
+                    f"{_AI_DEGRADED_PREFIX}{model}", "1", ex=int(_MODEL_COOLDOWN_SECONDS)
+                )
+            except Exception:
+                pass
+
+    async def _clear_degraded_async(self, model: str) -> None:
+        self._degraded_models.pop(model, None)
+        client = get_redis()
+        if client is not None and hasattr(client, "delete"):
+            try:
+                await client.delete(f"{_AI_DEGRADED_PREFIX}{model}")
+            except Exception:
+                pass
+
     def _get_client(self) -> genai.Client | None:
         settings = get_settings()
         if not settings.GEMINI_API_KEY:
@@ -67,6 +114,21 @@ class GeminiAIClient:
         q.append(now)
         return False
 
+    async def _is_rate_limited_async(self, key: str) -> bool:
+        settings = get_settings()
+        client = get_redis()
+        if client is not None and hasattr(client, "incr"):
+            window = int(time.time() // 60)
+            redis_key = f"{_AI_RL_PREFIX}{key}:{window}"
+            try:
+                count = int(await client.incr(redis_key))
+                if count == 1 and hasattr(client, "expire"):
+                    await client.expire(redis_key, 65)
+                return count > settings.AI_RATE_LIMIT_PER_MIN
+            except Exception as exc:
+                logger.warning("Redis AI rate-limit fallback to memory: %s", exc)
+        return self._is_rate_limited(key)
+
     @staticmethod
     def compute_hash(payload: str | bytes) -> str:
         """Compute deterministic SHA-256 hash for content deduplication."""
@@ -86,8 +148,39 @@ class GeminiAIClient:
             return value
         return None
 
+    async def _get_cached_async(
+        self, cache_key: str, schema_cls: type[SchemaT]
+    ) -> SchemaT | None:
+        local = self._get_cached(cache_key, schema_cls)
+        if local is not None:
+            return local
+        client = get_redis()
+        if client is not None and hasattr(client, "get"):
+            try:
+                raw = await client.get(f"{_AI_CACHE_PREFIX}{cache_key}")
+                if raw:
+                    parsed = schema_cls.model_validate_json(raw)
+                    self._set_cached(cache_key, parsed)
+                    return parsed
+            except Exception as exc:
+                logger.warning("Redis AI cache read fallback to memory: %s", exc)
+        return None
+
     def _set_cached(self, cache_key: str, value: BaseModel) -> None:
         self._cache[cache_key] = (time.monotonic(), value)
+
+    async def _set_cached_async(self, cache_key: str, value: BaseModel) -> None:
+        self._set_cached(cache_key, value)
+        client = get_redis()
+        if client is not None and hasattr(client, "set"):
+            try:
+                await client.set(
+                    f"{_AI_CACHE_PREFIX}{cache_key}",
+                    value.model_dump_json(),
+                    ex=get_settings().AI_CACHE_TTL_SECONDS,
+                )
+            except Exception as exc:
+                logger.warning("Redis AI cache write failed: %s", exc)
 
     async def generate_structured(
         self,
@@ -100,11 +193,11 @@ class GeminiAIClient:
     ) -> SchemaT | None:
         """Call Gemini Interactions API with structured output; return None on fallback trigger."""
         if cache_key:
-            cached = self._get_cached(cache_key, schema_cls)
+            cached = await self._get_cached_async(cache_key, schema_cls)
             if cached is not None:
                 return cached
 
-        if self._is_rate_limited(rate_limit_key):
+        if await self._is_rate_limited_async(rate_limit_key):
             return None
 
         client = self._get_client()
@@ -112,7 +205,7 @@ class GeminiAIClient:
             return None
 
         settings = get_settings()
-        models = self._ordered_models(settings)
+        models = await self._ordered_models_async(settings)
         for idx, model in enumerate(models):
             has_more = idx < len(models) - 1
             attempt_timeout = (
@@ -139,16 +232,16 @@ class GeminiAIClient:
                 )
                 output_text = getattr(interaction, "output_text", None)
                 if not output_text:
-                    self._degraded_models[model] = time.monotonic() + _MODEL_COOLDOWN_SECONDS
+                    await self._mark_degraded_async(model)
                     logger.warning("Gemini structured call returned empty output_text for model=%s", model)
                     continue
                 parsed = schema_cls.model_validate_json(output_text)
-                self._degraded_models.pop(model, None)
+                await self._clear_degraded_async(model)
                 if cache_key:
-                    self._set_cached(cache_key, parsed)
+                    await self._set_cached_async(cache_key, parsed)
                 return parsed
             except Exception as exc:
-                self._degraded_models[model] = time.monotonic() + _MODEL_COOLDOWN_SECONDS
+                await self._mark_degraded_async(model)
                 logger.warning(
                     "Gemini structured call failed for model=%s (%s): %s",
                     model,
@@ -162,11 +255,11 @@ class GeminiAIClient:
     async def search_grounding(self, query: str, rate_limit_key: str = "search") -> WebGroundingIntel:
         """Query Google Search grounding via Gemini Interactions API for entity/scam OSINT."""
         cache_key = f"search:{self.compute_hash(query)}"
-        cached = self._get_cached(cache_key, WebGroundingIntel)
+        cached = await self._get_cached_async(cache_key, WebGroundingIntel)
         if cached is not None:
             return cached
 
-        if self._is_rate_limited(rate_limit_key):
+        if await self._is_rate_limited_async(rate_limit_key):
             return WebGroundingIntel(searched=False, summary="", citations=[])
 
         client = self._get_client()
@@ -178,7 +271,7 @@ class GeminiAIClient:
             "Tìm kiếm và tóm tắt ngắn gọn (tối đa 3 câu tiếng Việt) thông tin uy tín hoặc "
             f"cảnh báo lừa đảo liên quan đến thực thể sau tại Việt Nam: {query}"
         )
-        models = self._ordered_models(settings)
+        models = await self._ordered_models_async(settings)
         for idx, model in enumerate(models):
             has_more = idx < len(models) - 1
             attempt_timeout = (
@@ -215,11 +308,11 @@ class GeminiAIClient:
                     summary=summary.strip(),
                     citations=citations[:5],
                 )
-                self._degraded_models.pop(model, None)
-                self._set_cached(cache_key, result)
+                await self._clear_degraded_async(model)
+                await self._set_cached_async(cache_key, result)
                 return result
             except Exception as exc:
-                self._degraded_models[model] = time.monotonic() + _MODEL_COOLDOWN_SECONDS
+                await self._mark_degraded_async(model)
                 logger.warning(
                     "Gemini search grounding failed for model=%s (%s): %s",
                     model,
@@ -235,6 +328,18 @@ class GeminiAIClient:
         self._cache.clear()
         self._rate_windows.clear()
         self._degraded_models.clear()
+
+    async def reset_state_async(self) -> None:
+        """Clear both in-memory and Redis AI cache, degraded state, and rate-limit windows."""
+        self.reset_state()
+        client = get_redis()
+        if client is not None and hasattr(client, "scan_iter"):
+            try:
+                keys = [key async for key in client.scan_iter(match="wp:ai:*")]
+                if keys:
+                    await client.delete(*keys)
+            except Exception as exc:
+                logger.warning("Redis AI state reset failed: %s", exc)
 
 
 _gemini_client = GeminiAIClient()

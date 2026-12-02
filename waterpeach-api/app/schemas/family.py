@@ -129,3 +129,27 @@ class SafetyFeedItem(BaseModel):
 
 class SafetyFeedResponse(BaseModel):
     items: list[SafetyFeedItem]
+
+
+class PrivacyAuditEntry(BaseModel):
+    audit_id: str
+    guardian_id: str
+    guardian_name: str
+    relationship: str
+    tx_id: str
+    recipient_name: str
+    amount: int
+    tx_status: TransactionStatus
+    action: str
+    action_label: str
+    fields_exposed: str
+    created_at: VNDateTime
+
+
+class PrivacyAuditResponse(BaseModel):
+    victim_id: str
+    privacy_commitment: str = (
+        "Mọi lượt xem hoặc xác minh cảnh báo của người thân đều được ghi nhật ký minh bạch; "
+        "số dư và giao dịch bình thường luôn được ẩn."
+    )
+    entries: list[PrivacyAuditEntry]

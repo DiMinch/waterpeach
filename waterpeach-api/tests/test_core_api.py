@@ -6,6 +6,7 @@ from datetime import datetime
 import pytest
 from httpx import AsyncClient
 
+from app.core.auth import issue_token
 from app.core.config import DEV_B2B_API_KEY
 from app.schemas.ai import GuardianRelationship
 from app.services.family_service import infer_guardian_relationship
@@ -26,9 +27,16 @@ SEED_AUTO_RESOLVED = sum(1 for t in SEED["transactions"] if t.get("guardian_deci
 
 Events = Callable[[], list[str]]
 
+_DEFAULT_ROLES = {VICTIM: "victim", GUARDIAN: "guardian", OPS: "fraud_ops"}
+
+
+def hdr(user_id: str, role: str | None = None) -> dict[str, str]:
+    resolved_role = role or _DEFAULT_ROLES.get(user_id, "guardian")
+    return {"Authorization": f"Bearer {issue_token(user_id, resolved_role)[0]}"}
+
 
 async def balance(api: AsyncClient) -> int:
-    return (await api.get(f"{API}/users/{VICTIM}/profile")).json()["balance"]
+    return (await api.get(f"{API}/users/{VICTIM}/profile", headers=hdr(VICTIM))).json()["balance"]
 
 
 async def run_scenario(api: AsyncClient, scenario_id: int) -> dict:
@@ -37,16 +45,21 @@ async def run_scenario(api: AsyncClient, scenario_id: int) -> dict:
     return response.json()
 
 
-async def decide(api: AsyncClient, tx_id: str, decision: str, guardian: str = GUARDIAN):
+async def decide(
+    api: AsyncClient, tx_id: str, decision: str, guardian: str = GUARDIAN, *, role: str | None = None
+):
     return await api.post(
         f"{API}/guardian/transactions/{tx_id}/decision",
         json={"guardian_id": guardian, "decision": decision, "note": "test"},
+        headers=hdr(guardian, role),
     )
 
 
 async def ops_action(api: AsyncClient, tx_id: str, action: str, **extra: object):
     return await api.post(
-        f"{API}/ops/incidents/{tx_id}/action", json={"ops_id": OPS, "action": action, **extra}
+        f"{API}/ops/incidents/{tx_id}/action",
+        json={"ops_id": OPS, "action": action, **extra},
+        headers=hdr(OPS),
     )
 
 
@@ -67,18 +80,20 @@ def transfer_body(**overrides: object) -> dict:
 
 
 async def test_profile_is_victim_only(api: AsyncClient) -> None:
-    body = (await api.get(f"{API}/users/{VICTIM}/profile")).json()
+    body = (await api.get(f"{API}/users/{VICTIM}/profile", headers=hdr(VICTIM))).json()
     assert body["balance"] == 85_000_000
     assert len(body["recent_transactions"]) == min(10, SEED_VICTIM_TXS)  # profile shows 10 newest
     assert body["recent_transactions"][0]["created_at"].endswith("+07:00")
 
-    guardian = await api.get(f"{API}/users/{GUARDIAN}/profile")
+    guardian = await api.get(f"{API}/users/{GUARDIAN}/profile", headers=hdr(GUARDIAN))
     assert guardian.status_code == 403
     assert guardian.json() == {
         "detail": "Mobile Banking profile is only for the account owner",
         "error_code": "PROFILE_VICTIM_ONLY",
     }
-    missing = await api.get(f"{API}/users/usr_nobody/profile")
+    missing = await api.get(
+        f"{API}/users/usr_nobody/profile", headers=hdr("usr_nobody", "victim")
+    )
     assert (missing.status_code, missing.json()["error_code"]) == (404, "USER_NOT_FOUND")
 
 
@@ -87,6 +102,7 @@ async def test_lookup_account(api: AsyncClient) -> None:
         return api.get(
             f"{API}/transactions/lookup-account",
             params={"bank": "Techcombank", "account": account, "sender_id": VICTIM},
+            headers=hdr(VICTIM),
         )
 
     familiar = (await lookup("1903456789012")).json()
@@ -108,7 +124,9 @@ async def test_lookup_account(api: AsyncClient) -> None:
 
 
 async def test_low_risk_familiar_transfer_completes(api: AsyncClient, events: Events) -> None:
-    response = await api.post(f"{API}/transactions/transfer", json=transfer_body())
+    response = await api.post(
+        f"{API}/transactions/transfer", json=transfer_body(), headers=hdr(VICTIM)
+    )
     assert response.status_code == 201
     tx = response.json()
     assert tx["status"] == "completed"
@@ -116,15 +134,21 @@ async def test_low_risk_familiar_transfer_completes(api: AsyncClient, events: Ev
     assert await balance(api) == 85_000_000 - 300_000
     assert events() == []
 
-    fetched = await api.get(f"{API}/transactions/{tx['tx_id']}")
+    fetched = await api.get(f"{API}/transactions/{tx['tx_id']}", headers=hdr(VICTIM))
     assert fetched.json()["tx_id"] == tx["tx_id"]
-    assert (await api.get(f"{API}/transactions/tx_missing")).json()["error_code"] == "TX_NOT_FOUND"
+    assert (
+        await api.get(f"{API}/transactions/tx_missing", headers=hdr(VICTIM))
+    ).json()["error_code"] == "TX_NOT_FOUND"
 
 
 async def test_transfer_validation_errors(api: AsyncClient) -> None:
-    too_much = await api.post(f"{API}/transactions/transfer", json=transfer_body(amount=10**9))
+    too_much = await api.post(
+        f"{API}/transactions/transfer", json=transfer_body(amount=10**9), headers=hdr(VICTIM)
+    )
     assert (too_much.status_code, too_much.json()["error_code"]) == (400, "INSUFFICIENT_BALANCE")
-    not_owner = await api.post(f"{API}/transactions/transfer", json=transfer_body(sender_id=OPS))
+    not_owner = await api.post(
+        f"{API}/transactions/transfer", json=transfer_body(sender_id=OPS), headers=hdr(OPS)
+    )
     assert (not_owner.status_code, not_owner.json()["error_code"]) == (403, "ROLE_NOT_ALLOWED")
 
 
@@ -135,6 +159,7 @@ async def test_transfer_to_confirmed_blacklist_is_blocked(api: AsyncClient, even
             json=transfer_body(
                 recipient_name="TRAN VAN B", recipient_account="0123456789999", amount=2_000_000
             ),
+            headers=hdr(VICTIM),
         )
     ).json()
     assert tx["status"] == "blocked"
@@ -159,7 +184,11 @@ async def test_scenario_1_police_impersonation_end_to_end(api: AsyncClient, even
     assert await balance(api) == 60_000_000  # funds held
     assert events() == ["TX_COOLING_OFF_TRIGGERED"]
 
-    alerts = (await api.get(f"{API}/guardian/alerts", params={"guardian_id": GUARDIAN})).json()
+    alerts = (
+        await api.get(
+            f"{API}/guardian/alerts", params={"guardian_id": GUARDIAN}, headers=hdr(GUARDIAN)
+        )
+    ).json()
     assert [a["tx_id"] for a in alerts["alerts"]] == [tx["tx_id"]]  # seeds are completed: hidden
     alert = alerts["alerts"][0]
     assert "balance" not in alert
@@ -167,7 +196,7 @@ async def test_scenario_1_police_impersonation_end_to_end(api: AsyncClient, even
     assert alert["is_new_recipient"] is True
     assert alert["reasoning_for_guardian"]
 
-    queue = (await api.get(f"{API}/ops/incidents")).json()
+    queue = (await api.get(f"{API}/ops/incidents", headers=hdr(OPS))).json()
     incident = next(i for i in queue["incidents"] if i["tx_id"] == tx["tx_id"])
     assert incident["priority_badge"] == "HIGH_RISK_PENDING"
 
@@ -177,11 +206,15 @@ async def test_scenario_1_police_impersonation_end_to_end(api: AsyncClient, even
     assert await balance(api) == 85_000_000  # refunded
     assert events()[-2:] == ["GUARDIAN_DECISION_MADE", "OPS_INCIDENT_ESCALATED"]
 
-    queue = (await api.get(f"{API}/ops/incidents", params={"filter": "active"})).json()
+    queue = (
+        await api.get(f"{API}/ops/incidents", params={"filter": "active"}, headers=hdr(OPS))
+    ).json()
     assert queue["incidents"][0]["priority_badge"] == "CRITICAL_GUARDIAN_FLAGGED"
     assert queue["stats"]["critical_queue_count"] == SEED_OPEN_INCIDENTS + 1
 
-    brief = (await api.get(f"{API}/ops/incidents/{tx['tx_id']}/brief")).json()
+    brief = (
+        await api.get(f"{API}/ops/incidents/{tx['tx_id']}/brief", headers=hdr(OPS))
+    ).json()
     assert brief["priority_badge"] == "CRITICAL_GUARDIAN_FLAGGED"
     assert brief["deescalation_copilot"]["call_script"]
     assert brief["network_threat_intel"]["blacklist_status"] == "none"
@@ -219,12 +252,18 @@ async def test_scenario_2_guardian_approves_false_positive(api: AsyncClient) -> 
     assert approved["ops_decision"] == "false_positive"
     assert await balance(api) == 67_000_000  # held funds leave the account
 
-    resolved = (await api.get(f"{API}/ops/incidents", params={"filter": "auto_resolved"})).json()
+    resolved = (
+        await api.get(
+            f"{API}/ops/incidents", params={"filter": "auto_resolved"}, headers=hdr(OPS)
+        )
+    ).json()
     assert tx["tx_id"] in [i["tx_id"] for i in resolved["incidents"]]
     assert {i["priority_badge"] for i in resolved["incidents"]} == {"AUTO_RESOLVED_SAFE"}
     assert resolved["stats"]["auto_resolved_count"] == SEED_AUTO_RESOLVED + 1
     assert resolved["stats"]["false_positive_reduction_pct"] > 0
-    active = (await api.get(f"{API}/ops/incidents", params={"filter": "active"})).json()
+    active = (
+        await api.get(f"{API}/ops/incidents", params={"filter": "active"}, headers=hdr(OPS))
+    ).json()
     assert len(active["incidents"]) == SEED_OPEN_INCIDENTS  # only seeded open cases remain
     assert tx["tx_id"] not in [i["tx_id"] for i in active["incidents"]]
 
@@ -256,12 +295,19 @@ async def test_guardian_permissions(api: AsyncClient) -> None:
                 "guardian_phone": "0912345678",
                 "relationship": "Con gái",
             },
+            headers=hdr(VICTIM),
         )
     ).json()
-    await api.delete(f"{API}/family/members/{link['link_id']}")
-    outsider = await decide(api, tx["tx_id"], "flag_scam", guardian=link["guardian_id"])
+    await api.delete(f"{API}/family/members/{link['link_id']}", headers=hdr(VICTIM))
+    outsider = await decide(
+        api, tx["tx_id"], "flag_scam", guardian=link["guardian_id"], role="guardian"
+    )
     assert (outsider.status_code, outsider.json()["error_code"]) == (403, "NOT_GUARDIAN_OF_SENDER")
-    empty = await api.get(f"{API}/guardian/alerts", params={"guardian_id": link["guardian_id"]})
+    empty = await api.get(
+        f"{API}/guardian/alerts",
+        params={"guardian_id": link["guardian_id"]},
+        headers=hdr(link["guardian_id"], "guardian"),
+    )
     assert empty.json() == {"alerts": []}
 
 
@@ -278,17 +324,27 @@ async def test_scenario_3_scam_scan_feeds_blacklist_and_family(
     assert report["blacklisted_entities_count"] >= 3
     assert events() == ["FAMILY_SCAM_ALERT_SHARED"]
 
-    entries = (await api.get(f"{API}/ops/blacklist", params={"status": "suspected"})).json()
+    entries = (
+        await api.get(f"{API}/ops/blacklist", params={"status": "suspected"}, headers=hdr(OPS))
+    ).json()
     values = {e["entity_value"] for e in entries["entries"]}
     assert {"190388889999", "0987654321", "http://thue-xacminh-vn.xyz"} <= values
 
-    feed = (await api.get(f"{API}/family/safety-feed", params={"family_member_id": GUARDIAN})).json()
+    feed = (
+        await api.get(
+            f"{API}/family/safety-feed",
+            params={"family_member_id": GUARDIAN},
+            headers=hdr(GUARDIAN),
+        )
+    ).json()
     assert feed["items"][0]["report_id"] == report["report_id"]  # newest first
     assert {i["submitted_by"] for i in feed["items"]} == {VICTIM}  # only Bác Minh's family
-    ops_feed = await api.get(f"{API}/family/safety-feed", params={"family_member_id": OPS})
+    ops_feed = await api.get(
+        f"{API}/family/safety-feed", params={"family_member_id": OPS}, headers=hdr(OPS)
+    )
     assert ops_feed.status_code == 403
 
-    ops_reports = await api.get(f"{API}/ops/scam-reports")
+    ops_reports = await api.get(f"{API}/ops/scam-reports", headers=hdr(OPS))
     assert ops_reports.status_code == 200
     items = ops_reports.json()["items"]
     assert items[0]["report_id"] == report["report_id"]
@@ -298,15 +354,16 @@ async def test_scenario_3_scam_scan_feeds_blacklist_and_family(
         await api.get(
             f"{API}/transactions/lookup-account",
             params={"bank": "Techcombank", "account": "190388889999", "sender_id": VICTIM},
+            headers=hdr(VICTIM),
         )
     ).json()
     assert lookup["blacklist_status"] == "suspected"
 
     tx = (await run_scenario(api, 1))["transaction"]
     assert "SUSPECTED_BLACKLIST_HIT" in tx["ai_analysis"]["detected_signals"]
-    intel = (await api.get(f"{API}/ops/incidents/{tx['tx_id']}/brief")).json()[
-        "network_threat_intel"
-    ]
+    intel = (
+        await api.get(f"{API}/ops/incidents/{tx['tx_id']}/brief", headers=hdr(OPS))
+    ).json()["network_threat_intel"]
     assert intel["matched_reports_count"] == 1
     assert intel["matched_entities"] == ["190388889999"]
     assert intel["cross_family_alert"] is False
@@ -316,17 +373,21 @@ async def test_scam_check_endpoint_validation(api: AsyncClient) -> None:
     ok = await api.post(
         f"{API}/scam-check/analyze",
         data={"submitted_by": GUARDIAN, "raw_text": "Chao ban, hen gap o quan cafe nhe"},
+        headers=hdr(GUARDIAN),
     )
     assert ok.status_code == 200
     assert ok.json()["shared_to_family"] is False
 
-    empty = await api.post(f"{API}/scam-check/analyze", data={"submitted_by": VICTIM})
+    empty = await api.post(
+        f"{API}/scam-check/analyze", data={"submitted_by": VICTIM}, headers=hdr(VICTIM)
+    )
     assert (empty.status_code, empty.json()["error_code"]) == (400, "INVALID_SCAM_INPUT")
 
     huge = await api.post(
         f"{API}/scam-check/analyze",
         data={"submitted_by": VICTIM},
         files={"file": ("big.png", b"0" * (5 * 1024 * 1024 + 1), "image/png")},
+        headers=hdr(VICTIM),
     )
     assert (huge.status_code, huge.json()["error_code"]) == (400, "FILE_TOO_LARGE")
 
@@ -335,7 +396,11 @@ async def test_scam_check_endpoint_validation(api: AsyncClient) -> None:
 
 
 async def test_trusted_circle_management(api: AsyncClient) -> None:
-    circle = (await api.get(f"{API}/family/trusted-circle", params={"victim_id": VICTIM})).json()
+    circle = (
+        await api.get(
+            f"{API}/family/trusted-circle", params={"victim_id": VICTIM}, headers=hdr(VICTIM)
+        )
+    ).json()
     assert [m["guardian_name"] for m in circle["members"]] == ["Anh Nam"]
     assert circle["settings"]["protection_threshold"] == 5_000_000
     assert circle["privacy_commitment"]
@@ -346,28 +411,37 @@ async def test_trusted_circle_management(api: AsyncClient) -> None:
         "guardian_phone": "0912345678",
         "relationship": "Con gái",
     }
-    created = await api.post(f"{API}/family/members", json=body)
+    created = await api.post(f"{API}/family/members", json=body, headers=hdr(VICTIM))
     assert created.status_code == 201
     link = created.json()
     assert link["privacy_mode"] == "alert_only"
     assert link["status"] == "active"
 
-    duplicate = await api.post(f"{API}/family/members", json=body)
+    duplicate = await api.post(f"{API}/family/members", json=body, headers=hdr(VICTIM))
     assert (duplicate.status_code, duplicate.json()["error_code"]) == (409, "MEMBER_EXISTS")
     own_phone = await api.post(
-        f"{API}/family/members", json={**body, "guardian_phone": "0901234567"}
+        f"{API}/family/members",
+        json={**body, "guardian_phone": "0901234567"},
+        headers=hdr(VICTIM),
     )
     assert own_phone.json()["error_code"] == "PHONE_IN_USE"
-    guardian_circle = await api.get(f"{API}/family/trusted-circle", params={"victim_id": GUARDIAN})
+    guardian_circle = await api.get(
+        f"{API}/family/trusted-circle", params={"victim_id": GUARDIAN}, headers=hdr(GUARDIAN)
+    )
     assert guardian_circle.status_code == 403
 
-    removed = await api.delete(f"{API}/family/members/{link['link_id']}")
+    removed = await api.delete(
+        f"{API}/family/members/{link['link_id']}", headers=hdr(VICTIM)
+    )
     assert removed.json() == {"deleted": True, "link_id": link["link_id"]}
-    assert (await api.delete(f"{API}/family/members/{link['link_id']}")).status_code == 404
+    assert (
+        await api.delete(f"{API}/family/members/{link['link_id']}", headers=hdr(VICTIM))
+    ).status_code == 404
 
     settings = await api.put(
         f"{API}/family/settings",
         json={"victim_id": VICTIM, "protection_threshold": 3_000_000, "sensitive_hours_enabled": False},
+        headers=hdr(VICTIM),
     )
     assert settings.json() == {
         "protection_threshold": 3_000_000,
@@ -435,7 +509,9 @@ async def test_release_of_blocked_tx_requires_balance(
     refused = await ops_action(api, tx["tx_id"], "release_transaction")
     assert (refused.status_code, refused.json()["error_code"]) == (400, "INSUFFICIENT_BALANCE")
     assert await balance(api) == 1_500
-    status = (await api.get(f"{API}/transactions/{tx['tx_id']}")).json()["status"]
+    status = (
+        await api.get(f"{API}/transactions/{tx['tx_id']}", headers=hdr(VICTIM))
+    ).json()["status"]
     assert status == "blocked"
 
 
@@ -444,6 +520,7 @@ async def test_ops_action_guards(api: AsyncClient) -> None:
     wrong_role = await api.post(
         f"{API}/ops/incidents/{tx['tx_id']}/action",
         json={"ops_id": GUARDIAN, "action": "cancel_and_refund"},
+        headers=hdr(GUARDIAN),
     )
     assert (wrong_role.status_code, wrong_role.json()["error_code"]) == (403, "ROLE_NOT_ALLOWED")
     seed = await ops_action(api, "tx_seed_01", "cancel_and_refund")
@@ -454,6 +531,7 @@ async def test_manual_blacklist(api: AsyncClient) -> None:
     created = await api.post(
         f"{API}/ops/blacklist",
         json={"entity_type": "phone", "entity_value": "+84 912 000 111"},
+        headers=hdr(OPS),
     )
     assert created.status_code == 201
     assert created.json()["entity_value"] == "0912000111"
@@ -462,6 +540,7 @@ async def test_manual_blacklist(api: AsyncClient) -> None:
     downgrade = await api.post(
         f"{API}/ops/blacklist",
         json={"entity_type": "phone", "entity_value": "0912000111", "status": "suspected"},
+        headers=hdr(OPS),
     )
     assert downgrade.json()["status"] == "confirmed_blacklisted"
     assert downgrade.json()["report_count"] == 2
@@ -469,14 +548,17 @@ async def test_manual_blacklist(api: AsyncClient) -> None:
     invalid = await api.post(
         f"{API}/ops/blacklist",
         json={"entity_type": "url", "entity_value": "http://x.vn", "status": "none"},
+        headers=hdr(OPS),
     )
     assert invalid.json()["error_code"] == "INVALID_STATUS"
 
-    phones = (await api.get(f"{API}/ops/blacklist", params={"entity_type": "phone"})).json()
+    phones = (
+        await api.get(f"{API}/ops/blacklist", params={"entity_type": "phone"}, headers=hdr(OPS))
+    ).json()
     phone_values = [e["entity_value"] for e in phones["entries"]]
     assert "0912000111" in phone_values
     assert {e["entity_type"] for e in phones["entries"]} == {"phone"}
-    search = (await api.get(f"{API}/ops/blacklist", params={"q": "0123"})).json()
+    search = (await api.get(f"{API}/ops/blacklist", params={"q": "0123"}, headers=hdr(OPS))).json()
     assert "0123456789999" in [e["entity_value"] for e in search["entries"]]
     assert all("0123" in e["entity_value"] for e in search["entries"])
 
@@ -519,18 +601,22 @@ async def test_demo_reset_and_invalid_scenario(api: AsyncClient, events: Events)
 
 async def test_ops_incidents_search_and_pagination(api: AsyncClient) -> None:
     await run_scenario(api, 1)
-    all_res = (await api.get(f"{API}/ops/incidents")).json()
+    all_res = (await api.get(f"{API}/ops/incidents", headers=hdr(OPS))).json()
     assert all_res["total_count"] >= len(all_res["incidents"]) >= 2
 
     searched = (
-        await api.get(f"{API}/ops/incidents", params={"q": "190388889999", "limit": 1, "offset": 0})
+        await api.get(
+            f"{API}/ops/incidents",
+            params={"q": "190388889999", "limit": 1, "offset": 0},
+            headers=hdr(OPS),
+        )
     ).json()
     assert searched["total_count"] >= 1
     assert len(searched["incidents"]) == 1
     assert searched["incidents"][0]["recipient_account"] == "190388889999"
 
     second_page = (
-        await api.get(f"{API}/ops/incidents", params={"limit": 1, "offset": 1})
+        await api.get(f"{API}/ops/incidents", params={"limit": 1, "offset": 1}, headers=hdr(OPS))
     ).json()
     assert len(second_page["incidents"]) == 1
     assert second_page["incidents"][0]["tx_id"] != all_res["incidents"][0]["tx_id"]

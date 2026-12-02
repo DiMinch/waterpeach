@@ -1,22 +1,31 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.api.deps import DbSession
+from app.core.auth import FraudOpsClaims, assert_actor_matches, require_fraud_ops
 from app.schemas.common import BlacklistStatus, EntityType, IncidentFilter, IncidentSort
 from app.schemas.ops import (
+    BlacklistAppealListResponse,
+    BlacklistAppealOut,
+    BlacklistAppealReviewRequest,
     BlacklistCreateRequest,
     BlacklistEntry,
     BlacklistListResponse,
+    FraudGraphResponse,
     IncidentBrief,
     IncidentQueueResponse,
     OpsActionRequest,
     OpsActionResponse,
     OpsScamReportListResponse,
 )
-from app.services import blacklist_service, ops_service
+from app.services import appeal_service, blacklist_service, graph_service, ops_service
 
-router = APIRouter(prefix="/ops", tags=["Fraud Ops Workspace"])
+router = APIRouter(
+    prefix="/ops",
+    tags=["Fraud Ops Workspace"],
+    dependencies=[Depends(require_fraud_ops)],
+)
 
 
 @router.get("/incidents", response_model=IncidentQueueResponse)
@@ -42,9 +51,10 @@ async def incident_brief(tx_id: str, db: DbSession) -> IncidentBrief:
 
 @router.post("/incidents/{tx_id}/action", response_model=OpsActionResponse)
 async def incident_action(
-    tx_id: str, payload: OpsActionRequest, db: DbSession
+    tx_id: str, payload: OpsActionRequest, claims: FraudOpsClaims, db: DbSession
 ) -> OpsActionResponse:
     """1-Click containment: cancel_and_refund, blacklist_recipient, release, export_report."""
+    assert_actor_matches(claims, payload.ops_id)
     return await ops_service.execute_action(db, tx_id, payload)
 
 
@@ -70,3 +80,32 @@ async def add_blacklist(payload: BlacklistCreateRequest, db: DbSession) -> Black
 async def list_scam_reports(db: DbSession) -> OpsScamReportListResponse:
     """List multimodal scam reports submitted across the network for Fraud Ops."""
     return await ops_service.list_scam_reports(db)
+
+
+@router.get("/appeals", response_model=BlacklistAppealListResponse)
+async def list_appeals(
+    db: DbSession,
+    status_: Annotated[str | None, Query(alias="status", max_length=16)] = None,
+) -> BlacklistAppealListResponse:
+    """List merchant unblock appeals for Fraud Ops review."""
+    return BlacklistAppealListResponse(appeals=await appeal_service.list_appeals(db, status=status_))
+
+
+@router.post("/appeals/{appeal_id}/review", response_model=BlacklistAppealOut)
+async def review_appeal(
+    appeal_id: str,
+    payload: BlacklistAppealReviewRequest,
+    claims: FraudOpsClaims,
+    db: DbSession,
+) -> BlacklistAppealOut:
+    """Approve (remove from Threat Blacklist + clear cache) or reject a merchant appeal."""
+    return await appeal_service.review_appeal(db, appeal_id, payload, ops_id=str(claims["sub"]))
+
+
+@router.get("/fraud-graph", response_model=FraudGraphResponse)
+async def get_fraud_graph(
+    db: DbSession,
+    window_hours: Annotated[int, Query(ge=1, le=720)] = 168,
+) -> FraudGraphResponse:
+    """Return transaction + device/IP + blacklist network graph & detected mule rings."""
+    return await graph_service.build_fraud_graph(db, window_hours=window_hours)

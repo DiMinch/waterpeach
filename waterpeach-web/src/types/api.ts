@@ -182,6 +182,7 @@ export interface TransferRequest {
 
 export interface RiskEvaluateRequest extends TransferRequest {
   partner_tx_ref: string;
+  webhook_url?: string | null;
 }
 
 export interface TxAiAnalysis {
@@ -222,6 +223,26 @@ export interface RiskEvaluateResponse {
   blacklist_hit: boolean;
   ai_analysis: TxAiAnalysis;
   guardian_notified: boolean;
+  webhook_registered?: boolean;
+}
+
+export interface WebhookDeliveryOut {
+  delivery_id: string;
+  tx_id: string;
+  partner_tx_ref: string | null;
+  event: string;
+  target_url: string;
+  signature: string;
+  status: string;
+  attempts: number;
+  http_status: number | null;
+  last_error: string | null;
+  delivered_at: string | null;
+  created_at: string;
+}
+
+export interface WebhookDeliveryListResponse {
+  deliveries: WebhookDeliveryOut[];
 }
 
 // ---------------------------------------------------------------- Trusted Circle & Guardian
@@ -477,6 +498,8 @@ export interface BlacklistEntry {
   entity_type: EntityType;
   entity_value: string;
   report_count: number;
+  distinct_family_count?: number;
+  consensus_threshold?: number;
   scam_pattern: string;
   status: Exclude<BlacklistStatus, "none">;
   created_at: string;
@@ -602,6 +625,7 @@ export type RealtimeEventName =
   | "OPS_CONTAINMENT_EXECUTED"
   | "FAMILY_SCAM_ALERT_SHARED"
   | "FAMILY_LINK_UPDATED"
+  | "OPS_APPEAL_SUBMITTED"
   | "DEMO_DATA_RESET";
 
 export interface TxEventPayload {
@@ -634,6 +658,121 @@ export interface FamilyLinkEventPayload {
   victim_id: string;
   guardian_id: string;
   status: string;
+}
+
+// ---------------------------------------------------------------- Appeals, Web Push, Audit & Fraud Graph
+
+export interface BlacklistAppealCreateRequest {
+  entity_type: EntityType;
+  entity_value: string;
+  merchant_name: string;
+  tax_code?: string | null;
+  contact_phone: string;
+  reason: string;
+  evidence_note?: string;
+}
+
+export interface BlacklistAppealOut {
+  appeal_id: string;
+  blacklist_id: string | null;
+  entity_type: EntityType;
+  entity_value: string;
+  merchant_name: string;
+  tax_code: string | null;
+  contact_phone: string;
+  reason: string;
+  evidence_note: string;
+  tax_verification: Record<string, unknown>;
+  status: "pending" | "approved" | "rejected";
+  reviewed_by: string | null;
+  review_notes: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface BlacklistAppealListResponse {
+  appeals: BlacklistAppealOut[];
+}
+
+export interface PushSubscriptionOut {
+  subscription_id: string;
+  user_id: string;
+  fcm_token: string;
+  platform: string;
+  device_label: string;
+  active: boolean;
+  last_sent_at: string | null;
+  created_at: string;
+}
+
+export interface PushUnsubscribeResponse {
+  removed: boolean;
+  fcm_token: string;
+}
+
+export interface PrivacyAuditEntry {
+  audit_id: string;
+  guardian_id: string;
+  guardian_name: string;
+  relationship: string;
+  tx_id: string;
+  recipient_name: string;
+  amount: number;
+  tx_status: TransactionStatus;
+  action: string;
+  action_label: string;
+  fields_exposed: string;
+  created_at: string;
+}
+
+export interface PrivacyAuditResponse {
+  victim_id: string;
+  privacy_commitment: string;
+  entries: PrivacyAuditEntry[];
+}
+
+export interface FraudGraphNode {
+  id: string;
+  node_type: "sender" | "recipient" | "device" | "ip";
+  label: string;
+  risk_level: string;
+  blacklisted: boolean;
+  degree: number;
+}
+
+export interface FraudGraphEdge {
+  source: string;
+  target: string;
+  edge_type: "TRANSFERRED_TO" | "USED_DEVICE" | "USED_IP";
+  tx_count: number;
+  total_amount: number;
+}
+
+export interface FraudGraphRing {
+  ring_id: string;
+  pattern: "FAN_IN_MULE" | "FAN_OUT_BURST" | "SHARED_DEVICE" | "SHARED_IP";
+  hub_node_id: string;
+  hub_label: string;
+  member_count: number;
+  total_amount: number;
+  risk_score: number;
+  summary: string;
+}
+
+export interface FraudGraphSummary {
+  total_nodes: number;
+  total_edges: number;
+  suspect_rings_count: number;
+  fan_in_accounts_count: number;
+  shared_infra_clusters_count: number;
+}
+
+export interface FraudGraphResponse {
+  window_hours: number;
+  nodes: FraudGraphNode[];
+  edges: FraudGraphEdge[];
+  suspect_rings: FraudGraphRing[];
+  summary: FraudGraphSummary;
 }
 
 interface EventEnvelope<E extends RealtimeEventName, P> {

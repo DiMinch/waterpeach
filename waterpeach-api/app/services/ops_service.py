@@ -43,7 +43,7 @@ from app.schemas.ops import (
     OpsScamReportListResponse,
     OpsStats,
 )
-from app.services import blacklist_service, transaction_service
+from app.services import blacklist_service, transaction_service, webhook_service
 from app.services.realtime import EventType, get_event_bus
 
 OPEN_STATUSES = (TransactionStatus.COOLING_OFF.value, TransactionStatus.BLOCKED.value)
@@ -236,6 +236,7 @@ async def _confirm_blacklist(db: AsyncSession, tx: Transaction) -> BlacklistEntr
         tx.recipient_account,
         scam_pattern=analysis.scam_category or "OPS_CONFIRMED_FRAUD",
         status=BlacklistStatus.CONFIRMED_BLACKLISTED,
+        verified_by_ops=True,
     )
     return blacklist_service.to_entry(row)
 
@@ -286,6 +287,10 @@ async def execute_action(
             EventType.OPS_CONTAINMENT_EXECUTED,
             {**transaction_service.event_payload(tx), "action": req.action.value},
         )
+    if req.action in (OpsAction.CANCEL_AND_REFUND, OpsAction.BLACKLIST_RECIPIENT):
+        await webhook_service.dispatch_tx_webhook(db, tx, "TX_BLOCKED")
+    elif req.action == OpsAction.RELEASE_TRANSACTION:
+        await webhook_service.dispatch_tx_webhook(db, tx, "TX_RELEASED")
     report: dict[str, Any] = {
         "report_id": new_id("ir"),
         "generated_at": to_vn_time(utcnow()),
@@ -304,7 +309,12 @@ async def add_blacklist_entry(db: AsyncSession, req: BlacklistCreateRequest) -> 
     if req.status == BlacklistStatus.NONE:
         raise conflict("INVALID_STATUS", "Status must be suspected or confirmed_blacklisted")
     row = await blacklist_service.upsert(
-        db, req.entity_type, req.entity_value, scam_pattern=req.scam_pattern, status=req.status
+        db,
+        req.entity_type,
+        req.entity_value,
+        scam_pattern=req.scam_pattern,
+        status=req.status,
+        verified_by_ops=True,
     )
     await db.commit()
     return blacklist_service.to_entry(row)

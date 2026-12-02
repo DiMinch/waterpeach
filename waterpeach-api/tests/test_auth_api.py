@@ -63,6 +63,7 @@ async def test_login_failures(
 
 
 async def test_invited_guardian_without_password_cannot_log_in(api: AsyncClient) -> None:
+    minh_headers = {"Authorization": f"Bearer {auth.issue_token('usr_minh_01', 'victim')[0]}"}
     added = await api.post(
         f"{API}/family/members",
         json={
@@ -71,6 +72,7 @@ async def test_invited_guardian_without_password_cannot_log_in(api: AsyncClient)
             "guardian_phone": "0912345678",
             "relationship": "Con gái",
         },
+        headers=minh_headers,
     )
     assert added.status_code == 201
     res = await login(api, "0912345678", "anything")
@@ -129,8 +131,9 @@ async def test_register_victim_then_log_in(api: AsyncClient) -> None:
     assert (user["role"], user["phone"], user["bank_name"]) == ("victim", "0933111222", "MoMo")
     assert len(user["account_number"]) == 10
     assert res.json()["access_token"]
+    u_headers = {"Authorization": f"Bearer {res.json()['access_token']}"}
 
-    profile = (await api.get(f"{API}/users/{user['user_id']}/profile")).json()
+    profile = (await api.get(f"{API}/users/{user['user_id']}/profile", headers=u_headers)).json()
     assert profile["balance"] == 20_000_000  # REGISTER_STARTING_BALANCE, so the demo can transfer
     assert profile["recent_transactions"] == []
 
@@ -197,9 +200,18 @@ async def test_register_guardian_with_birth_year_and_reject_ops(api: AsyncClient
 # ----------------------------------------------------------------------------- phone search
 
 
-async def search(api: AsyncClient, phone: str, victim_id: str | None = None) -> dict:
+async def search(
+    api: AsyncClient,
+    phone: str,
+    victim_id: str | None = None,
+    *,
+    headers: dict[str, str] | None = None,
+) -> dict:
     params = {"phone": phone} | ({"victim_id": victim_id} if victim_id else {})
-    res = await api.get(f"{API}/users/search", params=params)
+    use_headers = headers or {
+        "Authorization": f"Bearer {auth.issue_token(victim_id or 'usr_minh_01', 'victim')[0]}"
+    }
+    res = await api.get(f"{API}/users/search", params=params, headers=use_headers)
     assert res.status_code == 200
     assert "balance" not in res.text
     return res.json()
@@ -241,9 +253,12 @@ async def test_search_by_phone_hints(api: AsyncClient) -> None:
 
 
 async def test_guardian_protected_members(api: AsyncClient) -> None:
-    async def members(guardian_id: str) -> list[dict]:
+    async def members(guardian_id: str, role: str = "guardian") -> list[dict]:
+        hdr = {"Authorization": f"Bearer {auth.issue_token(guardian_id, role)[0]}"}
         res = await api.get(
-            f"{API}/guardian/protected-members", params={"guardian_id": guardian_id}
+            f"{API}/guardian/protected-members",
+            params={"guardian_id": guardian_id},
+            headers=hdr,
         )
         assert res.status_code == 200
         assert "balance" not in res.text
@@ -260,8 +275,11 @@ async def test_guardian_protected_members(api: AsyncClient) -> None:
 
     assert [m["victim_name"] for m in await members("usr_tuan_05")] == ["Cô Hạnh"]
 
+    minh_hdr = {"Authorization": f"Bearer {auth.issue_token('usr_minh_01', 'victim')[0]}"}
     not_guardian = await api.get(
-        f"{API}/guardian/protected-members", params={"guardian_id": "usr_minh_01"}
+        f"{API}/guardian/protected-members",
+        params={"guardian_id": "usr_minh_01"},
+        headers=minh_hdr,
     )
     assert (not_guardian.status_code, not_guardian.json()["error_code"]) == (
         403,
@@ -270,6 +288,7 @@ async def test_guardian_protected_members(api: AsyncClient) -> None:
 
 
 async def test_guardian_creates_and_links_protected_member(api: AsyncClient) -> None:
+    nam_hdr = {"Authorization": f"Bearer {auth.issue_token('usr_nam_02', 'guardian')[0]}"}
     created = await api.post(
         f"{API}/guardian/protected-members",
         json={
@@ -280,6 +299,7 @@ async def test_guardian_creates_and_links_protected_member(api: AsyncClient) -> 
             "relationship": "Con trai",
             "password": "matkhaumoi",
         },
+        headers=nam_hdr,
     )
     assert created.status_code == 201
     member = created.json()
@@ -295,7 +315,11 @@ async def test_guardian_creates_and_links_protected_member(api: AsyncClient) -> 
 
     # Listed in guardian's protected-members
     protected = (
-        await api.get(f"{API}/guardian/protected-members", params={"guardian_id": "usr_nam_02"})
+        await api.get(
+            f"{API}/guardian/protected-members",
+            params={"guardian_id": "usr_nam_02"},
+            headers=nam_hdr,
+        )
     ).json()["members"]
     assert member["victim_id"] in [m["victim_id"] for m in protected]
 
@@ -310,5 +334,6 @@ async def test_guardian_creates_and_links_protected_member(api: AsyncClient) -> 
             "relationship": "Con trai",
             "password": "matkhaumoi",
         },
+        headers=nam_hdr,
     )
     assert (dup.status_code, dup.json()["error_code"]) == (409, "ALREADY_LINKED")

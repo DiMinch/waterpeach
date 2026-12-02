@@ -10,6 +10,7 @@ from starlette.testclient import TestClient
 
 from app import seed
 from app.api.v1.events import sse_stream
+from app.core.auth import issue_token
 from app.main import app
 from app.models import User
 from app.schemas.common import UserRole, to_vn_time
@@ -39,8 +40,9 @@ def test_event_bus_filters_by_role_and_drops_oldest_when_full() -> None:
 
 def test_websocket_streams_role_filtered_envelopes() -> None:
     bus = get_event_bus()
+    token, _ = issue_token("usr_nam_02", "guardian")
     with TestClient(app) as client:
-        with client.websocket_connect("/api/v1/ws/events?role=guardian") as ws:
+        with client.websocket_connect(f"/api/v1/ws/events?role=guardian&token={token}") as ws:
             assert bus.subscriber_count >= 1
             client.portal.call(
                 bus.publish, EventType.OPS_INCIDENT_ESCALATED, {"tx_id": "a"}, [UserRole.FRAUD_OPS]

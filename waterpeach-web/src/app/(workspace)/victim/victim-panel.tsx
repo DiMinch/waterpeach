@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { fmt, riskLabel, statusText, tacticLabel } from "../workspace-utils";
@@ -12,6 +12,8 @@ import type {
   AccountLookupResponse,
   AddMemberRequest,
   FamilyLink,
+  PrivacyAuditEntry,
+  PrivacyAuditResponse,
   TransactionDetail,
   UpdateSettingsRequest,
   UserSearchResponse,
@@ -120,6 +122,8 @@ type VictimProps = {
 export function VictimPanel(p: VictimProps) {
   const router = useRouter();
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [auditEntries, setAuditEntries] = useState<PrivacyAuditEntry[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
   const [memberName, setMemberName] = useState("");
   const [memberPhone, setMemberPhone] = useState("");
   const [relationship, setRelationship] = useState("");
@@ -133,6 +137,7 @@ export function VictimPanel(p: VictimProps) {
     try {
       const res = await request<UserSearchResponse>(
         `/users/search?phone=${encodeURIComponent(cleaned)}&victim_id=${encodeURIComponent(p.currentUserId)}`,
+        { authRole: "victim" },
       );
       setPhoneSearchHint(res.hint);
       if (res.found && res.user && !memberName.trim()) {
@@ -150,6 +155,36 @@ export function VictimPanel(p: VictimProps) {
   const [showScam, setShowScam] = useState(false);
   const [search, setSearch] = useState("");
   const profileSection = p.profileSection ?? "";
+
+  useEffect(() => {
+    if (
+      screen !== "circle" &&
+      !(screen === "profile" && profileSection === "security")
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setAuditLoading(true);
+      request<PrivacyAuditResponse>(
+        `/family/privacy-audit?victim_id=${encodeURIComponent(p.currentUserId)}&limit=15`,
+        { authRole: "victim" },
+      )
+        .then((res) => {
+          if (!cancelled) setAuditEntries(res.entries);
+        })
+        .catch(() => {
+          if (!cancelled) setAuditEntries([]);
+        })
+        .finally(() => {
+          if (!cancelled) setAuditLoading(false);
+        });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [p.currentUserId, p.data.transactions.length, profileSection, screen]);
   const openProfileSection = (section: string) =>
     router.push(`/victim/profile?section=${encodeURIComponent(section)}`);
   const activeWallet =
@@ -610,6 +645,59 @@ export function VictimPanel(p: VictimProps) {
               </small>
             </span>
           </div>
+          <div className="white-card" style={{ marginTop: "0.75rem", padding: "0.9rem" }}>
+            <div className="section-row" style={{ marginBottom: "0.4rem" }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "0.95rem" }}>
+                  Nhật ký minh bạch quyền riêng tư
+                </h3>
+                <small>
+                  Ghi lại chính xác ai đã xem cảnh báo nào và vào lúc nào
+                </small>
+              </div>
+              <ShieldCheck size={17} color="#2b9273" />
+            </div>
+            {auditLoading ? (
+              <small>Đang tải nhật ký…</small>
+            ) : auditEntries.length === 0 ? (
+              <small>
+                Chưa có lượt truy cập cảnh báo nào từ người thân. Số dư của bác luôn được ẩn.
+              </small>
+            ) : (
+              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.5rem" }}>
+                {auditEntries.slice(0, 6).map((entry) => (
+                  <li
+                    key={entry.audit_id}
+                    style={{
+                      border: "1px solid rgba(0,0,0,0.08)",
+                      borderRadius: "10px",
+                      padding: "0.55rem 0.7rem",
+                      fontSize: "0.8rem",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
+                      <b>
+                        {entry.guardian_name} ({entry.relationship})
+                      </b>
+                      <span>
+                        {new Date(entry.created_at).toLocaleString("vi-VN", {
+                          timeZone: "Asia/Ho_Chi_Minh",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          day: "2-digit",
+                          month: "2-digit",
+                        })}
+                      </span>
+                    </div>
+                    <div>{entry.action_label}</div>
+                    <small style={{ opacity: 0.8 }}>
+                      {entry.recipient_name} · {fmt(entry.amount)} · Không lộ số dư
+                    </small>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           </section>
         </div>
       )}
@@ -703,7 +791,10 @@ function TransferCard(
   async function lookupAccount() {
     if (!p.account.trim() || !p.bank) return;
     try {
-      const result = await request<AccountLookupResponse>(`/transactions/lookup-account?bank=${encodeURIComponent(p.bank)}&account=${encodeURIComponent(p.account)}&sender_id=${encodeURIComponent(p.currentUserId)}`);
+      const result = await request<AccountLookupResponse>(
+        `/transactions/lookup-account?bank=${encodeURIComponent(p.bank)}&account=${encodeURIComponent(p.account)}&sender_id=${encodeURIComponent(p.currentUserId)}`,
+        { authRole: "victim" },
+      );
       setLookup(result);
       p.setRecipientName(result.account_holder_name);
       setLookupMessage(result.warning_banner ?? (result.is_familiar_recipient ? "Người nhận đã có trong danh sách quen thuộc." : "Đây là người nhận mới."));

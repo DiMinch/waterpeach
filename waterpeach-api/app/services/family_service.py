@@ -39,7 +39,13 @@ from app.schemas.family import (
     TrustedCircleResponse,
     UpdateSettingsRequest,
 )
-from app.services import auth_service, ops_service, transaction_service
+from app.services import (
+    audit_service,
+    auth_service,
+    ops_service,
+    transaction_service,
+    webhook_service,
+)
 from app.services.realtime import EventType, get_event_bus
 from app.services.transaction_service import event_payload, get_transaction, get_user
 
@@ -171,10 +177,14 @@ async def add_member(db: AsyncSession, req: AddMemberRequest) -> FamilyLinkOut:
     return _link_out(link)
 
 
-async def remove_member(db: AsyncSession, link_id: str) -> DeleteMemberResponse:
+async def remove_member(
+    db: AsyncSession, link_id: str, *, actor_id: str | None = None
+) -> DeleteMemberResponse:
     link = await db.get(FamilyLink, link_id)
     if link is None:
         raise not_found("LINK_NOT_FOUND", "Family link not found")
+    if actor_id is not None and actor_id not in (link.victim_id, link.guardian_id):
+        raise forbidden("FORBIDDEN", "Bạn không có quyền xóa liên kết gia đình này")
     await db.delete(link)
     await db.commit()
     return DeleteMemberResponse(deleted=True, link_id=link_id)
@@ -523,6 +533,7 @@ async def get_alerts(db: AsyncSession, guardian_id: str) -> GuardianAlertsRespon
         .limit(50)
     )
     alerts: list[GuardianAlert] = []
+    audit_written = False
     for tx in rows.unique().all():
         analysis = transaction_service.to_ai_analysis(tx)
         alerts.append(
@@ -545,6 +556,17 @@ async def get_alerts(db: AsyncSession, guardian_id: str) -> GuardianAlertsRespon
                 created_at=tx.created_at,
             )
         )
+        logged = await audit_service.record_guardian_access(
+            db,
+            victim_id=tx.sender_id,
+            guardian_id=guardian_id,
+            tx_id=tx.id,
+            action="viewed_alerts_feed",
+        )
+        if logged is not None:
+            audit_written = True
+    if audit_written:
+        await db.commit()
     return GuardianAlertsResponse(alerts=alerts)
 
 
@@ -583,10 +605,22 @@ async def decide(
             fb = fallback_ops_copilot(ops_service._copilot_request(tx))
             questions = fb.deescalation_copilot.verification_questions
 
+    await audit_service.record_guardian_access(
+        db,
+        victim_id=tx.sender_id,
+        guardian_id=req.guardian_id,
+        tx_id=tx.id,
+        action=f"decided_{req.decision.value}",
+    )
     await db.commit()
     bus.publish(EventType.GUARDIAN_DECISION_MADE, event_payload(tx))
     if req.decision == GuardianDecision.FLAG_SCAM:
         bus.publish(EventType.OPS_INCIDENT_ESCALATED, event_payload(tx), [UserRole.FRAUD_OPS])
+        await webhook_service.dispatch_tx_webhook(db, tx, "TX_BLOCKED")
+    elif req.decision == GuardianDecision.APPROVE_SAFE:
+        await webhook_service.dispatch_tx_webhook(db, tx, "TX_RELEASED")
+    else:
+        await webhook_service.dispatch_tx_webhook(db, tx, "TX_HOLD_EXTENDED")
     return GuardianDecisionResponse(
         tx_id=tx.id,
         status=TransactionStatus(tx.status),

@@ -22,7 +22,13 @@ import type {
   OpsActionResponse,
   AuthUser,
 } from "@/types/api";
-import { clearAuthSession, readStoredAuthUser } from "@/lib/auth-session";
+import {
+  clearAuthSession,
+  ensureDemoAuthSession,
+  getAuthToken,
+  readStoredAuthUser,
+} from "@/lib/auth-session";
+import { showCoolingOffBrowserNotification } from "@/lib/web-push";
 import { FraudOpsWorkspace } from "./fraud-ops/fraud-ops-workspace";
 import { GuardianPanel } from "./guardian/guardian-panel";
 import { Topbar } from "./topbar";
@@ -70,12 +76,14 @@ export function Workspace({
   victimProfilePage,
   victimProfileSection,
   guardianProfileSection,
+  demoAutoAuth = false,
 }: {
   role: Role;
   guardianPage?: GuardianPage;
   victimProfilePage?: boolean;
   victimProfileSection?: string;
   guardianProfileSection?: string;
+  demoAutoAuth?: boolean;
 }) {
   const [data, setData] = useState<Persisted>(emptyData);
   const [ready, setReady] = useState(false);
@@ -113,18 +121,38 @@ export function Workspace({
   const currentUserName = authUser?.name ?? DEFAULT_ACTORS[role].name;
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setAuthUser(readStoredAuthUser(role));
-      setReady(true);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [role]);
+    let cancelled = false;
+    async function initAuth() {
+      const stored = readStoredAuthUser(role);
+      if (stored) {
+        if (!cancelled) {
+          setAuthUser(stored);
+          setReady(true);
+        }
+        return;
+      }
+      if (demoAutoAuth) {
+        const autoUser = await ensureDemoAuthSession(role);
+        if (!cancelled) {
+          setAuthUser(autoUser);
+          setReady(true);
+        }
+        return;
+      }
+      const loginPath = `/login/${role === "fraud_ops" ? "fraud-ops" : role}`;
+      window.location.replace(loginPath);
+    }
+    void initAuth();
+    return () => {
+      cancelled = true;
+    };
+  }, [demoAutoAuth, role]);
   const refreshWorkspace = useCallback(async () => {
     if (role === "victim") {
       const [profile, circle, feed] = await Promise.all([
-        request<UserProfile>(`/users/${encodeURIComponent(currentUserId)}/profile`),
-        request<TrustedCircleResponse>(`/family/trusted-circle?victim_id=${encodeURIComponent(currentUserId)}`),
-        request<SafetyFeedResponse>(`/family/safety-feed?family_member_id=${encodeURIComponent(currentUserId)}`),
+        request<UserProfile>(`/users/${encodeURIComponent(currentUserId)}/profile`, { authRole: "victim" }),
+        request<TrustedCircleResponse>(`/family/trusted-circle?victim_id=${encodeURIComponent(currentUserId)}`, { authRole: "victim" }),
+        request<SafetyFeedResponse>(`/family/safety-feed?family_member_id=${encodeURIComponent(currentUserId)}`, { authRole: "victim" }),
       ]);
       const coolingIds = profile.recent_transactions
         .filter((tx) => tx.status === "cooling_off")
@@ -132,7 +160,7 @@ export function Workspace({
         .map((tx) => tx.tx_id);
       const coolingDetails = await Promise.all(
         coolingIds.map((txId) =>
-          request<TransactionDetail>(`/transactions/${encodeURIComponent(txId)}`).catch(() => null),
+          request<TransactionDetail>(`/transactions/${encodeURIComponent(txId)}`, { authRole: "victim" }).catch(() => null),
         ),
       );
       const detailMap = new Map(
@@ -170,14 +198,14 @@ export function Workspace({
       setCircleMembers(circle.members);
     } else if (role === "guardian") {
       const [alerts, feed, membersRes] = await Promise.all([
-        request<GuardianAlertsResponse>(`/guardian/alerts?guardian_id=${encodeURIComponent(currentUserId)}`),
-        request<SafetyFeedResponse>(`/family/safety-feed?family_member_id=${encodeURIComponent(currentUserId)}`),
-        request<ProtectedMembersResponse>(`/guardian/protected-members?guardian_id=${encodeURIComponent(currentUserId)}`),
+        request<GuardianAlertsResponse>(`/guardian/alerts?guardian_id=${encodeURIComponent(currentUserId)}`, { authRole: "guardian" }),
+        request<SafetyFeedResponse>(`/family/safety-feed?family_member_id=${encodeURIComponent(currentUserId)}`, { authRole: "guardian" }),
+        request<ProtectedMembersResponse>(`/guardian/protected-members?guardian_id=${encodeURIComponent(currentUserId)}`, { authRole: "guardian" }),
       ]);
       setProtectedMembers(membersRes.members);
       setData((current) => ({ ...current, transactions: alerts.alerts.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: tx.recipient_bank, amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.risk_level, status: tx.status, decision: tx.guardian_decision, coolingOffExpiresAt: tx.cooling_off_expires_at, verificationQuestions: questionsByTx[tx.tx_id], created: formatTransactionTime(tx.created_at), createdAt: tx.created_at, createdDate: formatTransactionDate(tx.created_at), reason: tx.reasoning_for_guardian, victimName: tx.victim_name, relationship: tx.relationship })), feed: feed.items.map((item) => item.summary) }));
     } else {
-      const queue = await request<IncidentQueueResponse>("/ops/incidents?limit=100");
+      const queue = await request<IncidentQueueResponse>("/ops/incidents?limit=100", { authRole: "fraud_ops" });
       setData((current) => ({ ...current, transactions: queue.incidents.map((tx) => ({ id: tx.tx_id, recipient: tx.recipient_name, account: tx.recipient_account, bank: "", amount: tx.amount, note: "", score: tx.ai_risk_score, risk: tx.priority_badge, status: tx.status, decision: tx.guardian_decision, opsDecision: tx.ops_decision, created: formatTransactionTime(tx.created_at), createdAt: tx.created_at, createdDate: formatTransactionDate(tx.created_at), reason: "Chưa có phần giải thích chi tiết cho giao dịch này.", senderName: tx.victim_name, ageGroup: tx.victim_age_group })) }));
     }
     setApiConnected(true);
@@ -201,7 +229,11 @@ export function Workspace({
     let stopped = false;
     const connect = () => {
       if (stopped) return;
-      const activeSocket = new WebSocket(`${wsBase}/ws/events?role=${role}`);
+      const token = getAuthToken(role);
+      if (!token) return;
+      const activeSocket = new WebSocket(
+        `${wsBase}/ws/events?role=${role}&token=${encodeURIComponent(token)}`,
+      );
       socket = activeSocket;
       activeSocket.onopen = () => {
         if (stopped || socket !== activeSocket) {
@@ -217,6 +249,9 @@ export function Workspace({
           if (event.event === "DEMO_DATA_RESET") {
             setData(emptyData);
             return;
+          }
+          if (event.event === "TX_COOLING_OFF_TRIGGERED" && role === "guardian") {
+            void showCoolingOffBrowserNotification(event.payload);
           }
           void refreshWorkspace().catch(() => setApiConnected(false));
         } catch { /* Ignore malformed realtime frames. */ }
@@ -341,6 +376,7 @@ export function Workspace({
     try {
       const created = await request<TransactionDetail>("/transactions/transfer", {
           method: "POST",
+          authRole: "victim",
           headers: {
             "Content-Type": "application/json",
             "Idempotency-Key": idempotencyKey,
@@ -406,6 +442,7 @@ export function Workspace({
         `/guardian/transactions/${tx.id}/decision`,
         {
           method: "POST",
+          authRole: "guardian",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             guardian_id: currentUserId,
@@ -468,7 +505,7 @@ export function Workspace({
       const form = new FormData();
       form.append("submitted_by", currentUserId); form.append("raw_text", scamText); form.append("share_to_family", "true");
       if (scamFile) form.append("file", scamFile);
-      result = await request<ScamResult>("/scam-check/analyze", { method: "POST", body: form });
+      result = await request<ScamResult>("/scam-check/analyze", { method: "POST", body: form, authRole: role });
     } catch (error) {
       setToast(error instanceof Error ? `Không thể kiểm tra nội dung: ${error.message}` : "Không thể kiểm tra nội dung.");
       setBusy(false);
@@ -487,6 +524,7 @@ export function Workspace({
     try {
       const created = await request<FamilyLink>("/family/members", {
         method: "POST",
+        authRole: "victim",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(member),
       });
@@ -510,6 +548,7 @@ export function Workspace({
     try {
       await request("/guardian/protected-members", {
         method: "POST",
+        authRole: "guardian",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...member, guardian_id: currentUserId }),
       });
@@ -531,6 +570,7 @@ export function Workspace({
     try {
       const created = await request<ProtectedMember>("/guardian/protected-members/link", {
         method: "POST",
+        authRole: "guardian",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...member, guardian_id: currentUserId }),
       });
@@ -552,6 +592,7 @@ export function Workspace({
         `/family/members/${encodeURIComponent(linkId)}/request-unlink`,
         {
           method: "POST",
+          authRole: "victim",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ victim_id: currentUserId }),
         },
@@ -572,6 +613,7 @@ export function Workspace({
         `/family/members/${encodeURIComponent(linkId)}/respond`,
         {
           method: "POST",
+          authRole: role,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ actor_id: currentUserId, accept }),
         },
@@ -587,7 +629,7 @@ export function Workspace({
     }
   }
   async function saveProtectionSettings(settings: UpdateSettingsRequest) {
-    try { await request("/family/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings) }); await refreshWorkspace(); }
+    try { await request("/family/settings", { method: "PUT", authRole: "victim", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings) }); await refreshWorkspace(); }
     catch (error) { setToast(error instanceof Error ? `Không thể lưu cài đặt: ${error.message}` : "Không thể lưu cài đặt."); }
   }
   async function executeOpsAction(action: OpsAction): Promise<OpsActionResponse | null> {
@@ -595,6 +637,7 @@ export function Workspace({
     try {
       const response = await request<OpsActionResponse>(`/ops/incidents/${selectedTx.id}/action`, {
         method: "POST",
+        authRole: "fraud_ops",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ops_id: currentUserId,

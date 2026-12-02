@@ -5,6 +5,7 @@ from datetime import datetime
 import pytest
 from httpx import AsyncClient
 
+from app.core.auth import issue_token
 from app.core.config import DEV_B2B_API_KEY, get_settings
 from app.core.rate_limit import reset_rate_limits
 
@@ -13,6 +14,11 @@ VICTIM = "usr_minh_01"
 VICTIM_2 = "usr_hanh_04"
 GUARDIAN = "usr_nam_02"
 GUARDIAN_2 = "usr_tuan_05"
+OPS = "usr_linh_03"
+
+
+def _hdr(user_id: str, role: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {issue_token(user_id, role)[0]}"}
 
 
 def _transfer_payload(**overrides: object) -> dict[str, object]:
@@ -35,10 +41,11 @@ async def test_transfer_idempotency_replays_once_and_rejects_mismatch(
     api: AsyncClient,
 ) -> None:
     key = "idem-transfer-001"
+    v_hdr = _hdr(VICTIM, "victim")
     first = await api.post(
         f"{API}/transactions/transfer",
         json=_transfer_payload(),
-        headers={"Idempotency-Key": key},
+        headers={**v_hdr, "Idempotency-Key": key},
     )
     assert first.status_code == 201
     assert first.headers["X-Idempotency-Replayed"] == "false"
@@ -47,20 +54,20 @@ async def test_transfer_idempotency_replays_once_and_rejects_mismatch(
     replay = await api.post(
         f"{API}/transactions/transfer",
         json=_transfer_payload(),
-        headers={"Idempotency-Key": key},
+        headers={**v_hdr, "Idempotency-Key": key},
     )
     assert replay.status_code == 201
     assert replay.headers["X-Idempotency-Replayed"] == "true"
     assert replay.json()["tx_id"] == tx_id
 
     # Balance is deducted only once despite two identical requests.
-    profile = (await api.get(f"{API}/users/{VICTIM}/profile")).json()
+    profile = (await api.get(f"{API}/users/{VICTIM}/profile", headers=v_hdr)).json()
     assert profile["balance"] == 85_000_000 - 250_000
 
     reused = await api.post(
         f"{API}/transactions/transfer",
         json=_transfer_payload(amount=300_000),
-        headers={"Idempotency-Key": key},
+        headers={**v_hdr, "Idempotency-Key": key},
     )
     assert reused.status_code == 409
     assert reused.json()["error_code"] == "IDEMPOTENCY_KEY_REUSED"
@@ -68,7 +75,7 @@ async def test_transfer_idempotency_replays_once_and_rejects_mismatch(
     invalid = await api.post(
         f"{API}/transactions/transfer",
         json=_transfer_payload(),
-        headers={"Idempotency-Key": "   "},
+        headers={**v_hdr, "Idempotency-Key": "   "},
     )
     assert invalid.status_code == 400
     assert invalid.json()["error_code"] == "INVALID_IDEMPOTENCY_KEY"
@@ -96,17 +103,24 @@ async def test_rate_limiting_and_payload_guard(
 ) -> None:
     monkeypatch.setattr(get_settings(), "RATE_LIMIT_TRANSFER_PER_MIN", 2)
     reset_rate_limits()
+    v_hdr = _hdr(VICTIM, "victim")
 
-    r1 = await api.post(f"{API}/transactions/transfer", json=_transfer_payload(amount=100_000))
+    r1 = await api.post(
+        f"{API}/transactions/transfer", json=_transfer_payload(amount=100_000), headers=v_hdr
+    )
     assert r1.status_code == 201
     assert r1.headers["X-RateLimit-Limit"] == "2"
     assert r1.headers["X-RateLimit-Remaining"] == "1"
 
-    r2 = await api.post(f"{API}/transactions/transfer", json=_transfer_payload(amount=100_000))
+    r2 = await api.post(
+        f"{API}/transactions/transfer", json=_transfer_payload(amount=100_000), headers=v_hdr
+    )
     assert r2.status_code == 201
     assert r2.headers["X-RateLimit-Remaining"] == "0"
 
-    r3 = await api.post(f"{API}/transactions/transfer", json=_transfer_payload(amount=100_000))
+    r3 = await api.post(
+        f"{API}/transactions/transfer", json=_transfer_payload(amount=100_000), headers=v_hdr
+    )
     assert r3.status_code == 429
     assert r3.json()["error_code"] == "RATE_LIMITED"
     assert int(r3.headers["Retry-After"]) >= 1
@@ -116,6 +130,7 @@ async def test_rate_limiting_and_payload_guard(
     big = await api.post(
         f"{API}/transactions/transfer",
         json=_transfer_payload(transfer_note="x" * 200),
+        headers=v_hdr,
     )
     assert big.status_code == 413
     assert big.json()["error_code"] == "PAYLOAD_TOO_LARGE"
@@ -127,10 +142,13 @@ async def test_rate_limiting_and_payload_guard(
 async def test_guardian_links_existing_victim_by_phone_requires_victim_consent(
     api: AsyncClient,
 ) -> None:
+    v_hdr = _hdr(VICTIM, "victim")
+    g2_hdr = _hdr(GUARDIAN_2, "guardian")
     # Bác Minh (usr_minh_01, 0901234567) is not yet linked to Anh Tuấn (usr_tuan_05).
     search_res = await api.get(
         f"{API}/users/search",
         params={"phone": "0901 234 567", "guardian_id": GUARDIAN_2},
+        headers=g2_hdr,
     )
     assert search_res.status_code == 200
     search_body = search_res.json()
@@ -145,6 +163,7 @@ async def test_guardian_links_existing_victim_by_phone_requires_victim_consent(
             "victim_phone": "0901 234 567",
             "relationship": "Cháu trai",
         },
+        headers=g2_hdr,
     )
     assert invite.status_code == 201
     member = invite.json()
@@ -163,11 +182,14 @@ async def test_guardian_links_existing_victim_by_phone_requires_victim_consent(
                 transfer_note="Nop tien tam giu xac minh",
                 in_active_call=True,
             ),
+            headers=v_hdr,
         )
     ).json()
     assert tx["status"] == "cooling_off"
     tuan_alerts = (
-        await api.get(f"{API}/guardian/alerts", params={"guardian_id": GUARDIAN_2})
+        await api.get(
+            f"{API}/guardian/alerts", params={"guardian_id": GUARDIAN_2}, headers=g2_hdr
+        )
     ).json()["alerts"]
     assert tx["tx_id"] not in [a["tx_id"] for a in tuan_alerts]
 
@@ -175,12 +197,15 @@ async def test_guardian_links_existing_victim_by_phone_requires_victim_consent(
     accepted = await api.post(
         f"{API}/family/members/{link_id}/respond",
         json={"actor_id": VICTIM, "accept": True},
+        headers=v_hdr,
     )
     assert accepted.status_code == 200
     assert accepted.json()["status"] == "active"
 
     tuan_alerts_after = (
-        await api.get(f"{API}/guardian/alerts", params={"guardian_id": GUARDIAN_2})
+        await api.get(
+            f"{API}/guardian/alerts", params={"guardian_id": GUARDIAN_2}, headers=g2_hdr
+        )
     ).json()["alerts"]
     assert tx["tx_id"] in [a["tx_id"] for a in tuan_alerts_after]
 
@@ -188,8 +213,13 @@ async def test_guardian_links_existing_victim_by_phone_requires_victim_consent(
 async def test_victim_unlink_requires_guardian_confirmation_and_keeps_protection(
     api: AsyncClient,
 ) -> None:
+    v_hdr = _hdr(VICTIM, "victim")
+    g_hdr = _hdr(GUARDIAN, "guardian")
+    g2_hdr = _hdr(GUARDIAN_2, "guardian")
     circle = (
-        await api.get(f"{API}/family/trusted-circle", params={"victim_id": VICTIM})
+        await api.get(
+            f"{API}/family/trusted-circle", params={"victim_id": VICTIM}, headers=v_hdr
+        )
     ).json()
     nam_link = next(m for m in circle["members"] if m["guardian_id"] == GUARDIAN)
 
@@ -202,6 +232,7 @@ async def test_victim_unlink_requires_guardian_confirmation_and_keeps_protection
             "guardian_phone": "0977445566",
             "relationship": "Cháu trai",
         },
+        headers=v_hdr,
     )
     assert invited.status_code == 201
     assert invited.json()["status"] == "invite_guardian"
@@ -210,6 +241,7 @@ async def test_victim_unlink_requires_guardian_confirmation_and_keeps_protection
     tuan_reject = await api.post(
         f"{API}/family/members/{invited.json()['link_id']}/respond",
         json={"actor_id": GUARDIAN_2, "accept": False},
+        headers=g2_hdr,
     )
     assert tuan_reject.status_code == 200
     assert tuan_reject.json()["deleted"] is True
@@ -218,6 +250,7 @@ async def test_victim_unlink_requires_guardian_confirmation_and_keeps_protection
     req_unlink = await api.post(
         f"{API}/family/members/{nam_link['link_id']}/request-unlink",
         json={"victim_id": VICTIM},
+        headers=v_hdr,
     )
     assert req_unlink.status_code == 200
     assert req_unlink.json()["status"] == "unlink_pending"
@@ -234,6 +267,7 @@ async def test_victim_unlink_requires_guardian_confirmation_and_keeps_protection
                 transfer_note="Chuyen tien gap xac minh",
                 in_active_call=True,
             ),
+            headers=v_hdr,
         )
     ).json()
     assert tx["status"] == "cooling_off"
@@ -243,6 +277,7 @@ async def test_victim_unlink_requires_guardian_confirmation_and_keeps_protection
     rejected = await api.post(
         f"{API}/family/members/{nam_link['link_id']}/respond",
         json={"actor_id": GUARDIAN, "accept": False},
+        headers=g_hdr,
     )
     assert rejected.status_code == 200
     assert rejected.json()["status"] == "active"
@@ -251,10 +286,12 @@ async def test_victim_unlink_requires_guardian_confirmation_and_keeps_protection
     await api.post(
         f"{API}/family/members/{nam_link['link_id']}/request-unlink",
         json={"victim_id": VICTIM},
+        headers=v_hdr,
     )
     confirmed = await api.post(
         f"{API}/family/members/{nam_link['link_id']}/respond",
         json={"actor_id": GUARDIAN, "accept": True},
+        headers=g_hdr,
     )
     assert confirmed.status_code == 200
     assert confirmed.json()["deleted"] is True
@@ -264,14 +301,15 @@ async def test_victim_unlink_requires_guardian_confirmation_and_keeps_protection
 
 
 async def test_ops_incidents_sort_newest_and_oldest(api: AsyncClient) -> None:
-    newest = (await api.get(f"{API}/ops/incidents", params={"sort": "newest"})).json()[
-        "incidents"
-    ]
+    o_hdr = _hdr(OPS, "fraud_ops")
+    newest = (
+        await api.get(f"{API}/ops/incidents", params={"sort": "newest"}, headers=o_hdr)
+    ).json()["incidents"]
     newest_ts = [datetime.fromisoformat(item["created_at"]).timestamp() for item in newest]
     assert newest_ts == sorted(newest_ts, reverse=True)
 
-    oldest = (await api.get(f"{API}/ops/incidents", params={"sort": "oldest"})).json()[
-        "incidents"
-    ]
+    oldest = (
+        await api.get(f"{API}/ops/incidents", params={"sort": "oldest"}, headers=o_hdr)
+    ).json()["incidents"]
     oldest_ts = [datetime.fromisoformat(item["created_at"]).timestamp() for item in oldest]
     assert oldest_ts == sorted(oldest_ts)

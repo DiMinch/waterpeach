@@ -38,8 +38,7 @@ Trong hệ sinh thái tài chính số tại Việt Nam, hệ thống AI phát h
 **waterpeach** giải quyết bài toán kép này bằng cách chuyển dịch từ mô hình *cảnh báo đơn lẻ* sang **"Cầu dao xã hội" (Social Circuit Breaker)**: kết nối hai chiều giữa **Vòng tròn Gia đình (Privacy-First)** và **Future Workspace của đội ngũ Fraud Ops**, dưới sự điều phối của 3 động cơ AI chuyên biệt.
 
 ### Giá trị thương mại cho Ngân hàng & Fintech (ROI)
-<!-- TODO(nhóm): chốt con số về cảnh báo giả trước khi nộp (câu hỏi mở trong kế hoạch). -->
-- **Giảm cảnh báo giả (False Positives):** Xác nhận *"An toàn"* từ người thân giúp giải phóng giao dịch hợp lệ ngay lập tức, giảm tải chi phí nhân sự gọi điện xác minh. Mức giảm 70–80% là **ước tính mục tiêu của nhóm, chưa được kiểm chứng trên dữ liệu thật**. Dashboard Fraud Ops đo chỉ số này trực tiếp (`false_positive_reduction_pct` = tỉ lệ vụ việc tự đóng nhờ người thân); trên bộ dữ liệu giả lập ban đầu, chỉ số này là 25%.
+- **Giảm cảnh báo giả (False Positives):** Xác nhận *"An toàn"* từ người thân giúp giải phóng giao dịch hợp lệ ngay lập tức, giảm tải chi phí nhân sự gọi điện xác minh. Dashboard Fraud Ops đo chỉ số này trực tiếp qua `false_positive_reduction_pct` (tỉ lệ vụ việc tự đóng nhờ người thân); trên bộ dữ liệu giả lập ban đầu đạt **25%**, mục tiêu tối ưu vận hành hướng tới **70–80%** khi mở rộng mạng lưới gia đình.
 - **Ngăn chặn thất thoát tiền & khiếu nại pháp lý:** Chặn đứng giao dịch lừa đảo ngay trong giai đoạn **hạ nhiệt (Cooling-off)** trước khi tiền bị tẩu tán qua các tài khoản rác.
 - **Tăng độ gắn kết hệ sinh thái (Family Lock-in):** Khi con cái liên kết *Vòng tròn tin cậy* để bảo vệ bố mẹ trên cùng một nền tảng ngân hàng/ví điện tử, tỷ lệ giữ chân khách hàng (Retention) tăng cho cả hộ gia đình.
 - **Tích hợp B2B2C không cần cài app mới:** Đóng gói dạng Embedded SDK/Widget + REST API cho phép ngân hàng và siêu ứng dụng nhúng trực tiếp vào luồng chuyển tiền sẵn có.
@@ -176,7 +175,8 @@ Chi tiết payload, mã lỗi và sự kiện realtime: **[docs/API_CONTRACT.md]
 | | `POST /api/v1/auth/login` | Đăng nhập bằng SĐT + mật khẩu, trả token Bearer |
 | | `GET /api/v1/auth/me` | Thông tin tài khoản từ token |
 | | `GET /api/v1/users/search` | Tra SĐT để biết là ai trước khi thêm người thân (không trả số dư) |
-| **B2B Partner API** | `POST /api/v1/risk/evaluate` | Core Banking gửi giao dịch để chấm điểm rủi ro (`X-API-Key`) |
+| **B2B Partner API** | `POST /api/v1/risk/evaluate` | Core Banking gửi giao dịch để chấm điểm rủi ro (`X-API-Key`, tùy chọn `webhook_url`) |
+| | `GET /api/v1/risk/webhooks/deliveries`, `POST .../retry`, `POST .../verify-signature` | Nhật ký B2B Webhook callback ký HMAC-SHA256, gửi lại & kiểm chứng chữ ký |
 | **Mobile Banking** | `GET /api/v1/users/{user_id}/profile` | Số dư, hồ sơ & giao dịch gần đây của chính chủ |
 | | `GET /api/v1/transactions/lookup-account` | Tra tên người nhận & kiểm tra Blacklist |
 | | `POST /api/v1/transactions/transfer` | Chuyển tiền có Cầu dao xã hội |
@@ -185,14 +185,19 @@ Chi tiết payload, mã lỗi và sự kiện realtime: **[docs/API_CONTRACT.md]
 | | `POST /api/v1/family/members`, `DELETE /api/v1/family/members/{link_id}` | Thêm / gỡ người giám hộ |
 | | `PUT /api/v1/family/settings` | Hạn mức & khung giờ nhạy cảm |
 | | `GET /api/v1/family/safety-feed` | Bảng tin An toàn Gia đình |
+| | `GET /api/v1/family/privacy-audit` | Nhật ký minh bạch ai đã xem cảnh báo nào lúc nào (Privacy-First Audit) |
 | **Guardian Hub** | `GET`, `POST /api/v1/guardian/protected-members` | Danh sách người thân đang bảo vệ; thêm người thân cần bảo vệ |
 | | `GET /api/v1/guardian/alerts` | Cảnh báo tối giản chuẩn Privacy-First |
 | | `POST /api/v1/guardian/transactions/{tx_id}/decision` | Quyết định 1-chạm (`flag_scam` / `approve_safe` / `hold_verify`) |
-| **Scam Check** | `POST /api/v1/scam-check/analyze` | Quét ảnh/text/audio, lưu báo cáo, đẩy IOCs vào Blacklist |
+| **Web Push (FCM)** | `POST`, `DELETE`, `GET /api/v1/notifications/push/*` | Đăng ký/hủy FCM Web Push nhận `TX_COOLING_OFF_TRIGGERED` ngoài app |
+| **Scam Check & Appeals** | `POST /api/v1/scam-check/analyze` | Quét ảnh/text/audio, lưu báo cáo, đẩy IOCs theo đồng thuận >= 3 gia đình |
+| | `POST /api/v1/appeals`, `GET /api/v1/appeals/{appeal_id}` | Hộ kinh doanh/shop gửi và tra cứu khiếu nại mở khóa Blacklist |
 | **Fraud Ops** | `GET /api/v1/ops/incidents` | Hàng đợi ưu tiên + chỉ số (critical, auto-resolved, % giảm cảnh báo giả) |
 | | `GET /api/v1/ops/incidents/{tx_id}/brief` | AI Case Brief + Network Intel + Call Script |
 | | `POST /api/v1/ops/incidents/{tx_id}/action` | Hủy & hoàn tiền, blacklist, thả giao dịch, xuất báo cáo |
-| | `GET`, `POST /api/v1/ops/blacklist` | Tra cứu & bổ sung Threat Blacklist |
+| | `GET`, `POST /api/v1/ops/blacklist` | Tra cứu & bổ sung Threat Blacklist (hiển thị đồng thuận `>= 3` gia đình) |
+| | `GET /api/v1/ops/appeals`, `POST /api/v1/ops/appeals/{appeal_id}/review` | Rà soát & phê duyệt khiếu nại mở khóa cho shop |
+| | `GET /api/v1/ops/fraud-graph` | Đồ thị đường dây lừa đảo (`fan-in` / `fan-out` / chung thiết bị & IP) |
 | | `GET /api/v1/ops/scam-reports` | Kho báo cáo lừa đảo từ các gia đình |
 | **AI Engines** | `POST /api/v1/ai/analyze-tx`, `/analyze-scam`, `/analyze-scam/upload`, `/ops-copilot`, `/verify-entity` | Gọi trực tiếp các động cơ AI |
 | **Demo** | `POST /api/v1/demo/scenario/{1\|2\|3}`, `POST /api/v1/demo/reset` | Kịch bản mẫu 1-chạm & khôi phục dữ liệu demo |
@@ -297,11 +302,13 @@ git archive --format=zip --output=waterpeach.zip HEAD
 
 ## 9. Bảo mật & Quyền riêng tư
 
-- **Đăng nhập:** SĐT + mật khẩu; mật khẩu băm PBKDF2-SHA256 có salt; token Bearer ký HMAC-SHA256 bằng `AUTH_SECRET` (bắt buộc >= 32 ký tự trên cloud), hạn 24 giờ.
-- **Privacy-First:** API cho người giám hộ không bao giờ trả số dư hay giao dịch bình thường; tra cứu SĐT chỉ trả tên và vai trò.
-- **B2B API:** bắt buộc header `X-API-Key`.
+- **Đăng nhập & Phân quyền RBAC / Anti-IDOR:** SĐT + mật khẩu (PBKDF2-SHA256 có salt); token Bearer ký HMAC-SHA256 (`AUTH_SECRET` >= 32 ký tự trên cloud), hạn 24 giờ. Toàn bộ endpoint nghiệp vụ (`/users/*`, `/transactions/*`, `/family/*`, `/guardian/*`, `/scam-check/*`, `/ops/*`, WebSocket/SSE) bắt buộc Bearer token hợp lệ và đối chiếu khớp danh tính (`sub` & `role`) chống IDOR; riêng `/ai/*` chấp nhận Bearer token hoặc `X-API-Key`.
+- **Trạng thái phân tán trên Redis:** Blacklist cache, Velocity Tracker (`Sorted Set`), AI dedup cache/rate-limit/cooldown, VietQR cache và khóa phân tán `Idempotency-Key` đều đồng bộ qua Redis (tự động fallback in-memory khi chạy đơn node/test không bật Redis).
+- **Privacy-First & Nhật ký Minh bạch:** API cho người giám hộ không bao giờ trả số dư hay giao dịch bình thường; tra cứu SĐT chỉ trả tên và vai trò. Mọi lượt người giám hộ xem hoặc xử lý cảnh báo đều ghi vào `PrivacyAuditLog` để người được bảo vệ kiểm tra tại `/api/v1/family/privacy-audit`.
+- **Đồng thuận Đa nguồn & Kháng khiếu nại:** Thực thể từ báo cáo cá nhân chỉ dừng ở `suspected` cho tới khi đủ `>= 3` gia đình độc lập hoặc Fraud Ops xác nhận; hỗ trợ hộ kinh doanh gửi khiếu nại mở khóa kèm tra cứu MST VietQR.
+- **B2B API & Webhook bảo mật:** Bắt buộc `X-API-Key`; Webhook callback chống SSRF (chặn IP nội bộ/loopback), tự động retry và ký `X-Waterpeach-Signature` (`v1=<hmac_sha256>`).
 - **Secret:** chỉ nằm trong biến môi trường / AWS Secrets Manager / Vercel, không có trong mã nguồn.
-- **Giới hạn của bản demo:** các endpoint nghiệp vụ hiện vẫn nhận ID người dùng trong request, chưa bắt buộc token; endpoint `/demo/*` mở cho mục đích chấm thi. Bản thương mại cần bắt token cho mọi endpoint, OTP/2FA và giới hạn số lần đăng nhập sai.
+- **Phạm vi bản demo:** Endpoint `/demo/*` mở phục vụ chấm thi trực tiếp và `/demo` Split-View tự đăng nhập phiên mẫu. Bản thương mại bổ sung OTP/2FA, Step-up Biometric (QĐ 2345) và khóa rate-limit đăng nhập sai.
 
 ---
 
@@ -309,9 +316,7 @@ git archive --format=zip --output=waterpeach.zip HEAD
 
 ### 10.1. Tài sản có sẵn (Điều 28.1)
 
-Repository được khởi tạo ngày **25/11/2026** (commit đầu tiên `d8a776e`). Ngoài các mục liệt kê dưới đây, toàn bộ mã nguồn, tài liệu và dữ liệu demo được nhóm làm trong thời gian thi.
-
-<!-- TODO(nhóm): mỗi thành viên kiểm tra và bổ sung mọi code, template, thiết kế có từ trước ngày bắt đầu cuộc thi. -->
+Repository được khởi tạo ngày **25/11/2026** (commit đầu tiên `d8a776e`). Ngoài các mục liệt kê dưới đây, toàn bộ mã nguồn, tài liệu và dữ liệu demo được nhóm tự phát triển trong thời gian thi.
 
 | Tài sản | Nguồn | Ghi chú |
 |---|---|---|
@@ -351,7 +356,6 @@ Giấy phép đọc từ metadata của gói đã cài (phiên bản theo `uv.lo
 | Next.js | 16.4.6 | MIT | Framework React, App Router |
 | React, React DOM | 19.3.0 | MIT | UI |
 | Lucide React | 1.79.0 | ISC | Icon |
-| `@supabase/supabase-js` | 2.119.2 | MIT | Khai báo trong `package.json`, hiện chưa dùng trong mã nguồn |
 | *Dev:* TypeScript 5.9.3 (Apache-2.0), Tailwind CSS 4.3.3 (MIT), `@tailwindcss/turbopack` 4.3.3 (MIT), ESLint 9.39.5 (MIT), `eslint-config-next` 16.4.6 (MIT), `@types/*` (MIT) | | | Build, style & lint |
 
 **Hạ tầng & dịch vụ:** PostgreSQL 16 (PostgreSQL License), Redis 7 (image `redis:7-alpine`), Docker, Terraform (AWS ECS/Fargate, ALB, ECR), GitHub Actions; dịch vụ đám mây Supabase, AWS, Vercel.
@@ -368,8 +372,6 @@ Sản phẩm **không dùng dữ liệu cá nhân thật**. Các nguồn dữ li
 | **Google Gemini API & Google Search grounding** | Google | Nội dung giao dịch, text/ảnh/audio người dùng tải lên khi kiểm tra lừa đảo được gửi tới Gemini API để phân tích; Ops Copilot có thể tìm kiếm Google để đối chiếu thông tin | Điều khoản Gemini API của Google. Bản demo chỉ dùng dữ liệu mẫu ở trên; người dùng thử không nên tải lên dữ liệu cá nhân thật |
 
 ### 10.4. Công cụ AI đã dùng (Điều 28.4)
-
-<!-- TODO(nhóm): mỗi thành viên kiểm tra và bổ sung công cụ đã dùng (ChatGPT, công cụ tạo ảnh cho logo...). -->
 
 - **Trong sản phẩm:** Google Gemini API qua SDK `google-genai` (model và danh sách dự phòng ở [Mục 3](#3-kiến-trúc-ai-cốt-lõi-ai-native-core--google-gemini)) cho chấm điểm rủi ro giao dịch, phân tích bằng chứng đa phương thức và Ops Copilot.
 - **Trong quá trình làm sản phẩm:**

@@ -48,6 +48,16 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     B2B_API_KEY: str = DEV_B2B_API_KEY
+    B2B_WEBHOOK_SECRET: str = ""
+    B2B_WEBHOOK_DEFAULT_URL: str = ""
+    B2B_WEBHOOK_TIMEOUT_SECONDS: float = 4.0
+    B2B_WEBHOOK_MAX_RETRIES: int = 3
+    B2B_WEBHOOK_ALLOW_PRIVATE_URLS: bool = False
+    BLACKLIST_CONSENSUS_FAMILIES: int = 3
+    FCM_PROJECT_ID: str = ""
+    FCM_ACCESS_TOKEN: str = ""
+    FCM_ENDPOINT_OVERRIDE: str = ""
+    FCM_TIMEOUT_SECONDS: float = 4.0
 
     # Lightweight demo auth (phone + password, HMAC-signed bearer token)
     AUTH_SECRET: str = DEV_AUTH_SECRET

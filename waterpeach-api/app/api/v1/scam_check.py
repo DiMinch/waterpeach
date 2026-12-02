@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, UploadFile
 
 from app.api.deps import DbSession
+from app.core.auth import TokenClaims, assert_actor_matches
 from app.core.config import get_settings
 from app.core.errors import bad_request
 from app.schemas.ops import ScamCheckResponse
@@ -13,6 +14,7 @@ router = APIRouter(prefix="/scam-check", tags=["Scam Check"])
 
 @router.post("/analyze", response_model=ScamCheckResponse)
 async def analyze(
+    claims: TokenClaims,
     db: DbSession,
     submitted_by: Annotated[str, Form(max_length=32)],
     raw_text: Annotated[str | None, Form(max_length=4000)] = None,
@@ -20,6 +22,7 @@ async def analyze(
     file: Annotated[UploadFile | None, File()] = None,
 ) -> ScamCheckResponse:
     """Analyze a screenshot / text, store the report and feed the Threat Blacklist."""
+    assert_actor_matches(claims, submitted_by)
     file_bytes: bytes | None = None
     if file is not None:
         limit = get_settings().AI_MAX_UPLOAD_BYTES

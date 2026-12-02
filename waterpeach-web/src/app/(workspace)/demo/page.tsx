@@ -1,14 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
-import { Play, RotateCcw, Code2, SplitSquareHorizontal, ShieldCheck } from "lucide-react";
+import { Play, RotateCcw, Code2, SplitSquareHorizontal, ShieldCheck, RefreshCw } from "lucide-react";
 import { Workspace } from "@/app/(workspace)/workspace";
 import { request } from "@/lib/api-client";
 import type {
   DemoResetResponse,
   DemoScenarioResponse,
   RiskEvaluateResponse,
+  WebhookDeliveryListResponse,
+  WebhookDeliveryOut,
 } from "@/types/api";
 
 export default function DemoSplitViewPage() {
@@ -26,9 +28,51 @@ export default function DemoSplitViewPage() {
   const [transferNote, setTransferNote] = useState(
     "Nop tien tam giu xac minh ho so",
   );
+  const [webhookUrl, setWebhookUrl] = useState("");
   const [inActiveCall, setInActiveCall] = useState(true);
   const [b2bResult, setB2bResult] = useState<RiskEvaluateResponse | null>(null);
   const [b2bError, setB2bError] = useState("");
+  const [deliveries, setDeliveries] = useState<WebhookDeliveryOut[]>([]);
+  const [deliveriesBusy, setDeliveriesBusy] = useState(false);
+
+  const loadWebhookDeliveries = useCallback(async () => {
+    setDeliveriesBusy(true);
+    try {
+      const res = await request<WebhookDeliveryListResponse>(
+        "/risk/webhooks/deliveries?limit=10",
+        {
+          skipAuth: true,
+          headers: { "X-API-Key": apiKey.trim() },
+        },
+      );
+      setDeliveries(res.deliveries);
+    } catch {
+      // Keep existing deliveries list if B2B key is invalid or API offline.
+    } finally {
+      setDeliveriesBusy(false);
+    }
+  }, [apiKey]);
+
+  async function retryWebhook(deliveryId: string) {
+    setDeliveriesBusy(true);
+    try {
+      await request<WebhookDeliveryOut>(
+        `/risk/webhooks/deliveries/${encodeURIComponent(deliveryId)}/retry`,
+        {
+          method: "POST",
+          skipAuth: true,
+          headers: { "X-API-Key": apiKey.trim() },
+        },
+      );
+      await loadWebhookDeliveries();
+    } catch (error) {
+      setB2bError(
+        error instanceof Error ? error.message : "Không thể gửi lại webhook.",
+      );
+    } finally {
+      setDeliveriesBusy(false);
+    }
+  }
 
   async function triggerScenario(id: 1 | 2 | 3) {
     setBusy(true);
@@ -75,6 +119,7 @@ export default function DemoSplitViewPage() {
     try {
       const res = await request<RiskEvaluateResponse>("/risk/evaluate", {
         method: "POST",
+        skipAuth: true,
         headers: {
           "Content-Type": "application/json",
           "X-API-Key": apiKey.trim(),
@@ -89,9 +134,11 @@ export default function DemoSplitViewPage() {
           transfer_note: transferNote,
           in_active_call: inActiveCall,
           is_copy_pasted_account: true,
+          ...(webhookUrl.trim() ? { webhook_url: webhookUrl.trim() } : {}),
         }),
       });
       setB2bResult(res);
+      void loadWebhookDeliveries();
     } catch (error) {
       setB2bResult(null);
       setB2bError(
@@ -128,7 +175,10 @@ export default function DemoSplitViewPage() {
           <button
             type="button"
             className={viewMode === "b2b" ? "active" : ""}
-            onClick={() => setViewMode("b2b")}
+            onClick={() => {
+              setViewMode("b2b");
+              void loadWebhookDeliveries();
+            }}
           >
             <Code2 size={15} /> B2B SDK Playground
           </button>
@@ -177,7 +227,7 @@ export default function DemoSplitViewPage() {
               <b>Bác Minh (Người được bảo vệ)</b>
               <small>Mobile Banking SDK</small>
             </div>
-            <Workspace key="split-victim" role="victim" />
+            <Workspace key="split-victim" role="victim" demoAutoAuth />
           </div>
           <div className="split-pane">
             <div className="split-label">
@@ -185,7 +235,7 @@ export default function DemoSplitViewPage() {
               <b>Anh Nam (Người giám hộ)</b>
               <small>Family Guardian Hub · Real-time</small>
             </div>
-            <Workspace key="split-guardian" role="guardian" />
+            <Workspace key="split-guardian" role="guardian" demoAutoAuth />
           </div>
         </div>
       ) : (
@@ -259,6 +309,15 @@ export default function DemoSplitViewPage() {
                   onChange={(e) => setTransferNote(e.target.value)}
                 />
               </label>
+              <label>
+                Webhook Callback URL (tùy chọn)
+                <input
+                  type="url"
+                  placeholder="https://partner-bank.example/webhooks/waterpeach"
+                  value={webhookUrl}
+                  onChange={(e) => setWebhookUrl(e.target.value)}
+                />
+              </label>
               <label className="remember-option">
                 <input
                   type="checkbox"
@@ -280,6 +339,59 @@ export default function DemoSplitViewPage() {
                 ? JSON.stringify(b2bResult, null, 2)
                 : "// Nhấn nút gửi để xem kết quả AI Risk Engine & Social Circuit Breaker."}
             </pre>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "1rem" }}>
+              <h3 style={{ margin: 0 }}>B2B Webhook Delivery Log</h3>
+              <button
+                type="button"
+                className="secondary-btn"
+                disabled={deliveriesBusy}
+                onClick={() => void loadWebhookDeliveries()}
+              >
+                <RefreshCw size={14} /> Làm mới
+              </button>
+            </div>
+            {deliveries.length === 0 ? (
+              <p style={{ fontSize: "0.875rem", opacity: 0.75, marginTop: "0.5rem" }}>
+                Chưa có webhook callback nào. Nhập Webhook URL ở trên rồi quyết định giao dịch để xem nhật ký ký HMAC-SHA256.
+              </p>
+            ) : (
+              <ul style={{ listStyle: "none", padding: 0, marginTop: "0.5rem", display: "grid", gap: "0.5rem" }}>
+                {deliveries.map((d) => (
+                  <li
+                    key={d.delivery_id}
+                    style={{
+                      border: "1px solid rgba(0,0,0,0.1)",
+                      borderRadius: "8px",
+                      padding: "0.65rem",
+                      fontSize: "0.82rem",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
+                      <strong>
+                        {d.event} · {d.status.toUpperCase()} ({d.attempts} lần)
+                      </strong>
+                      {d.status !== "delivered" && (
+                        <button
+                          type="button"
+                          disabled={deliveriesBusy}
+                          onClick={() => void retryWebhook(d.delivery_id)}
+                        >
+                          Gửi lại
+                        </button>
+                      )}
+                    </div>
+                    <div>
+                      TX: <code>{d.tx_id}</code> → <code>{d.target_url}</code>
+                    </div>
+                    <div style={{ opacity: 0.75 }}>
+                      Signature: <code>{d.signature.slice(0, 24)}…</code>
+                      {d.http_status ? ` · HTTP ${d.http_status}` : ""}
+                      {d.last_error ? ` · ${d.last_error}` : ""}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </section>
       )}

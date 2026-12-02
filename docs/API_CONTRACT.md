@@ -14,7 +14,7 @@ Tài liệu đặc tả giao thức giao tiếp giữa **Frontend (`waterpeach-w
 ### 1.1. Headers
 - `Content-Type: application/json` (trừ endpoint upload ảnh sử dụng `multipart/form-data`; giới hạn body JSON tối đa `256 KB`, vượt quá trả `413 PAYLOAD_TOO_LARGE`)
 - `X-API-Key: <B2B_API_KEY>` (bắt buộc cho nhóm endpoint B2B Partner `/api/v1/risk/*`)
-- `Authorization: Bearer <access_token>` (bắt buộc cho `GET /api/v1/auth/me`; các endpoint khác vẫn nhận `victim_id` / `guardian_id` trong request như trước, token là tùy chọn)
+- `Authorization: Bearer <access_token>` (bắt buộc cho toàn bộ các endpoint nghiệp vụ người dùng `/users/*`, `/transactions/*`, `/family/*`, `/guardian/*`, `/scam-check/*`, `/ops/*`, WebSocket/SSE và `/auth/me`, kèm kiểm tra khớp `sub` & `role` chống IDOR; `/ai/*` chấp nhận Bearer token hoặc `X-API-Key`)
 - `Idempotency-Key: <uuid>` (tùy chọn trên `POST /transactions/transfer` và `POST /risk/evaluate`, dài 1–128 ký tự: gửi lặp lại cùng payload sẽ replay kết quả kèm header `X-Idempotency-Replayed: true`, không trừ tiền lại; dùng lại key cho payload khác trả `409 IDEMPOTENCY_KEY_REUSED`).
 - **Rate Limiting & Anti-DDoS:** Mọi API `/api/v1/*` đính kèm `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`; vượt ngưỡng trả `429 RATE_LIMITED` kèm `Retry-After` (chuyển tiền: 10 req/phút, auth: 15 req/phút, AI: 30 req/phút, chung: 180 req/phút).
 
@@ -78,10 +78,11 @@ Endpoint chuẩn B2B cho phép Core Banking / Ví điện tử gửi payload gia
   "device_id": "dev_iphone_minh",
   "timestamp": "2026-11-25T14:30:00+07:00",
   "in_active_call": false,
-  "is_copy_pasted_account": false
+  "is_copy_pasted_account": false,
+  "webhook_url": "https://partner-bank.example/webhooks/waterpeach"
 }
 ```
-*(`in_active_call`, `is_copy_pasted_account`: telemetry tùy chọn, mặc định `false`. `sender_id` phải là tài khoản `victim` đã có trong hệ thống.)*
+*(`in_active_call`, `is_copy_pasted_account`: telemetry tùy chọn, mặc định `false`. `webhook_url` tùy chọn: URL HTTPS nhận callback khi trạng thái `cooling_off` đổi sang `blocked`/`released`/`hold_extended`, có kiểm tra chống SSRF. `sender_id` phải là tài khoản `victim` đã có trong hệ thống.)*
 - **Response `200 OK`:**
 ```json
 {
@@ -99,10 +100,21 @@ Endpoint chuẩn B2B cho phép Core Banking / Ví điện tử gửi payload gia
     "detected_signals": ["FIRST_TIME_PAYEE", "ENTITY_CONTEXT_MISMATCH"],
     "used_fallback": false
   },
-  "guardian_notified": true
+  "guardian_notified": true,
+  "webhook_registered": true
 }
 ```
-- **Lỗi:** `401` thiếu/sai `X-API-Key`; `400 INSUFFICIENT_BALANCE`; `403 ROLE_NOT_ALLOWED`; `404 USER_NOT_FOUND`.
+- **Lỗi:** `401` thiếu/sai `X-API-Key`; `400 INVALID_WEBHOOK_URL`; `400 INSUFFICIENT_BALANCE`; `403 ROLE_NOT_ALLOWED`; `404 USER_NOT_FOUND`.
+
+### `GET /api/v1/risk/webhooks/deliveries`
+Tra cứu lịch sử gửi B2B Webhook callback (`X-API-Key`), lọc tùy chọn theo `tx_id`, `partner_tx_ref`, `limit`.
+- **Headers Webhook gửi đi:** `X-Waterpeach-Event`, `X-Waterpeach-Delivery-Id`, `X-Waterpeach-Timestamp`, `X-Waterpeach-Signature: v1=<hmac_sha256_hex(secret, "{timestamp}.{body}")>`.
+
+### `POST /api/v1/risk/webhooks/deliveries/{delivery_id}/retry`
+Gửi lại một bản ghi webhook callback (`X-API-Key`).
+
+### `POST /api/v1/risk/webhooks/verify-signature`
+Helper đối chiếu chữ ký `X-Waterpeach-Signature` HMAC-SHA256 (`{ "payload": "...", "timestamp": 1733150000, "signature": "v1=..." }` → `{ "valid": true }`).
 
 ---
 
@@ -394,6 +406,17 @@ Người giám hộ thực hiện quyết định 1-chạm:
 Lấy Bảng tin An toàn Gia đình gồm các báo cáo lừa đảo đã được chia sẻ cho cả nhà (cùng báo cáo riêng của chính người xem).
 - **Response `200 OK`:** `{ "items": [{ "report_id", "submitted_by", "submitted_by_name", "verdict", "risk_score", "scam_category", "summary", "advice_for_family", "tactics_detected", "created_at" }] }`. Vai trò `fraud_ops` → `403`.
 
+### `GET /api/v1/family/privacy-audit?victim_id={user_id}&limit=50`
+Nhật ký minh bạch quyền riêng tư (**Privacy-First Alert Access Audit Trail**) dành riêng cho người được bảo vệ (`victim`), cho biết chính xác người giám hộ nào đã xem cảnh báo nào hoặc thực hiện quyết định nào và vào lúc nào (`viewed_alerts_feed`, `viewed_tx_detail`, `decided_flag_scam`, `decided_approve_safe`, `decided_hold_verify`), cùng trường dữ liệu tối giản đã hiển thị. Lượt xem được chống nhiễu (dedup 60 giây). Vai trò `guardian` hoặc người khác → `403`.
+- **Response `200 OK`:** `{ "victim_id", "privacy_commitment", "entries": [{ "audit_id", "guardian_id", "guardian_name", "relationship", "tx_id", "recipient_name", "amount", "tx_status", "action", "action_label", "fields_exposed", "created_at" }] }`.
+
+### Web Push (FCM HTTP v1) cho Người giám hộ (`/api/v1/notifications/push/*`)
+Cho phép người giám hộ nhận thông báo đẩy ngoài ứng dụng ngay khi phát sinh `TX_COOLING_OFF_TRIGGERED` (kể cả khi không mở app giữ WebSocket). Payload tuân thủ **Privacy-First** (không bao giờ chứa `balance`).
+- `POST /api/v1/notifications/push/subscribe`: Body `{ "fcm_token", "platform": "web" | "android" | "ios", "device_label" }` → `201 PushSubscriptionOut`.
+- `GET /api/v1/notifications/push/subscriptions`: Trả về `{ "subscriptions": PushSubscriptionOut[] }` của người dùng hiện tại.
+- `DELETE /api/v1/notifications/push/subscribe?fcm_token=...`: Hủy đăng ký token → `{ "removed": bool, "fcm_token": string }`.
+- Khi cấu hình `FCM_PROJECT_ID` + `FCM_ACCESS_TOKEN` (hoặc `FCM_ENDPOINT_OVERRIDE`), backend gửi qua FCM HTTP v1; token `404`/`UNREGISTERED` tự động bị vô hiệu hóa (`active = false`). Khi chưa cấu hình FCM cloud, hệ thống chạy chế độ mô phỏng cục bộ an toàn không chặn luồng chuyển tiền.
+
 ---
 
 ## 6. Multimodal Scam Check & Threat Intelligence
@@ -436,8 +459,14 @@ Phân tích ảnh chụp màn hình tin nhắn Zalo/SMS, công văn giả, hoặ
   "created_at": "2026-11-25T14:35:00+07:00"
 }
 ```
-- Verdict khác `SAFE`: mọi thực thể trích xuất được đưa vào `threat_blacklist` ở trạng thái `suspected` (đã có thì tăng `report_count`). `share_to_family = true` phát sự kiện `FAMILY_SCAM_ALERT_SHARED`.
+- Verdict khác `SAFE`: mọi thực thể trích xuất được đưa vào `threat_blacklist` ở trạng thái `suspected` và ghi nhận `distinct_family_count` theo gia đình gốc độc lập (các thành viên cùng Vòng tròn tin cậy chỉ tính 1 gia đình). Chỉ khi `distinct_family_count >= BLACKLIST_CONSENSUS_FAMILIES` (mặc định `3`) hoặc được Fraud Ops xác nhận (`verified_by_ops=true`), thực thể mới tự động nâng lên `confirmed_blacklisted`. `share_to_family = true` phát sự kiện `FAMILY_SCAM_ALERT_SHARED`.
 - **Lỗi:** `400 INVALID_SCAM_INPUT` (không có text lẫn file, file sai định dạng), `400 FILE_TOO_LARGE` (> 5 MB). Ảnh chưa được lưu lên storage nên chưa có `image_url`.
+
+### Khiếu nại mở khóa Blacklist cho Hộ kinh doanh / Shop (`/api/v1/appeals`)
+- `POST /api/v1/appeals`: Cho phép hộ kinh doanh / shop bị báo nhầm gửi yêu cầu rà soát gỡ khỏi `threat_blacklist`.
+  - Body: `{ "entity_type": "bank_account" | "phone" | "url", "entity_value", "merchant_name", "tax_code"?, "contact_phone", "reason", "evidence_note"? }` → `201 BlacklistAppealOut` (`status = "pending"`). Nếu có `tax_code`, backend đối chiếu tự động qua VietQR Tax API và đính kèm `tax_verification`. Phát sự kiện realtime `OPS_APPEAL_SUBMITTED`.
+  - **Lỗi:** `404 BLACKLIST_ENTRY_NOT_FOUND` nếu thực thể không nằm trong danh sách đen.
+- `GET /api/v1/appeals/{appeal_id}`: Tra cứu trạng thái xử lý khiếu nại → `200 BlacklistAppealOut`.
 
 ---
 
@@ -518,8 +547,18 @@ Thực hiện hành động 1-chạm (1-Click Containment Actions).
 
 ### `GET /api/v1/ops/blacklist` & `POST /api/v1/ops/blacklist`
 Tra cứu và bổ sung thủ công thực thể vào Threat Blacklist (`bank_account`, `phone`, `url`).
-- **GET** query tùy chọn: `entity_type`, `status` (`suspected` | `confirmed_blacklisted`), `q` (tìm theo giá trị). Response `{ "entries": BlacklistEntry[] }`, `BlacklistEntry = { id, entity_type, entity_value, report_count, scam_pattern, status, created_at, updated_at }`.
+- **GET** query tùy chọn: `entity_type`, `status` (`suspected` | `confirmed_blacklisted`), `q` (tìm theo giá trị). Response `{ "entries": BlacklistEntry[] }`, `BlacklistEntry = { id, entity_type, entity_value, report_count, distinct_family_count, consensus_threshold, scam_pattern, status, created_at, updated_at }`.
 - **POST** body `{ "entity_type", "entity_value", "scam_pattern"?, "status"? = "confirmed_blacklisted" }` → `201 BlacklistEntry`. Giá trị được chuẩn hóa (SĐT `+84` → `0`, STK chỉ giữ chữ số, URL chữ thường). Trạng thái chỉ tăng, không hạ.
+
+### `GET /api/v1/ops/appeals` & `POST /api/v1/ops/appeals/{appeal_id}/review`
+Quản lý và phê duyệt khiếu nại mở khóa từ hộ kinh doanh / shop:
+- **GET** query tùy chọn: `?status=pending|approved|rejected` → `{ "appeals": BlacklistAppealOut[] }`.
+- **POST `.../review`** body `{ "decision": "approve" | "reject", "review_notes"? }` → `200 BlacklistAppealOut`. Khi `approve`, hệ thống xóa thực thể khỏi `threat_blacklist` và xóa cache Redis tương ứng; khi `reject`, giữ nguyên trạng thái blacklist. Khiếu nại đã xử lý trước đó trả `409 APPEAL_ALREADY_REVIEWED`.
+
+### `GET /api/v1/ops/fraud-graph?window_hours=168`
+Phân tích đồ thị đường dây lừa đảo (**Mule-Ring Fraud Graph Analytics**) kết nối `transactions` + `threat_blacklist` qua 4 loại nút (`sender`, `recipient`, `device`, `ip`) và 3 loại cạnh (`TRANSFERRED_TO`, `USED_DEVICE`, `USED_IP`) để phát hiện sớm tài khoản nhận tiền rải rác từ nhiều nạn nhân hoặc cụm dùng chung thiết bị/IP trước cả khi có báo cáo (`FAN_IN_MULE`, `FAN_OUT_BURST`, `SHARED_DEVICE`, `SHARED_IP`).
+- **Response `200 OK`:** `{ "window_hours", "nodes": FraudGraphNode[], "edges": FraudGraphEdge[], "suspect_rings": FraudGraphRing[], "summary": { "total_nodes", "total_edges", "suspect_rings_count", "fan_in_accounts_count", "shared_infra_clusters_count" } }`.
+- Đồng thời khi chấm điểm giao dịch thời gian thực (`POST /api/v1/transactions/transfer` hoặc `POST /api/v1/risk/evaluate`), engine đồ thị tự động cộng điểm rủi ro và gắn tín hiệu `GRAPH_FAN_IN_MULE_SUSPECTED`, `GRAPH_FAN_OUT_BURST`, `GRAPH_SHARED_INFRA_RING`, `GRAPH_BLACKLIST_HOP_LINK`.
 
 ### `GET /api/v1/ops/scam-reports`
 Lấy danh sách báo cáo kiểm tra lừa đảo đa phương thức (`scam_reports`) trên toàn hệ thống cho đội ngũ Fraud Ops (mới nhất trước, tối đa 50 báo cáo).
@@ -698,6 +737,7 @@ Danh sách `event` chuẩn:
 - `GUARDIAN_DECISION_MADE`
 - `OPS_INCIDENT_ESCALATED`
 - `OPS_CONTAINMENT_EXECUTED`
+- `OPS_APPEAL_SUBMITTED`
 - `FAMILY_SCAM_ALERT_SHARED`
 - `FAMILY_LINK_UPDATED`
 - `DEMO_DATA_RESET`

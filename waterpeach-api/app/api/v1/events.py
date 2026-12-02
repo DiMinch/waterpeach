@@ -1,9 +1,11 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Header, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 
+from app.core.auth import decode_stream_claims, extract_bearer_token
+from app.core.errors import AppError
 from app.schemas.common import UserRole
 from app.services.realtime import Subscription, get_event_bus
 
@@ -13,11 +15,25 @@ SSE_KEEPALIVE_SECONDS = 15.0
 
 
 @router.websocket("/ws/events")
-async def ws_events(websocket: WebSocket, role: UserRole | None = None) -> None:
-    """Realtime envelope stream; ``?role=`` keeps only events targeting that role."""
+async def ws_events(
+    websocket: WebSocket,
+    role: UserRole | None = None,
+    token: str | None = None,
+) -> None:
+    """Realtime envelope stream; requires a valid token matching ``?role=``."""
+    raw_token = token or extract_bearer_token(websocket.headers.get("authorization"))
+    try:
+        _, effective_role = decode_stream_claims(raw_token, role)
+    except AppError as exc:
+        await websocket.close(
+            code=4401 if exc.status_code == 401 else 4403,
+            reason=exc.detail[:120],
+        )
+        return
+
     await websocket.accept()
     bus = get_event_bus()
-    sub = bus.subscribe(role)
+    sub = bus.subscribe(effective_role)
 
     async def pump() -> None:
         while True:
@@ -56,9 +72,16 @@ async def sse_stream(request: Request, sub: Subscription) -> AsyncIterator[str]:
 
 
 @router.get("/events/stream")
-async def sse_events(request: Request, role: UserRole | None = None) -> StreamingResponse:
+async def sse_events(
+    request: Request,
+    role: UserRole | None = None,
+    token: str | None = Query(default=None),
+    authorization: str | None = Header(default=None),
+) -> StreamingResponse:
     """Server-Sent Events fallback with the same envelope as the WebSocket."""
-    sub = get_event_bus().subscribe(role)
+    raw_token = extract_bearer_token(authorization) or token
+    _, effective_role = decode_stream_claims(raw_token, role)
+    sub = get_event_bus().subscribe(effective_role)
     return StreamingResponse(
         sse_stream(request, sub),
         media_type="text/event-stream",

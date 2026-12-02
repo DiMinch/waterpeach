@@ -25,6 +25,20 @@ def clear_idempotency_cache() -> None:
     _MEMORY_STORE.clear()
 
 
+async def clear_idempotency_cache_async() -> None:
+    """Clear both in-memory and Redis idempotency keys & distributed locks."""
+    clear_idempotency_cache()
+    client = get_redis()
+    if client is not None and hasattr(client, "scan_iter"):
+        try:
+            for pattern in ("wp:idem:*", "wp:idem_lock:*"):
+                keys = [key async for key in client.scan_iter(match=pattern)]
+                if keys:
+                    await client.delete(*keys)
+        except Exception as exc:
+            logger.warning("Redis idempotency clear failed: %s", exc)
+
+
 def _fingerprint(payload: dict[str, Any]) -> str:
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -96,7 +110,10 @@ async def execute_idempotent(
         )
 
     composite = _storage_key(scope, clean_key)
+    lock_key = f"wp:idem_lock:{scope}:{clean_key}"
     req_hash = _fingerprint(payload)
+    redis_client = get_redis()
+    redis_locked = False
 
     async with _LOCK:
         existing = await _load_record(composite)
@@ -113,6 +130,19 @@ async def execute_idempotent(
                 "IDEMPOTENCY_IN_PROGRESS",
                 "Giao dịch đang được xử lý, vui lòng không gửi lặp lại.",
             )
+        if redis_client is not None and hasattr(redis_client, "set"):
+            try:
+                acquired = await redis_client.set(lock_key, "1", ex=30, nx=True)
+                if not acquired:
+                    raise conflict(
+                        "IDEMPOTENCY_IN_PROGRESS",
+                        "Giao dịch đang được xử lý, vui lòng không gửi lặp lại.",
+                    )
+                redis_locked = True
+            except Exception as exc:
+                if getattr(exc, "error_code", None) == "IDEMPOTENCY_IN_PROGRESS":
+                    raise
+                logger.warning("Redis idempotency lock fallback to memory: %s", exc)
         _INFLIGHT.add(composite)
 
     try:
@@ -122,3 +152,8 @@ async def execute_idempotent(
     finally:
         async with _LOCK:
             _INFLIGHT.discard(composite)
+        if redis_locked and redis_client is not None and hasattr(redis_client, "delete"):
+            try:
+                await redis_client.delete(lock_key)
+            except Exception as exc:
+                logger.warning("Redis idempotency lock release failed: %s", exc)
