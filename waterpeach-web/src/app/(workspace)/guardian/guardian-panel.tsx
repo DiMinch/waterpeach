@@ -1257,7 +1257,7 @@ export function GuardianPanel({
         onCancel={() => setLogoutConfirmOpen(false)}
         onConfirm={() => {
           logout();
-          router.replace("/login");
+          window.location.replace("/login");
         }}
       />
     </div>

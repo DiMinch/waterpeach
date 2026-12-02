@@ -2696,7 +2696,7 @@ export function FraudOpsWorkspace({
         onConfirm={() => {
           setLogoutConfirmOpen(false);
           logout();
-          router.replace("/login");
+          window.location.replace("/login");
         }}
       />
       {/* Hộp thoại xác nhận hành động chặn giao dịch. */}

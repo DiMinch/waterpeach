@@ -684,7 +684,7 @@ export function VictimPanel(p: VictimProps) {
         onCancel={() => setLogoutConfirmOpen(false)}
         onConfirm={() => {
           p.logout();
-          router.replace("/login");
+          window.location.replace("/login");
         }}
       />
     </div>

@@ -38,8 +38,16 @@ export function clearAuthSession(): void {
   if (typeof window === "undefined") return;
 
   for (const key of AUTH_STORAGE_KEYS) {
-    window.sessionStorage.removeItem(key);
-    window.localStorage.removeItem(key);
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch {
+      // Storage can be unavailable in restricted browser contexts.
+    }
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // Continue clearing the other auth keys and finish the logout redirect.
+    }
   }
 }
 
