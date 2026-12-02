@@ -12,7 +12,7 @@
       "bank_name": "MoMo / Vietcombank",
       "balance": 85000000,
       "age_group": "55_plus_senior",
-      "avatar": "/avatars/minh.png",
+      "avatar": "/waterpeach_logo.png",
       "protection_threshold": 5000000,
       "sensitive_hours_enabled": true
     },
@@ -23,7 +23,7 @@
       "phone": "0987001122",
       "password": "waterpeach-demo",
       "age_group": "26_55_adult",
-      "avatar": "/avatars/nam.png"
+      "avatar": "/waterpeach_logo.png"
     },
     {
       "id": "usr_linh_03",
@@ -32,7 +32,7 @@
       "phone": "0909888777",
       "password": "waterpeach-demo",
       "age_group": "26_55_adult",
-      "avatar": "/avatars/linh.png"
+      "avatar": "/waterpeach_logo.png"
     },
     {
       "id": "usr_hanh_04",
@@ -44,7 +44,7 @@
       "bank_name": "MoMo / Agribank",
       "balance": 42000000,
       "age_group": "55_plus_senior",
-      "avatar": "/avatars/hanh.png",
+      "avatar": "/waterpeach_logo.png",
       "protection_threshold": 3000000,
       "sensitive_hours_enabled": true
     },
@@ -55,7 +55,7 @@
       "phone": "0977445566",
       "password": "waterpeach-demo",
       "age_group": "26_55_adult",
-      "avatar": "/avatars/tuan.png"
+      "avatar": "/waterpeach_logo.png"
     },
     {
       "id": "usr_bay_06",
@@ -67,7 +67,7 @@
       "bank_name": "MoMo / BIDV",
       "balance": 120000000,
       "age_group": "55_plus_senior",
-      "avatar": "/avatars/bay.png",
+      "avatar": "/waterpeach_logo.png",
       "protection_threshold": 10000000,
       "sensitive_hours_enabled": false
     },
@@ -78,7 +78,7 @@
       "phone": "0944556677",
       "password": "waterpeach-demo",
       "age_group": "26_55_adult",
-      "avatar": "/avatars/thu.png"
+      "avatar": "/waterpeach_logo.png"
     },
     {
       "id": "usr_sau_08",
@@ -90,7 +90,7 @@
       "bank_name": "MoMo / Sacombank",
       "balance": 56000000,
       "age_group": "55_plus_senior",
-      "avatar": "/avatars/sau.png",
+      "avatar": "/waterpeach_logo.png",
       "protection_threshold": 4000000,
       "sensitive_hours_enabled": true
     },
@@ -101,7 +101,7 @@
       "phone": "0983667788",
       "password": "waterpeach-demo",
       "age_group": "26_55_adult",
-      "avatar": "/avatars/phong.png"
+      "avatar": "/waterpeach_logo.png"
     },
     {
       "id": "usr_tam_10",
@@ -113,7 +113,7 @@
       "bank_name": "MoMo / VietinBank",
       "balance": 73000000,
       "age_group": "55_plus_senior",
-      "avatar": "/avatars/tam.png",
+      "avatar": "/waterpeach_logo.png",
       "protection_threshold": 8000000,
       "sensitive_hours_enabled": true
     },
@@ -124,7 +124,7 @@
       "phone": "0976112233",
       "password": "waterpeach-demo",
       "age_group": "26_55_adult",
-      "avatar": "/avatars/mai.png"
+      "avatar": "/waterpeach_logo.png"
     }
   ],
   "family_links": [

@@ -11,7 +11,7 @@
 | | Địa chỉ |
 |---|---|
 | **Web App (3 vai trò)** | https://waterpeach-web.vercel.app |
-| **API + Swagger UI** | <!-- TODO(nhóm): điền URL API production sau khi deploy AWS thành công --> `https://<api-domain>/docs` (chạy local: http://localhost:8000/docs) |
+| **API + Swagger UI** | https://wa-7aa3ad11549d4d17895e9e28bd5e61ce.ecs.us-east-1.on.aws/docs (health: https://wa-7aa3ad11549d4d17895e9e28bd5e61ce.ecs.us-east-1.on.aws/health/ready) |
 | **Split-View Demo & B2B SDK Playground** | https://waterpeach-web.vercel.app/demo (2 điện thoại Bác Minh + Anh Nam cạnh nhau, tab gọi B2B Risk API) |
 | **Hướng dẫn chạy local** | [Mục 8](#8-hướng-dẫn-cài-đặt--khởi-chạy) |
 
@@ -101,7 +101,7 @@ Trọng tâm thể hiện chủ đề *"Imagine the Future Workspace"*:
 Monorepo gồm **2 ứng dụng**: Frontend **Next.js** (`waterpeach-web`) và một máy chủ **FastAPI** (`waterpeach-api`) gộp **Core Backend** và **AI Engine**, dùng **PostgreSQL** (Supabase khi lên cloud, container Postgres khi chạy local) và **Redis** (tùy chọn).
 
 - **Lợi thế khi gộp BE + AI trên FastAPI:** Loại bỏ độ trễ network hop giữa tầng nghiệp vụ và tầng suy luận AI; đồng nhất kiểu dữ liệu **Pydantic** giữa B2B Risk API (`/api/v1/risk/evaluate`), SQLAlchemy Async ORM và Gemini Structured Outputs; giữ ranh giới module rõ ràng (`app/api`, `app/services`, `app/ai`) để sẵn sàng tách worker/scale độc lập khi cần.
-- **Triển khai production:** Web trên **Vercel**; API trên **AWS ECS/Fargate** sau Application Load Balancer, vùng `ap-southeast-1` (Terraform trong [`infra/`](infra/README.md), CI/CD bằng GitHub Actions + OIDC); database trên **Supabase**.
+- **Triển khai production:** Web trên **Vercel**; API trên **AWS ECS** (vùng `us-east-1`; hạ tầng và CI/CD bằng GitHub Actions + OIDC trong [`infra/`](infra/README.md)); database trên **Supabase**.
 
 ```mermaid
 flowchart LR
@@ -314,9 +314,9 @@ Repository được khởi tạo ngày **25/11/2026** (commit đầu tiên `d8a7
 | Tài sản | Nguồn | Ghi chú |
 |---|---|---|
 | Khung dự án Next.js (`waterpeach-web` khởi tạo bằng `create-next-app`) | Vercel / Next.js (MIT) | Cấu hình và trang mặc định ban đầu; đã được thay bằng giao diện của nhóm |
-| `waterpeach-web/src/app/favicon.ico` | <!-- TODO(nhóm): ghi nguồn favicon --> Có từ commit khởi tạo | |
+| `waterpeach-web/src/app/favicon.ico` | Tạo từ logo waterpeach của nhóm (thay favicon mặc định của Next.js) | |
 | Font **Quicksand** (5 file `.ttf` trong `waterpeach-web/src/app/fonts/`) | Andrew Paglinawan — *The Quicksand Project Authors*, SIL Open Font License 1.1 | Kèm giấy phép tại `waterpeach-web/src/app/fonts/OFL.txt` |
-| Logo `waterpeach-web/public/waterpeach_logo.png` | <!-- TODO(nhóm): ghi người thiết kế và có dùng công cụ AI tạo ảnh không --> Nhóm tự thiết kế | |
+| Logo `waterpeach-web/public/waterpeach_logo.png` | Nhóm tự thiết kế trong thời gian thi | |
 
 ### 10.2. Thư viện mã nguồn mở (Điều 28.3)
 
@@ -362,7 +362,7 @@ Sản phẩm **không dùng dữ liệu cá nhân thật**. Các nguồn dữ li
 |---|---|---|---|
 | **Dữ liệu demo** `waterpeach-api/app/seed_data/demo_seed.json`: 11 người dùng, 36 giao dịch, 10 báo cáo lừa đảo, 15 thực thể trong blacklist | Nhóm tự tạo | Dữ liệu mẫu cho demo và kiểm thử | **Hoàn toàn giả lập**: tên, số điện thoại, số tài khoản, nội dung tin nhắn đều hư cấu; trùng khớp với người hoặc tài khoản thật (nếu có) là ngẫu nhiên |
 | **Bộ từ khóa & mẫu lừa đảo** `waterpeach-api/app/ai/knowledge_base.py` | Nhóm tổng hợp, tham khảo: (1) *Cẩm nang nhận diện 24 hình thức lừa đảo trên không gian mạng* — Cục An toàn thông tin (Bộ TT&TT); (2) [Vietnamese SMS Dataset](https://huggingface.co/datasets/trannguyenthaituan/vietnamese_sms_dataset) (HuggingFace); (3) [PhishVN — Time-Stamped Vietnamese URL Phishing Dataset](https://doi.org/10.17632/b97hxbxtpd.5) (Mendeley Data) | Danh sách cụm từ, TLD và thương hiệu hay bị giả mạo, dùng trong bộ luật chấm điểm và phân tích URL; không đưa dữ liệu gốc vào repo | (1) Tài liệu tuyên truyền công khai của cơ quan nhà nước, có trích nguồn; (2) giấy phép **CC BY 4.0**; (3) giấy phép **CC BY 4.0** (cả hai đã kiểm tra trên trang gốc, yêu cầu ghi nguồn như trên) |
-| **VietQR Business API** (`https://api.vietqr.io/v2/business/{mã số thuế}`) | VietQR | Tra tên doanh nghiệp theo mã số thuế khi giao dịch có MST, để phân biệt người nhận là doanh nghiệp hay cá nhân; không lưu kết quả | API công khai <!-- TODO(nhóm): đọc và ghi lại điều khoản sử dụng của VietQR --> |
+| **VietQR Business API** (`https://api.vietqr.io/v2/business/{mã số thuế}`) | VietQR.io (Casso) | Tra tên, địa chỉ, tình trạng hoạt động của doanh nghiệp theo mã số thuế khi giao dịch có MST, để phân biệt người nhận là doanh nghiệp hay cá nhân; chỉ gọi khi cần, không lưu kết quả | API công khai, miễn phí, không cần API key, được VietQR.io công bố trong danh sách *Public APIs*. Dữ liệu là thông tin đăng ký thuế công khai của doanh nghiệp (không phải dữ liệu cá nhân). Nhóm chưa tìm thấy văn bản điều khoản sử dụng riêng cho API này; khi thương mại hóa cần ký thỏa thuận với nhà cung cấp |
 | **Google Gemini API & Google Search grounding** | Google | Nội dung giao dịch, text/ảnh/audio người dùng tải lên khi kiểm tra lừa đảo được gửi tới Gemini API để phân tích; Ops Copilot có thể tìm kiếm Google để đối chiếu thông tin | Điều khoản Gemini API của Google. Bản demo chỉ dùng dữ liệu mẫu ở trên; người dùng thử không nên tải lên dữ liệu cá nhân thật |
 
 ### 10.4. Công cụ AI đã dùng (Điều 28.4)
