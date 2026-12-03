@@ -81,6 +81,51 @@ async def test_transfer_idempotency_replays_once_and_rejects_mismatch(
     assert invalid.json()["error_code"] == "INVALID_IDEMPOTENCY_KEY"
 
 
+async def test_inflight_idempotency_coalesces_duplicate_retry_without_409() -> None:
+    """Concurrent identical requests share the in-flight computation instead of failing 409."""
+    import asyncio
+
+    from app.core import idempotency
+    from app.core.errors import AppError
+
+    calls = 0
+
+    async def slow_compute() -> tuple[int, dict[str, object]]:
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.15)
+        return (201, {"tx_id": "tx_coalesced_01"})
+
+    r1, r2 = await asyncio.gather(
+        idempotency.execute_idempotent("transfer", "idem-inflight-1", {"amount": 500_000}, slow_compute),
+        idempotency.execute_idempotent("transfer", "idem-inflight-1", {"amount": 500_000}, slow_compute),
+    )
+    assert calls == 1
+    assert r1[0] == 201 and r2[0] == 201
+    assert r1[1]["tx_id"] == "tx_coalesced_01"
+    assert r2[1]["tx_id"] == "tx_coalesced_01"
+    assert sorted([r1[2], r2[2]]) == [False, True]
+
+    # Mismatched payload while another call is in-flight still raises IDEMPOTENCY_KEY_REUSED (409).
+    gate = asyncio.Event()
+
+    async def gated_compute() -> tuple[int, dict[str, object]]:
+        await gate.wait()
+        return (201, {"tx_id": "tx_gated"})
+
+    owner = asyncio.create_task(
+        idempotency.execute_idempotent("transfer", "idem-inflight-2", {"amount": 100_000}, gated_compute)
+    )
+    await asyncio.sleep(0.02)
+    with pytest.raises(AppError) as exc:
+        await idempotency.execute_idempotent(
+            "transfer", "idem-inflight-2", {"amount": 999_000}, gated_compute
+        )
+    assert exc.value.error_code == "IDEMPOTENCY_KEY_REUSED"
+    gate.set()
+    await owner
+
+
 async def test_b2b_evaluate_idempotency_uses_partner_tx_ref(api: AsyncClient) -> None:
     payload = _transfer_payload(partner_tx_ref="PARTNER-REF-999")
     headers = {"X-API-Key": DEV_B2B_API_KEY}

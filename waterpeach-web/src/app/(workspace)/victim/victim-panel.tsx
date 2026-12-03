@@ -30,7 +30,6 @@ import {
   ChevronDown,
   ChevronRight,
   Clock3,
-  FileSearch,
   LockKeyhole,
   LogOut,
   Plus,
@@ -101,6 +100,7 @@ type VictimProps = {
   setInActiveCall: (v: boolean) => void;
   busy: boolean;
   submitTransfer: (e: React.FormEvent<HTMLFormElement>) => void;
+  topupWallet: (amount: number, source: string) => Promise<boolean>;
   transferError: string;
   lastTransferOutcome: TransactionDetail | null;
   clearTransferFeedback: () => void;
@@ -153,13 +153,18 @@ export function VictimPanel(p: VictimProps) {
     }
   }
   const [screen, setScreen] = useState<
-    "home" | "transfer" | "circle" | "security" | "profile" | "history"
+    "home" | "transfer" | "topup" | "circle" | "security" | "profile" | "history"
   >(p.profilePage ? "profile" : p.historyPage ? "history" : "home");
   const [selectedWalletId, setSelectedWalletId] = useState<string>("wp_safe");
   const [walletPickerOpen, setWalletPickerOpen] = useState(false);
   const walletDropdownRef = useRef<HTMLDivElement | null>(null);
   const [showScam, setShowScam] = useState(false);
+  const [topupReturnScreen, setTopupReturnScreen] = useState<"home" | "transfer">("home");
   const profileSection = p.profileSection ?? "";
+  const openTopup = (from: "home" | "transfer") => {
+    setTopupReturnScreen(from);
+    setScreen("topup");
+  };
 
   useEffect(() => {
     if (!walletPickerOpen) return;
@@ -242,7 +247,13 @@ export function VictimPanel(p: VictimProps) {
       <WorkspaceMobileNav
         label="Điều hướng cá nhân"
         activeId={
-          screen === "security" ? "profile" : screen === "history" ? "home" : screen
+          screen === "security"
+            ? "profile"
+            : screen === "history"
+              ? "home"
+              : screen === "topup"
+                ? topupReturnScreen
+                : screen
         }
         onSelect={(id) => {
           if (id === "profile") {
@@ -417,17 +428,11 @@ export function VictimPanel(p: VictimProps) {
               </span>
               <b>Chuyển tiền</b>
             </button>
-            <button
-              onClick={() =>
-                p.toast(
-                  "Tính năng thanh toán hóa đơn sẽ được kết nối với ngân hàng.",
-                )
-              }
-            >
+            <button type="button" onClick={() => openTopup("home")}>
               <span className="quick-icon lavender">
-                <FileSearch />
+                <Plus />
               </span>
-              <b>Thanh toán</b>
+              <b>Nạp tiền</b>
             </button>
             <button onClick={() => setShowScam(!showScam)}>
               <span className="quick-icon peach">
@@ -576,12 +581,28 @@ export function VictimPanel(p: VictimProps) {
           }}
         />
       )}
+      {/* Màn hình nạp tiền vào ví tiếp nối trực tiếp trong ứng dụng. */}
+      {screen === "topup" && (
+        <TopupCard
+          currentBalance={p.data.balance}
+          selectedWallet={activeWallet}
+          onSelectWallet={(walletId) => setSelectedWalletId(walletId)}
+          backLabel={
+            topupReturnScreen === "transfer"
+              ? "Quay lại chuyển tiền"
+              : "Quay lại tổng quan"
+          }
+          onBack={() => setScreen(topupReturnScreen)}
+          onSubmit={p.topupWallet}
+        />
+      )}
       {/* Màn hình tạo giao dịch chuyển tiền. */}
       {screen === "transfer" && (
         <TransferCard
           {...p}
           selectedWallet={activeWallet}
           onSelectWallet={(walletId) => setSelectedWalletId(walletId)}
+          onOpenTopup={() => openTopup("transfer")}
           onGoHome={() => {
             if (p.historyPage) {
               router.push("/victim");
@@ -859,6 +880,7 @@ function TransferCard(
   p: VictimProps & {
     selectedWallet: WalletOption;
     onSelectWallet: (walletId: string) => void;
+    onOpenTopup: () => void;
     onGoHome: () => void;
   },
 ) {
@@ -904,7 +926,18 @@ function TransferCard(
             ))}
           </select>
         </label>
-        <small>Số dư khả dụng: <b>{fmt(p.data.balance)}</b></small>
+        <div className="transfer-balance-row">
+          <small>
+            Số dư khả dụng: <b>{fmt(p.data.balance)}</b>
+          </small>
+          <button
+            type="button"
+            className="transfer-topup-link"
+            onClick={p.onOpenTopup}
+          >
+            + Nạp thêm
+          </button>
+        </div>
       </div>
       {p.lastTransferOutcome && (
         <div
@@ -1467,5 +1500,169 @@ function VictimHistoryView({
         </div>
       )}
     </section>
+  );
+}
+
+const TOPUP_PRESETS = [5_000_000, 10_000_000, 50_000_000, 100_000_000];
+const TOPUP_SOURCES = [
+  "Vietcombank •••• 5678",
+  "Techcombank •••• 9921",
+  "Thẻ ATM nội địa NAPAS",
+];
+
+function TopupCard({
+  currentBalance,
+  selectedWallet,
+  onSelectWallet,
+  backLabel,
+  onBack,
+  onSubmit,
+}: {
+  currentBalance: number;
+  selectedWallet: WalletOption;
+  onSelectWallet: (walletId: string) => void;
+  backLabel: string;
+  onBack: () => void;
+  onSubmit: (amount: number, source: string) => Promise<boolean>;
+}) {
+  const [rawAmount, setRawAmount] = useState("10000000");
+  const [source, setSource] = useState(TOPUP_SOURCES[0]);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const numericAmount = Number(rawAmount.replace(/\D/g, "")) || 0;
+  const isValidAmount = numericAmount >= 10_000 && numericAmount <= 500_000_000;
+  const projectedBalance = isValidAmount
+    ? currentBalance + numericAmount
+    : currentBalance;
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting) return;
+    if (!isValidAmount) {
+      setErrorMsg("Số tiền nạp phải từ 10.000 ₫ đến 500.000.000 ₫.");
+      return;
+    }
+    setSubmitting(true);
+    setErrorMsg("");
+    const ok = await onSubmit(numericAmount, source);
+    setSubmitting(false);
+    if (ok) {
+      onBack();
+    } else {
+      setErrorMsg("Không thể nạp tiền lúc này, vui lòng thử lại.");
+    }
+  }
+
+  return (
+    <div className="white-card transfer-card topup-card">
+      <button
+        type="button"
+        className="profile-back-button"
+        disabled={submitting}
+        onClick={onBack}
+      >
+        ‹ {backLabel}
+      </button>
+      <div className="section-row">
+        <div>
+          <h2>Nạp tiền vào ví</h2>
+          <p>Bổ sung số dư tức thì từ ngân hàng liên kết</p>
+        </div>
+        <span className="secure-pill">
+          <ShieldCheck size={14} /> Liên kết an toàn
+        </span>
+      </div>
+      <div className="transfer-wallet-bar">
+        <label className="field-label transfer-wallet-select">
+          Ví nhận tiền
+          <select
+            value={selectedWallet.id}
+            disabled={submitting}
+            onChange={(event) => onSelectWallet(event.target.value)}
+          >
+            {WALLET_OPTIONS.map((wallet) => (
+              <option key={wallet.id} value={wallet.id}>
+                {wallet.name} ({wallet.code}) · {wallet.provider}
+              </option>
+            ))}
+          </select>
+        </label>
+        <small>
+          Số dư khả dụng hiện tại: <b>{fmt(currentBalance)}</b>
+        </small>
+      </div>
+      <form onSubmit={handleSubmit}>
+        {errorMsg && (
+          <div className="transfer-error-banner" role="alert">
+            <AlertCircle size={16} />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+        <label className="field-label">
+          Nguồn ngân hàng liên kết
+          <select
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+            disabled={submitting}
+          >
+            {TOPUP_SOURCES.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field-label">
+          Số tiền cần nạp
+          <input
+            type="text"
+            inputMode="numeric"
+            required
+            disabled={submitting}
+            value={rawAmount}
+            onChange={(e) => {
+              setRawAmount(e.target.value.replace(/[^\d]/g, ""));
+              if (errorMsg) setErrorMsg("");
+            }}
+            placeholder="0 ₫"
+          />
+          <small>
+            {numericAmount > 0
+              ? fmt(numericAmount)
+              : "Tối thiểu 10.000 ₫ · Tối đa 500.000.000 ₫"}
+          </small>
+        </label>
+        <div className="topup-presets" role="group" aria-label="Chọn nhanh mệnh giá">
+          {TOPUP_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              disabled={submitting}
+              className={`topup-preset-chip ${numericAmount === preset ? "is-active" : ""}`}
+              onClick={() => {
+                setRawAmount(String(preset));
+                if (errorMsg) setErrorMsg("");
+              }}
+            >
+              +{fmt(preset)}
+            </button>
+          ))}
+        </div>
+        <div className="transfer-tip">
+          <ShieldCheck size={17} />
+          <span>
+            <b>Miễn phí nạp tiền 24/7 qua ngân hàng liên kết.</b>
+            <small>
+              Số dư dự kiến sau khi nạp: <b>{fmt(projectedBalance)}</b>
+            </small>
+          </span>
+        </div>
+        <button className="primary-btn" type="submit" disabled={submitting}>
+          {submitting ? <span className="spinner" /> : <Plus size={18} />}{" "}
+          {submitting ? "Đang nạp tiền vào ví…" : "Xác nhận nạp tiền"}
+        </button>
+      </form>
+    </div>
   );
 }

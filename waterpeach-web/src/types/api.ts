@@ -179,6 +179,19 @@ export interface UserTransactionsResponse {
   has_more: boolean;
 }
 
+export interface TopupRequest {
+  amount: number;
+  source?: string;
+}
+
+export interface TopupResponse {
+  user_id: string;
+  added_amount: number;
+  new_balance: number;
+  source: string;
+  created_at: string;
+}
+
 export interface AccountLookupResponse {
   account_number: string;
   bank_name: string;

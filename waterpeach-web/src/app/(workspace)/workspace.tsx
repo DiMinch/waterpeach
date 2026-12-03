@@ -21,6 +21,7 @@ import type {
   OpsAction,
   OpsActionResponse,
   AuthUser,
+  TopupResponse,
 } from "@/types/api";
 import {
   clearAuthSession,
@@ -33,7 +34,7 @@ import { FraudOpsWorkspace } from "./fraud-ops/fraud-ops-workspace";
 import { GuardianPanel } from "./guardian/guardian-panel";
 import { Topbar } from "./topbar";
 import { VictimPanel } from "./victim/victim-panel";
-import { getWsBaseUrl, request } from "@/lib/api-client";
+import { ApiRequestError, getWsBaseUrl, request } from "@/lib/api-client";
 import { Bell, Check, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import type {
   Decision,
@@ -387,28 +388,45 @@ export function Workspace({
       transferDraftKeyRef.current = { sig: draftSig, key: crypto.randomUUID() };
     }
     const idempotencyKey = transferDraftKeyRef.current.key;
+    const transferBody = JSON.stringify({
+      sender_id: currentUserId,
+      recipient_name: recipientName.trim() || "Người nhận mới",
+      recipient_account: cleanAccount,
+      recipient_bank: bank,
+      amount: value,
+      transfer_note: note,
+      device_id: getOrCreateDeviceId(),
+      in_active_call: inActiveCall,
+      is_copy_pasted_account: true,
+    });
+    const sendTransferRequest = () =>
+      request<TransactionDetail>("/transactions/transfer", {
+        method: "POST",
+        authRole: "victim",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: transferBody,
+      });
+
     setBusy(true);
     try {
-      const created = await request<TransactionDetail>("/transactions/transfer", {
-          method: "POST",
-          authRole: "victim",
-          headers: {
-            "Content-Type": "application/json",
-            "Idempotency-Key": idempotencyKey,
-          },
-          body: JSON.stringify({
-            sender_id: currentUserId,
-            recipient_name: recipientName.trim() || "Người nhận mới",
-            recipient_account: cleanAccount,
-            recipient_bank: bank,
-            amount: value,
-            transfer_note: note,
-            device_id: getOrCreateDeviceId(),
-            in_active_call: inActiveCall,
-            is_copy_pasted_account: true,
-          }),
-        },
-      );
+      let created: TransactionDetail;
+      try {
+        created = await sendTransferRequest();
+      } catch (firstErr) {
+        if (
+          firstErr instanceof ApiRequestError &&
+          (firstErr.errorCode === "IDEMPOTENCY_IN_PROGRESS" ||
+            firstErr.errorCode === "REQUEST_TIMEOUT")
+        ) {
+          await new Promise((resolve) => window.setTimeout(resolve, 1200));
+          created = await sendTransferRequest();
+        } else {
+          throw firstErr;
+        }
+      }
       const tx: Tx = {
         id: created.tx_id,
         recipient: created.recipient_name,
@@ -448,6 +466,30 @@ export function Workspace({
       setToast(`Không thể chuyển tiền: ${msg}`);
     } finally {
       setBusy(false);
+    }
+  }
+  async function topupWallet(topupAmount: number, source: string): Promise<boolean> {
+    try {
+      const res = await request<TopupResponse>(
+        `/users/${encodeURIComponent(currentUserId)}/topup`,
+        {
+          method: "POST",
+          authRole: "victim",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ amount: topupAmount, source }),
+        },
+      );
+      setData((current) => ({ ...current, balance: res.new_balance }));
+      setTransferError("");
+      await refreshWorkspace();
+      setToast(
+        `Đã nạp thành công +${new Intl.NumberFormat("vi-VN").format(res.added_amount)} ₫ vào ví.`,
+      );
+      return true;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Không thể nạp tiền vào ví.";
+      setToast(`Không thể nạp tiền: ${msg}`);
+      return false;
     }
   }
   async function decide(tx: Tx, decision: Decision) {
@@ -934,6 +976,7 @@ export function Workspace({
               setInActiveCall={setInActiveCall}
               busy={busy}
               submitTransfer={submitTransfer}
+              topupWallet={topupWallet}
               transferError={transferError}
               lastTransferOutcome={lastTransferOutcome}
               clearTransferFeedback={() => {

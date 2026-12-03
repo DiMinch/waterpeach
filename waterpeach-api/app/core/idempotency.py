@@ -14,7 +14,7 @@ from app.db.redis import get_redis
 
 logger = logging.getLogger(__name__)
 
-_INFLIGHT: set[str] = set()
+_INFLIGHT: dict[str, tuple[str, asyncio.Task[tuple[int, dict[str, Any]]]]] = {}
 _MEMORY_STORE: dict[str, tuple[str, int, dict[str, Any], float]] = {}
 _LOCK = asyncio.Lock()
 
@@ -114,6 +114,12 @@ async def execute_idempotent(
     req_hash = _fingerprint(payload)
     redis_client = get_redis()
     redis_locked = False
+    inflight_wait_task: asyncio.Task[tuple[int, dict[str, Any]]] | None = None
+
+    async def _run_and_persist() -> tuple[int, dict[str, Any]]:
+        status_code, body = await compute()
+        await _save_record(composite, req_hash, status_code, body)
+        return (status_code, body)
 
     async with _LOCK:
         existing = await _load_record(composite)
@@ -126,32 +132,40 @@ async def execute_idempotent(
                 )
             return (saved_status, saved_body, True)
         if composite in _INFLIGHT:
-            raise conflict(
-                "IDEMPOTENCY_IN_PROGRESS",
-                "Giao dịch đang được xử lý, vui lòng không gửi lặp lại.",
-            )
-        if redis_client is not None and hasattr(redis_client, "set"):
-            try:
-                acquired = await redis_client.set(lock_key, "1", ex=30, nx=True)
-                if not acquired:
-                    raise conflict(
-                        "IDEMPOTENCY_IN_PROGRESS",
-                        "Giao dịch đang được xử lý, vui lòng không gửi lặp lại.",
-                    )
-                redis_locked = True
-            except Exception as exc:
-                if getattr(exc, "error_code", None) == "IDEMPOTENCY_IN_PROGRESS":
-                    raise
-                logger.warning("Redis idempotency lock fallback to memory: %s", exc)
-        _INFLIGHT.add(composite)
+            inflight_hash, inflight_task = _INFLIGHT[composite]
+            if inflight_hash != req_hash:
+                raise conflict(
+                    "IDEMPOTENCY_KEY_REUSED",
+                    "Idempotency-Key đã được sử dụng cho một giao dịch khác.",
+                )
+            inflight_wait_task = inflight_task
+        else:
+            if redis_client is not None and hasattr(redis_client, "set"):
+                try:
+                    acquired = await redis_client.set(lock_key, "1", ex=15, nx=True)
+                    if not acquired:
+                        raise conflict(
+                            "IDEMPOTENCY_IN_PROGRESS",
+                            "Giao dịch đang được xử lý, vui lòng không gửi lặp lại.",
+                        )
+                    redis_locked = True
+                except Exception as exc:
+                    if getattr(exc, "error_code", None) == "IDEMPOTENCY_IN_PROGRESS":
+                        raise
+                    logger.warning("Redis idempotency lock fallback to memory: %s", exc)
+            owner_task = asyncio.create_task(_run_and_persist())
+            _INFLIGHT[composite] = (req_hash, owner_task)
+
+    if inflight_wait_task is not None:
+        status_code, body = await asyncio.shield(inflight_wait_task)
+        return (status_code, body, True)
 
     try:
-        status_code, body = await compute()
-        await _save_record(composite, req_hash, status_code, body)
+        status_code, body = await asyncio.shield(owner_task)
         return (status_code, body, False)
     finally:
         async with _LOCK:
-            _INFLIGHT.discard(composite)
+            _INFLIGHT.pop(composite, None)
         if redis_locked and redis_client is not None and hasattr(redis_client, "delete"):
             try:
                 await redis_client.delete(lock_key)

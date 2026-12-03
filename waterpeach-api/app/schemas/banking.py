@@ -39,6 +39,29 @@ class UserTransactionsResponse(BaseModel):
     has_more: bool
 
 
+class TopupRequest(BaseModel):
+    amount: int = Field(
+        ...,
+        ge=10_000,
+        le=500_000_000,
+        description="Top-up amount in VND (10,000 - 500,000,000)",
+    )
+    source: str = Field(
+        default="Vietcombank •••• 5678",
+        min_length=1,
+        max_length=100,
+        description="Funding source label",
+    )
+
+
+class TopupResponse(BaseModel):
+    user_id: str
+    added_amount: int
+    new_balance: int
+    source: str
+    created_at: VNDateTime
+
+
 class UserProfile(BaseModel):
     """Victim-only Mobile Banking home screen (includes balance)."""
 

@@ -163,6 +163,57 @@ async def test_user_transactions_paginated_and_filtered(api: AsyncClient) -> Non
     assert cross_user.status_code == 403
 
 
+async def test_victim_topup_increases_balance_and_blocks_non_victim(api: AsyncClient) -> None:
+    before_profile = (await api.get(f"{API}/users/{VICTIM}/profile", headers=hdr(VICTIM))).json()
+    before_tx_ids = [item["tx_id"] for item in before_profile["recent_transactions"]]
+
+    res = await api.post(
+        f"{API}/users/{VICTIM}/topup",
+        json={"amount": 10_000_000, "source": "Vietcombank •••• 5678"},
+        headers=hdr(VICTIM),
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["user_id"] == VICTIM
+    assert body["added_amount"] == 10_000_000
+    assert body["new_balance"] == 95_000_000
+    assert body["source"] == "Vietcombank •••• 5678"
+    assert body["created_at"].endswith("+07:00")
+
+    after_profile = (await api.get(f"{API}/users/{VICTIM}/profile", headers=hdr(VICTIM))).json()
+    assert after_profile["balance"] == 95_000_000
+    assert [item["tx_id"] for item in after_profile["recent_transactions"]] == before_tx_ids
+
+    too_small = await api.post(
+        f"{API}/users/{VICTIM}/topup",
+        json={"amount": 5_000},
+        headers=hdr(VICTIM),
+    )
+    assert too_small.status_code == 422
+
+    too_large = await api.post(
+        f"{API}/users/{VICTIM}/topup",
+        json={"amount": 600_000_000},
+        headers=hdr(VICTIM),
+    )
+    assert too_large.status_code == 422
+
+    guardian_self = await api.post(
+        f"{API}/users/{GUARDIAN}/topup",
+        json={"amount": 100_000},
+        headers=hdr(GUARDIAN),
+    )
+    assert guardian_self.status_code == 403
+    assert guardian_self.json()["error_code"] == "PROFILE_VICTIM_ONLY"
+
+    cross_user = await api.post(
+        f"{API}/users/{VICTIM}/topup",
+        json={"amount": 100_000},
+        headers=hdr(GUARDIAN),
+    )
+    assert cross_user.status_code == 403
+
+
 async def test_lookup_account(api: AsyncClient) -> None:
     def lookup(account: str):
         return api.get(

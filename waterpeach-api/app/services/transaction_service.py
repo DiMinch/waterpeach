@@ -33,6 +33,8 @@ from app.schemas.ai import (
 from app.schemas.banking import (
     AccountLookupResponse,
     RecentTransaction,
+    TopupRequest,
+    TopupResponse,
     TransactionDetail,
     TransferRequest,
     TxAiAnalysis,
@@ -335,6 +337,28 @@ async def list_user_transactions(
     )
 
 
+async def topup_balance(
+    db: AsyncSession, user_id: str, req: TopupRequest
+) -> TopupResponse:
+    """Increase the victim's wallet balance for seamless demo flows."""
+    user = await get_user(db, user_id, for_update=True)
+    if user.role != UserRole.VICTIM.value:
+        raise forbidden(
+            "PROFILE_VICTIM_ONLY",
+            "Chỉ chủ tài khoản mới có thể nạp tiền vào ví",
+        )
+    await adjust_balance(db, user_id, req.amount)
+    await db.commit()
+    await db.refresh(user)
+    return TopupResponse(
+        user_id=user.id,
+        added_amount=req.amount,
+        new_balance=user.balance,
+        source=req.source.strip(),
+        created_at=utcnow(),
+    )
+
+
 async def lookup_account(
     db: AsyncSession, *, sender_id: str, bank: str, account: str
 ) -> AccountLookupResponse:
@@ -360,20 +384,20 @@ async def create_transfer(
     webhook_url: str | None = None,
     client_ip: str | None = None,
 ) -> TransferOutcome:
-    sender = await get_user(db, req.sender_id, for_update=True)
-    if sender.role != UserRole.VICTIM.value:
+    sender_preview = await get_user(db, req.sender_id, for_update=False)
+    if sender_preview.role != UserRole.VICTIM.value:
         raise forbidden("ROLE_NOT_ALLOWED", "Only account owners can transfer money")
-    if req.amount > sender.balance:
+    if req.amount > sender_preview.balance:
         raise bad_request("INSUFFICIENT_BALANCE", "Insufficient balance")
 
-    links = await active_links_for_victim(db, sender.id)
+    links = await active_links_for_victim(db, sender_preview.id)
     blacklist_status = await blacklist_service.get_status(
         db, EntityType.BANK_ACCOUNT, req.recipient_account
     )
-    prior = await count_prior_transfers(db, sender.id, req.recipient_account)
+    prior = await count_prior_transfers(db, sender_preview.id, req.recipient_account)
     graph_signal = await graph_service.evaluate_graph_risk(
         db,
-        sender_id=sender.id,
+        sender_id=sender_preview.id,
         recipient_account=req.recipient_account,
         device_id=req.device_id,
         client_ip=client_ip,
@@ -381,15 +405,15 @@ async def create_transfer(
 
     analysis = await analyze_transaction_risk(
         TxRiskRequest(
-            sender_id=sender.id,
+            sender_id=sender_preview.id,
             amount=req.amount,
-            balance=sender.balance,
+            balance=sender_preview.balance,
             recipient_name=req.recipient_name,
             recipient_account=req.recipient_account,
             recipient_bank=req.recipient_bank,
             transfer_note=req.transfer_note,
             persona_context=PersonaContext(
-                victim_age_group=VictimAgeGroup(sender.age_group),
+                victim_age_group=VictimAgeGroup(sender_preview.age_group),
                 guardian_relationship=(
                     GuardianRelationship(links[0].guardian_relationship)
                     if links
@@ -398,11 +422,11 @@ async def create_transfer(
             ),
             relationship_context=RelationshipContext(
                 prior_tx_count=prior,
-                protection_threshold=sender.protection_threshold,
+                protection_threshold=sender_preview.protection_threshold,
                 blacklist_hit=blacklist_status == BlacklistStatus.CONFIRMED_BLACKLISTED,
                 blacklist_status=blacklist_status.value,
             ),
-            velocity_context=VelocityContext(is_sensitive_hours=is_sensitive_hour(sender)),
+            velocity_context=VelocityContext(is_sensitive_hours=is_sensitive_hour(sender_preview)),
             telemetry_context=TelemetryContext(
                 in_active_call=req.in_active_call,
                 is_copy_pasted_account=req.is_copy_pasted_account,
@@ -412,6 +436,12 @@ async def create_transfer(
             graph_signals=graph_signal.signals,
         )
     )
+
+    # Lock sender row only during the fast balance check + debit commit (never across LLM I/O).
+    await db.refresh(sender_preview, with_for_update=True)
+    sender = sender_preview
+    if req.amount > sender.balance:
+        raise bad_request("INSUFFICIENT_BALANCE", "Insufficient balance")
 
     status = analysis.recommended_status
     tx = Transaction(

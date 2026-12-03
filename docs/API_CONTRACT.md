@@ -229,6 +229,29 @@ Lấy toàn bộ lịch sử giao dịch có phân trang (`limit` 1..50, `offset
 }
 ```
 
+### `POST /api/v1/users/{user_id}/topup`
+Nạp thêm tiền vào ví Mobile Banking của Thành viên được bảo vệ (chỉ dành cho vai trò `victim`, phục vụ luồng demo chuyển tiền liên tục không bị gián đoạn khi hết số dư). Không chèn giao dịch chuyển tiền đi vào bảng `transactions`.
+- **Ràng buộc Privacy-First:** Chỉ chính chủ tài khoản (`victim`) mới được nạp (`403 PROFILE_VICTIM_ONLY` hoặc `403 FORBIDDEN_ACTOR_MISMATCH` cho vai trò khác).
+- **Request Body (`TopupRequest`):**
+```json
+{
+  "amount": 10000000,
+  "source": "Vietcombank •••• 5678"
+}
+```
+  *(Ràng buộc: `10_000 <= amount <= 500_000_000` VND).*
+- **Response `200 OK` (`TopupResponse`):**
+```json
+{
+  "user_id": "usr_minh_01",
+  "added_amount": 10000000,
+  "new_balance": 95000000,
+  "source": "Vietcombank •••• 5678",
+  "created_at": "2026-12-03T17:30:00+07:00"
+}
+```
+- **Lỗi:** `403 PROFILE_VICTIM_ONLY` / `403 FORBIDDEN_ACTOR_MISMATCH`, `404 USER_NOT_FOUND`, `422 Validation Error`.
+
 ### `GET /api/v1/transactions/lookup-account?bank={bank}&account={account}&sender_id={sender_id}`
 Tra cứu tên chủ tài khoản nhận theo thời gian thực khi người dùng nhập STK trên màn hình chuyển tiền Mobile Banking, đồng thời kiểm tra xem người nhận là người quen, người lạ mới, hay đã nằm trong `threat_blacklist`.
 - **Response `200 OK`:**

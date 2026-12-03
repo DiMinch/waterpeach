@@ -4,6 +4,7 @@ from app.ai.fallbacks import fallback_tx_semantic
 from app.ai.prompts import build_tx_risk_system_prompt
 from app.ai.security import PromptInjectionGuard, VietnameseTextNormalizer
 from app.ai.velocity_tracker import evaluate_velocity_and_structuring, get_velocity_tracker
+from app.core.config import get_settings
 from app.schemas.ai import (
     LLMTxSemanticOutput,
     RecipientEntityType,
@@ -122,6 +123,7 @@ async def analyze_transaction_risk(
         schema_cls=LLMTxSemanticOutput,
         cache_key=cache_key,
         rate_limit_key=request.sender_id,
+        timeout_budget=min(get_settings().AI_TIMEOUT_SECONDS, 4.0),
     )
     used_fallback = llm_semantic is None
     semantic = llm_semantic or fallback_tx_semantic(request, recipient_type)

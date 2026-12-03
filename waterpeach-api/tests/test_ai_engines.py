@@ -472,6 +472,11 @@ async def test_gemini_client_structured_cache_rate_limit_and_grounding() -> None
         assert client._is_rate_limited("spammer") is False
     assert client._is_rate_limited("spammer") is True
 
+    # Placeholder GEMINI_API_KEY values skip SDK initialization cleanly
+    placeholder_settings = SimpleNamespace(GEMINI_API_KEY="your_google_gemini_api_key_here")
+    with patch("app.ai.client.get_settings", return_value=placeholder_settings):
+        assert GeminiAIClient()._get_client() is None
+
 
 # --- Integration Tests: FastAPI Endpoints (/health & /api/v1/ai/*) ---
 
@@ -823,5 +828,49 @@ async def test_search_grounding_respects_total_deadline_budget(
     elapsed = time.monotonic() - started
 
     assert res.searched is False
+    assert elapsed < 2.2
+    assert fake_sdk.aio.interactions.create.await_count <= 2
+
+
+@pytest.mark.asyncio
+async def test_generate_structured_respects_timeout_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensure generate_structured aborts multi-model cascade when timeout_budget expires."""
+    import asyncio
+    import time
+
+    from app.ai import client as ai_client_module
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key-123")
+    monkeypatch.setattr(settings, "AI_TIMEOUT_SECONDS", 8.0)
+    monkeypatch.setattr(
+        settings,
+        "GEMINI_FALLBACK_MODELS",
+        ["m-1", "m-2", "m-3", "m-4", "m-5"],
+    )
+
+    async def slow_create(**_kwargs: object) -> object:
+        await asyncio.sleep(5.0)
+        return object()
+
+    fake_sdk = MagicMock()
+    fake_sdk.aio.interactions.create = AsyncMock(side_effect=slow_create)
+
+    cli = GeminiAIClient()
+    monkeypatch.setattr(cli, "_get_client", lambda: fake_sdk)
+    monkeypatch.setattr(ai_client_module, "get_redis", lambda: None)
+
+    started = time.monotonic()
+    res = await cli.generate_structured(
+        system_instruction="sys",
+        input_content="in",
+        schema_cls=LLMTxSemanticOutput,
+        timeout_budget=1.4,
+    )
+    elapsed = time.monotonic() - started
+
+    assert res is None
     assert elapsed < 2.2
     assert fake_sdk.aio.interactions.create.await_count <= 2
