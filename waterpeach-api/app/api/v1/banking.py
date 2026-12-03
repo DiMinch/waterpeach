@@ -8,6 +8,8 @@ from app.core.idempotency import execute_idempotent
 from app.schemas.ai import TransactionStatus
 from app.schemas.banking import (
     AccountLookupResponse,
+    TopupRequest,
+    TopupResponse,
     TransactionDetail,
     TransferRequest,
     UserProfile,
@@ -45,6 +47,18 @@ async def list_user_transactions(
         status=status_filter,
         q=q,
     )
+
+
+@router.post("/users/{user_id}/topup", response_model=TopupResponse)
+async def topup_balance(
+    user_id: str,
+    payload: TopupRequest,
+    claims: TokenClaims,
+    db: DbSession,
+) -> TopupResponse:
+    """Top up the victim's Mobile Banking wallet balance for seamless demo flows."""
+    assert_actor_matches(claims, user_id)
+    return await transaction_service.topup_balance(db, user_id, payload)
 
 
 @router.get("/transactions/lookup-account", response_model=AccountLookupResponse)

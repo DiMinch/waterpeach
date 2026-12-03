@@ -18,6 +18,11 @@ _MODEL_COOLDOWN_SECONDS = 60.0
 _AI_CACHE_PREFIX = "wp:ai:cache:"
 _AI_RL_PREFIX = "wp:ai:rl:"
 _AI_DEGRADED_PREFIX = "wp:ai:degraded:"
+_PLACEHOLDER_GEMINI_KEYS = {
+    "",
+    "your_google_gemini_api_key_here",
+    "<google-gemini-api-key>",
+}
 
 
 class GeminiAIClient:
@@ -96,10 +101,11 @@ class GeminiAIClient:
 
     def _get_client(self) -> genai.Client | None:
         settings = get_settings()
-        if not settings.GEMINI_API_KEY:
+        api_key = settings.GEMINI_API_KEY.strip()
+        if api_key in _PLACEHOLDER_GEMINI_KEYS:
             return None
         if self._sdk_client is None:
-            self._sdk_client = genai.Client(api_key=settings.GEMINI_API_KEY)
+            self._sdk_client = genai.Client(api_key=api_key)
         return self._sdk_client
 
     def _is_rate_limited(self, key: str) -> bool:
@@ -190,6 +196,7 @@ class GeminiAIClient:
         schema_cls: type[SchemaT],
         cache_key: str | None = None,
         rate_limit_key: str = "global",
+        timeout_budget: float | None = None,
     ) -> SchemaT | None:
         """Call Gemini Interactions API with structured output; return None on fallback trigger."""
         if cache_key:
@@ -205,12 +212,20 @@ class GeminiAIClient:
             return None
 
         settings = get_settings()
+        total_budget = (
+            timeout_budget
+            if timeout_budget is not None
+            else min(settings.AI_TIMEOUT_SECONDS, 10.0)
+        )
+        deadline = time.monotonic() + total_budget
         models = await self._ordered_models_async(settings)
         for idx, model in enumerate(models):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.35:
+                break
             has_more = idx < len(models) - 1
-            attempt_timeout = (
-                min(settings.AI_TIMEOUT_SECONDS, 6.0) if has_more else settings.AI_TIMEOUT_SECONDS
-            )
+            per_attempt_cap = min(3.5, max(0.8, total_budget * 0.6))
+            attempt_timeout = min(remaining, per_attempt_cap) if has_more else remaining
             kwargs: dict[str, Any] = {
                 "model": model,
                 "system_instruction": system_instruction,
