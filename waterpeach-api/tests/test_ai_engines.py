@@ -790,3 +790,38 @@ async def test_ops_copilot_fallback_distinct_answers_and_chat_history() -> None:
     assert "Lịch sử hội thoại trước đó:" in call_kwargs["input_content"]
     assert "Nên tạm giữ." in call_kwargs["input_content"]
     assert get_settings().gemini_model_candidates()[0] == get_settings().GEMINI_MODEL
+
+
+@pytest.mark.asyncio
+async def test_search_grounding_respects_total_deadline_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensure search_grounding aborts fallback retries once total deadline budget expires."""
+    import asyncio
+    import time
+
+    from app.ai import client as ai_client_module
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key-123")
+    monkeypatch.setattr(settings, "AI_TIMEOUT_SECONDS", 1.2)
+    monkeypatch.setattr(settings, "GEMINI_FALLBACK_MODELS", "m-a,m-b,m-c,m-d")
+
+    async def slow_create(**_kwargs: object) -> object:
+        await asyncio.sleep(5.0)
+        return object()
+
+    fake_sdk = MagicMock()
+    fake_sdk.aio.interactions.create = AsyncMock(side_effect=slow_create)
+
+    cli = GeminiAIClient()
+    monkeypatch.setattr(cli, "_get_client", lambda: fake_sdk)
+    monkeypatch.setattr(ai_client_module, "get_redis", lambda: None)
+
+    started = time.monotonic()
+    res = await cli.search_grounding("CONG TY TEST")
+    elapsed = time.monotonic() - started
+
+    assert res.searched is False
+    assert elapsed < 2.2
+    assert fake_sdk.aio.interactions.create.await_count <= 2

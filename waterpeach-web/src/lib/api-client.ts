@@ -91,6 +91,7 @@ function formatApiErrorMessage(status: number, body: unknown): string {
 export interface ApiRequestInit extends RequestInit {
   authRole?: UserRole;
   skipAuth?: boolean;
+  timeoutMs?: number;
 }
 
 export async function request<T>(
@@ -98,8 +99,11 @@ export async function request<T>(
   init?: ApiRequestInit,
 ): Promise<T> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 25000);
-  const { authRole, skipAuth, headers: rawHeaders, ...fetchInit } = init ?? {};
+  const { authRole, skipAuth, timeoutMs = 25000, headers: rawHeaders, ...fetchInit } = init ?? {};
+  const timer = window.setTimeout(
+    () => controller.abort(new DOMException("Request timed out", "TimeoutError")),
+    timeoutMs,
+  );
   const headers = new Headers(rawHeaders);
   if (!skipAuth && !headers.has("Authorization")) {
     const token = readAccessToken(authRole);
@@ -131,6 +135,26 @@ export async function request<T>(
       );
     }
     return (await response.json()) as T;
+  } catch (error) {
+    if (error instanceof ApiRequestError) {
+      throw error;
+    }
+    const isAbortOrTimeout =
+      controller.signal.aborted ||
+      (error instanceof DOMException &&
+        (error.name === "AbortError" || error.name === "TimeoutError")) ||
+      (error instanceof Error &&
+        (error.name === "AbortError" ||
+          error.name === "TimeoutError" ||
+          /aborted/i.test(error.message)));
+    if (isAbortOrTimeout) {
+      throw new ApiRequestError(
+        "Yêu cầu quá thời gian chờ. Vui lòng thử lại sau ít giây.",
+        408,
+        "REQUEST_TIMEOUT",
+      );
+    }
+    throw error;
   } finally {
     window.clearTimeout(timer);
   }

@@ -194,6 +194,8 @@
         "risk_level": "LOW",
         "scam_category": "NONE"
       },
+      "device_id": "dev_ios_14_minh",
+      "client_ip": "113.161.72.45",
       "days_ago": 2
     },
     {
@@ -482,6 +484,8 @@
         "risk_level": "LOW",
         "scam_category": "NONE"
       },
+      "device_id": "dev_web_bay_06",
+      "client_ip": "171.244.19.8",
       "days_ago": 2
     },
     {
@@ -635,6 +639,8 @@
       },
       "guardian_decision": "flag_scam",
       "ops_decision": "confirmed_fraud",
+      "device_id": "dev_android_emu_01",
+      "client_ip": "14.169.88.21",
       "days_ago": 5,
       "guardian_note": "Mẹ bị dụ vào nhóm Zalo đầu tư",
       "ops_notes": "Xác nhận lừa đảo đầu tư, đã khóa STK nhận."
@@ -695,6 +701,8 @@
       },
       "guardian_decision": "flag_scam",
       "ops_decision": "confirmed_fraud",
+      "device_id": "dev_android_emu_01",
+      "client_ip": "14.169.88.21",
       "days_ago": 4,
       "guardian_note": "Con không bị tai nạn, Zalo của con bị hack",
       "ops_notes": "Giả danh người thân qua Zalo bị chiếm. Đã đưa STK vào blacklist."
@@ -752,6 +760,8 @@
       },
       "guardian_decision": "pending",
       "ops_decision": "confirmed_fraud",
+      "device_id": "dev_android_emu_01",
+      "client_ip": "14.169.88.21",
       "days_ago": 2,
       "ops_notes": "Chặn tự động do blacklist; cùng đường dây với vụ của Cô Hạnh."
     },
@@ -779,6 +789,8 @@
       },
       "guardian_decision": "approve_safe",
       "ops_decision": "false_positive",
+      "device_id": "dev_web_bay_06",
+      "client_ip": "171.244.19.8",
       "days_ago": 3
     },
     {

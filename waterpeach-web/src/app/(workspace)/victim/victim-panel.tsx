@@ -1,9 +1,9 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { fmt, riskLabel, statusText, tacticLabel } from "../workspace-utils";
+import { fmt, riskLabel, statusText, tacticLabel, verdictMeta } from "../workspace-utils";
 import { CountdownBadge } from "../countdown-badge";
 import { WorkspaceMobileNav } from "../mobile-nav";
 import { LogoutConfirmDialog } from "@/components/shared/logout-confirm-dialog";
@@ -15,8 +15,11 @@ import type {
   PrivacyAuditEntry,
   PrivacyAuditResponse,
   TransactionDetail,
+  TransactionStatus,
   UpdateSettingsRequest,
   UserSearchResponse,
+  UserTransactionItem,
+  UserTransactionsResponse,
 } from "@/types/api";
 import { request } from "@/lib/api-client";
 import {
@@ -82,6 +85,8 @@ type VictimProps = {
   currentUserName: string;
   profilePage?: boolean;
   profileSection?: string;
+  historyPage?: boolean;
+  demoAutoAuth?: boolean;
   amount: string;
   setAmount: (v: string) => void;
   account: string;
@@ -148,13 +153,34 @@ export function VictimPanel(p: VictimProps) {
     }
   }
   const [screen, setScreen] = useState<
-    "home" | "transfer" | "circle" | "security" | "profile"
-  >(p.profilePage ? "profile" : "home");
+    "home" | "transfer" | "circle" | "security" | "profile" | "history"
+  >(p.profilePage ? "profile" : p.historyPage ? "history" : "home");
   const [selectedWalletId, setSelectedWalletId] = useState<string>("wp_safe");
   const [walletPickerOpen, setWalletPickerOpen] = useState(false);
+  const walletDropdownRef = useRef<HTMLDivElement | null>(null);
   const [showScam, setShowScam] = useState(false);
-  const [search, setSearch] = useState("");
   const profileSection = p.profileSection ?? "";
+
+  useEffect(() => {
+    if (!walletPickerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setWalletPickerOpen(false);
+    };
+    const onPointerDown = (event: MouseEvent) => {
+      if (
+        walletDropdownRef.current &&
+        !walletDropdownRef.current.contains(event.target as Node)
+      ) {
+        setWalletPickerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [walletPickerOpen]);
 
   useEffect(() => {
     if (
@@ -198,15 +224,30 @@ export function VictimPanel(p: VictimProps) {
   const activeProtectedCount = p.circleMembers.filter(
     (member) => member.status === "active" || member.status === "unlink_pending",
   ).length;
+  const homeTopTransactions = useMemo(() => {
+    const priorityRank = (status: TransactionStatus) =>
+      status === "cooling_off" ? 0 : status === "blocked" ? 1 : 2;
+    return [...p.data.transactions]
+      .sort((a, b) => {
+        const rankDiff = priorityRank(a.status) - priorityRank(b.status);
+        if (rankDiff !== 0) return rankDiff;
+        const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return timeB - timeA;
+      })
+      .slice(0, 5);
+  }, [p.data.transactions]);
   return (
     <div className="victim-view">
       <WorkspaceMobileNav
         label="Điều hướng cá nhân"
-        activeId={screen === "security" ? "profile" : screen}
+        activeId={
+          screen === "security" ? "profile" : screen === "history" ? "home" : screen
+        }
         onSelect={(id) => {
           if (id === "profile") {
             router.push("/victim/profile");
-          } else if (p.profilePage) {
+          } else if (p.profilePage || p.historyPage) {
             router.push("/victim");
           } else {
             setScreen(id as typeof screen);
@@ -299,45 +340,65 @@ export function VictimPanel(p: VictimProps) {
       {screen === "home" && (
         <>
           <div className="bank-hero">
+            <div className="bank-hero-orbs" aria-hidden="true">
+              <div className="hero-orb orb-one" />
+              <div className="hero-orb orb-two" />
+            </div>
             <div className="bank-hero-top">
-              <button
-                type="button"
-                className="wallet-trigger"
-                aria-expanded={walletPickerOpen}
-                aria-label="Chọn nguồn ví"
-                onClick={() => setWalletPickerOpen((open) => !open)}
-              >
-                <span className="bank-logo">wp</span> {activeWallet.name}{" "}
-                <ChevronDown size={14} />
-              </button>
+              <div className="wallet-select-wrap" ref={walletDropdownRef}>
+                <button
+                  type="button"
+                  className="wallet-trigger"
+                  aria-haspopup="listbox"
+                  aria-expanded={walletPickerOpen}
+                  aria-label="Chọn nguồn ví"
+                  onClick={() => setWalletPickerOpen((open) => !open)}
+                >
+                  <span className="bank-logo">wp</span> {activeWallet.name}{" "}
+                  <ChevronDown
+                    size={14}
+                    className={
+                      walletPickerOpen ? "wallet-chevron is-open" : "wallet-chevron"
+                    }
+                  />
+                </button>
+                {walletPickerOpen && (
+                  <div
+                    className="wallet-picker-sheet"
+                    role="listbox"
+                    aria-label="Chọn nguồn ví"
+                  >
+                    {WALLET_OPTIONS.map((wallet) => (
+                      <button
+                        key={wallet.id}
+                        type="button"
+                        role="option"
+                        aria-selected={wallet.id === activeWallet.id}
+                        className={`wallet-option ${wallet.id === activeWallet.id ? "is-selected" : ""}`}
+                        onClick={() => {
+                          setSelectedWalletId(wallet.id);
+                          setWalletPickerOpen(false);
+                          p.toast(`Đã chuyển sang ${wallet.name} (${wallet.code}).`);
+                        }}
+                      >
+                        <div>
+                          <b>{wallet.name}</b>
+                          <small>
+                            {wallet.provider} · {wallet.code}
+                          </small>
+                        </div>
+                        {wallet.id === activeWallet.id && (
+                          <Check size={16} className="wallet-option-check" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <span>
                 {activeWallet.code} <Wallet size={16} />
               </span>
             </div>
-            {walletPickerOpen && (
-              <div className="wallet-picker-sheet" role="listbox" aria-label="Danh sách ví khả dụng">
-                {WALLET_OPTIONS.map((wallet) => (
-                  <button
-                    key={wallet.id}
-                    type="button"
-                    role="option"
-                    aria-selected={wallet.id === activeWallet.id}
-                    className={`wallet-option ${wallet.id === activeWallet.id ? "is-selected" : ""}`}
-                    onClick={() => {
-                      setSelectedWalletId(wallet.id);
-                      setWalletPickerOpen(false);
-                      p.toast(`Đã chuyển sang ${wallet.name} (${wallet.code}).`);
-                    }}
-                  >
-                    <div>
-                      <b>{wallet.name}</b>
-                      <small>{wallet.provider} · {wallet.code}</small>
-                    </div>
-                    {wallet.id === activeWallet.id && <Check size={15} />}
-                  </button>
-                ))}
-              </div>
-            )}
             <div className="balance-label">SỐ DƯ KHẢ DỤNG</div>
             <div className="balance">{fmt(p.data.balance)}</div>
             <div className="bank-hero-bottom">
@@ -348,8 +409,6 @@ export function VictimPanel(p: VictimProps) {
                 {activeWallet.provider} <span className="bank-symbol">◉</span>
               </span>
             </div>
-            <div className="hero-orb orb-one" />
-            <div className="hero-orb orb-two" />
           </div>
           <div className="quick-actions">
             <button onClick={() => setScreen("transfer")}>
@@ -401,34 +460,29 @@ export function VictimPanel(p: VictimProps) {
           <div className="section-row">
             <div>
               <h2>Giao dịch gần đây</h2>
-              <p>Lịch sử giao dịch của riêng bác</p>
+              <p>5 giao dịch cần chú ý &amp; mới nhất</p>
             </div>
             <button
+              type="button"
               className="text-btn"
-              onClick={() => setSearch(search ? "" : "show")}
+              onClick={() => {
+                if (p.demoAutoAuth) {
+                  setScreen("history");
+                } else {
+                  router.push("/victim/transactions");
+                }
+              }}
             >
-              {search ? "Đóng tìm kiếm" : "Xem tất cả"}
+              Xem tất cả
             </button>
           </div>
-          {search && (
-            <input
-              className="search-input history-search"
-              placeholder="Tìm người nhận hoặc mã giao dịch"
-              value={search === "show" ? "" : search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          )}
           <div className="transaction-list">
-            {p.data.transactions
-              .filter(
-                (tx) =>
-                  search === "show" ||
-                  !search ||
-                  `${tx.recipient} ${tx.id}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-              )
-              .map((tx) => (
+            {homeTopTransactions.length === 0 ? (
+              <div className="tx-history-empty">
+                Chưa có giao dịch nào từ tài khoản của bác.
+              </div>
+            ) : (
+              homeTopTransactions.map((tx) => (
                 <div className="transaction-row" key={tx.id}>
                   <div
                     className={`tx-icon ${tx.status === "cooling_off" || tx.status === "blocked" ? "tx-warn" : "tx-safe"}`}
@@ -455,7 +509,8 @@ export function VictimPanel(p: VictimProps) {
                     </small>
                   </div>
                 </div>
-              ))}
+              ))
+            )}
           </div>
           {incomingVictimInvites.length > 0 && (
             <div className="consent-invite-banner">
@@ -507,13 +562,33 @@ export function VictimPanel(p: VictimProps) {
           </div>
         </>
       )}
+      {/* Màn hình lịch sử giao dịch đầy đủ với tìm kiếm, lọc trạng thái và cuộn vô hạn. */}
+      {screen === "history" && (
+        <VictimHistoryView
+          userId={p.currentUserId}
+          refreshSignal={p.data.transactions.length}
+          onBack={() => {
+            if (p.historyPage) {
+              router.push("/victim");
+            } else {
+              setScreen("home");
+            }
+          }}
+        />
+      )}
       {/* Màn hình tạo giao dịch chuyển tiền. */}
       {screen === "transfer" && (
         <TransferCard
           {...p}
           selectedWallet={activeWallet}
           onSelectWallet={(walletId) => setSelectedWalletId(walletId)}
-          onGoHome={() => setScreen("home")}
+          onGoHome={() => {
+            if (p.historyPage) {
+              router.push("/victim");
+            } else {
+              setScreen("home");
+            }
+          }}
         />
       )}
       {/* Danh sách người thân tin cậy và thao tác liên kết người thân. */}
@@ -768,6 +843,7 @@ export function VictimPanel(p: VictimProps) {
       </div>
       <LogoutConfirmDialog
         open={logoutConfirmOpen}
+        contained
         roleName="Victim"
         onCancel={() => setLogoutConfirmOpen(false)}
         onConfirm={() => {
@@ -832,35 +908,70 @@ function TransferCard(
       </div>
       {p.lastTransferOutcome && (
         <div
-          className={`transfer-result-card ${p.lastTransferOutcome.status}`}
-          role="status"
+          className="mobile-app-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              p.clearTransferFeedback();
+            }
+          }}
         >
-          <div className="transfer-result-head">
-            <b>
-              {p.lastTransferOutcome.status === "cooling_off"
-                ? "Giao dịch đang tạm giữ để xác minh"
-                : p.lastTransferOutcome.status === "blocked"
-                  ? "Giao dịch đã bị chặn bảo vệ"
-                  : "Chuyển tiền thành công"}
-            </b>
-            <span>{fmt(p.lastTransferOutcome.amount)}</span>
-          </div>
-          <p>{p.lastTransferOutcome.ai_analysis.reasoning_for_victim}</p>
-          {p.lastTransferOutcome.status === "cooling_off" && (
-            <CountdownBadge expiresAt={p.lastTransferOutcome.cooling_off_expires_at} />
-          )}
-          <div className="transfer-result-actions">
-            <button type="button" className="secondary-btn" onClick={p.onGoHome}>
-              Về lịch sử giao dịch
-            </button>
-            <button
-              type="button"
-              className="text-btn"
-              onClick={p.clearTransferFeedback}
-            >
-              Đóng thông báo
-            </button>
-          </div>
+          <section
+            className={`transfer-result-modal ${p.lastTransferOutcome.status}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="transfer-outcome-title"
+          >
+            <div className="transfer-result-modal-head">
+              <span className={`transfer-result-badge-icon ${p.lastTransferOutcome.status}`}>
+                {p.lastTransferOutcome.status === "cooling_off" ? (
+                  <Clock3 size={20} />
+                ) : p.lastTransferOutcome.status === "blocked" ? (
+                  <ShieldAlert size={20} />
+                ) : (
+                  <ShieldCheck size={20} />
+                )}
+              </span>
+              <div>
+                <h3 id="transfer-outcome-title">
+                  {p.lastTransferOutcome.status === "cooling_off"
+                    ? "Giao dịch đang tạm giữ để xác minh"
+                    : p.lastTransferOutcome.status === "blocked"
+                      ? "Giao dịch đã bị chặn bảo vệ"
+                      : "Chuyển tiền thành công"}
+                </h3>
+                <small>
+                  {p.lastTransferOutcome.recipient_name} · {fmt(p.lastTransferOutcome.amount)}
+                </small>
+              </div>
+              <button
+                type="button"
+                className="mobile-notif-close"
+                aria-label="Đóng thông báo"
+                onClick={p.clearTransferFeedback}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="transfer-result-modal-copy">
+              {p.lastTransferOutcome.ai_analysis.reasoning_for_victim}
+            </p>
+            {p.lastTransferOutcome.status === "cooling_off" && (
+              <CountdownBadge expiresAt={p.lastTransferOutcome.cooling_off_expires_at} />
+            )}
+            <div className="transfer-result-actions">
+              <button type="button" className="secondary-btn" onClick={p.onGoHome}>
+                Về lịch sử giao dịch
+              </button>
+              <button
+                type="button"
+                className="primary-btn"
+                onClick={p.clearTransferFeedback}
+              >
+                Đóng thông báo
+              </button>
+            </div>
+          </section>
         </div>
       )}
       <form onSubmit={p.submitTransfer}>
@@ -1009,7 +1120,9 @@ function ScamCard(p: VictimProps & { close: () => void }) {
           {p.busy ? "Đang phân tích…" : "Kiểm tra tin nhắn"}
         </button>
       </form>
-      {p.scamResult && (
+      {p.scamResult && (() => {
+        const vMeta = verdictMeta(p.scamResult.verdict);
+        return (
         <div className="analysis-result">
           <div className="result-score">
             <span
@@ -1020,12 +1133,17 @@ function ScamCard(p: VictimProps & { close: () => void }) {
               <ShieldAlert size={19} />
             </span>
             <div>
-              <b>
-                {p.scamResult.risk_score}/100 ·{" "}
-                {p.scamResult.risk_score > 60
-                  ? "Cần cảnh giác"
-                  : "Ít dấu hiệu rủi ro"}
-              </b>
+              <div className="result-score-head">
+                <b>
+                  {p.scamResult.risk_score}/100 ·{" "}
+                  {p.scamResult.risk_score > 60
+                    ? "Cần cảnh giác"
+                    : "Ít dấu hiệu rủi ro"}
+                </b>
+                <span className={`verdict-pill is-${vMeta.tone}`}>
+                  {vMeta.label}
+                </span>
+              </div>
               <small>{riskLabel(p.scamResult.scam_category)}</small>
             </div>
           </div>
@@ -1084,7 +1202,270 @@ function ScamCard(p: VictimProps & { close: () => void }) {
             <Send size={15} /> Gửi cảnh báo cho gia đình
           </button>
         </div>
-      )}
+        );
+      })()}
     </div>
+  );
+}
+
+const HISTORY_PAGE_SIZE = 8;
+
+const HISTORY_STATUS_FILTERS: Array<{
+  value: "all" | TransactionStatus;
+  label: string;
+}> = [
+  { value: "all", label: "Tất cả" },
+  { value: "cooling_off", label: "Chờ xác minh" },
+  { value: "blocked", label: "Đã chặn" },
+  { value: "completed", label: "Hoàn tất" },
+  { value: "released", label: "Đã giải ngân" },
+];
+
+function formatHistoryTimestamp(value: string): string {
+  const date = new Date(value);
+  const datePart = new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(date);
+  const timePart = new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+  return `${datePart} · ${timePart}`;
+}
+
+function VictimHistoryView({
+  userId,
+  refreshSignal,
+  onBack,
+}: {
+  userId: string;
+  refreshSignal: number;
+  onBack: () => void;
+}) {
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | TransactionStatus>("all");
+  const [items, setItems] = useState<UserTransactionItem[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [retryToken, setRetryToken] = useState(0);
+  const fetchSeqRef = useRef(0);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchInput.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const fetchPage = useCallback(
+    async (offset: number, append: boolean) => {
+      const seq = ++fetchSeqRef.current;
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+      }
+      setErrorMsg("");
+
+      const params = new URLSearchParams({
+        limit: String(HISTORY_PAGE_SIZE),
+        offset: String(offset),
+      });
+      if (statusFilter !== "all") {
+        params.set("status", statusFilter);
+      }
+      if (debouncedQuery) {
+        params.set("q", debouncedQuery);
+      }
+
+      try {
+        const res = await request<UserTransactionsResponse>(
+          `/users/${encodeURIComponent(userId)}/transactions?${params.toString()}`,
+          { authRole: "victim" },
+        );
+        if (seq !== fetchSeqRef.current) return;
+        setItems((prev) => {
+          if (!append) return res.items;
+          const existing = new Set(prev.map((row) => row.tx_id));
+          return [
+            ...prev,
+            ...res.items.filter((row) => !existing.has(row.tx_id)),
+          ];
+        });
+        setTotalCount(res.total_count);
+        setHasMore(res.has_more);
+      } catch (err) {
+        if (seq !== fetchSeqRef.current) return;
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : "Không thể tải lịch sử giao dịch.",
+        );
+      } finally {
+        if (seq === fetchSeqRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [debouncedQuery, statusFilter, userId],
+  );
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void fetchPage(0, false);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [fetchPage, refreshSignal, retryToken]);
+
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || !hasMore || loading || loadingMore || errorMsg) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          void fetchPage(items.length, true);
+        }
+      },
+      { rootMargin: "120px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [errorMsg, fetchPage, hasMore, items.length, loading, loadingMore]);
+
+  return (
+    <section
+      className="white-card victim-history-page"
+      aria-labelledby="victim-history-title"
+    >
+      <button
+        type="button"
+        className="profile-back-button"
+        onClick={onBack}
+      >
+        ‹ Quay lại
+      </button>
+      <div className="section-row">
+        <div>
+          <span className="eyebrow">SỔ GIAO DỊCH</span>
+          <h2 id="victim-history-title">Lịch sử giao dịch</h2>
+          <p>
+            {loading && items.length === 0
+              ? "Đang tải giao dịch của riêng bác…"
+              : `Tổng cộng ${totalCount} giao dịch của riêng bác`}
+          </p>
+        </div>
+      </div>
+      <input
+        type="search"
+        className="search-input history-search"
+        placeholder="Tìm người nhận, STK, ngân hàng hoặc mã GD…"
+        aria-label="Tìm kiếm lịch sử giao dịch"
+        value={searchInput}
+        onChange={(e) => setSearchInput(e.target.value)}
+      />
+      <div
+        className="history-filter-chips"
+        role="tablist"
+        aria-label="Lọc theo trạng thái giao dịch"
+      >
+        {HISTORY_STATUS_FILTERS.map((chip) => (
+          <button
+            key={chip.value}
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === chip.value}
+            className={`history-filter-chip ${statusFilter === chip.value ? "is-active" : ""}`}
+            onClick={() => setStatusFilter(chip.value)}
+          >
+            {chip.label}
+          </button>
+        ))}
+      </div>
+      {errorMsg && (
+        <div className="transfer-error-banner" role="alert">
+          <AlertCircle size={16} />
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            className="text-btn"
+            onClick={() => setRetryToken((count) => count + 1)}
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+      <div className="transaction-list">
+        {!loading && items.length === 0 && !errorMsg ? (
+          <div className="tx-history-empty">
+            Không tìm thấy giao dịch phù hợp với bộ lọc hiện tại.
+          </div>
+        ) : (
+          items.map((tx) => (
+            <div className="transaction-row" key={tx.tx_id}>
+              <div
+                className={`tx-icon ${tx.status === "cooling_off" || tx.status === "blocked" ? "tx-warn" : "tx-safe"}`}
+              >
+                {tx.status === "completed" || tx.status === "released" ? (
+                  <ArrowUpRight size={17} />
+                ) : (
+                  <Clock3 size={17} />
+                )}
+              </div>
+              <div className="tx-main">
+                <b>{tx.recipient_name}</b>
+                <small>
+                  {formatHistoryTimestamp(tx.created_at)} · {tx.tx_id}
+                </small>
+                {(tx.recipient_bank || tx.recipient_account) && (
+                  <small className="tx-history-meta-sub">
+                    {tx.recipient_bank ? `${tx.recipient_bank} · ` : ""}
+                    {tx.recipient_account}
+                  </small>
+                )}
+                {tx.status === "cooling_off" && (
+                  <CountdownBadge expiresAt={tx.cooling_off_expires_at} />
+                )}
+              </div>
+              <div className="tx-amount">
+                <b>-{fmt(tx.amount)}</b>
+                <small className={`status-text ${tx.status}`}>
+                  {statusText(tx.status)}
+                </small>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+      <div ref={sentinelRef} className="tx-history-sentinel" aria-hidden="true" />
+      {(loading || loadingMore) && (
+        <div className="tx-history-status-note" role="status">
+          <span className="spinner" /> Đang tải thêm giao dịch…
+        </div>
+      )}
+      {!loading && !loadingMore && hasMore && (
+        <button
+          type="button"
+          className="secondary-btn full-btn tx-history-more-btn"
+          onClick={() => void fetchPage(items.length, true)}
+        >
+          Tải thêm giao dịch
+        </button>
+      )}
+      {!loading && !hasMore && items.length > 0 && (
+        <div className="tx-history-status-note">
+          Đã hiển thị toàn bộ {totalCount} giao dịch
+        </div>
+      )}
+    </section>
   );
 }

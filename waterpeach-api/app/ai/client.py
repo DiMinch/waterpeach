@@ -271,12 +271,15 @@ class GeminiAIClient:
             "Tìm kiếm và tóm tắt ngắn gọn (tối đa 3 câu tiếng Việt) thông tin uy tín hoặc "
             f"cảnh báo lừa đảo liên quan đến thực thể sau tại Việt Nam: {query}"
         )
+        total_budget = min(settings.AI_TIMEOUT_SECONDS, 10.0)
+        deadline = time.monotonic() + total_budget
         models = await self._ordered_models_async(settings)
         for idx, model in enumerate(models):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.5:
+                break
             has_more = idx < len(models) - 1
-            attempt_timeout = (
-                min(settings.AI_TIMEOUT_SECONDS, 6.0) if has_more else settings.AI_TIMEOUT_SECONDS
-            )
+            attempt_timeout = min(remaining, 6.0) if has_more else remaining
             kwargs: dict[str, Any] = {
                 "model": model,
                 "input": prompt,

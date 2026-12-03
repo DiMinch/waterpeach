@@ -158,6 +158,27 @@ export interface UserProfile {
   recent_transactions: RecentTransaction[];
 }
 
+export interface UserTransactionItem {
+  tx_id: string;
+  recipient_name: string;
+  recipient_account: string;
+  recipient_bank: string;
+  amount: number;
+  status: TransactionStatus;
+  ai_risk_score: number;
+  cooling_off_expires_at: string | null;
+  reasoning_for_victim: string;
+  created_at: string;
+}
+
+export interface UserTransactionsResponse {
+  items: UserTransactionItem[];
+  total_count: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+}
+
 export interface AccountLookupResponse {
   account_number: string;
   bank_name: string;

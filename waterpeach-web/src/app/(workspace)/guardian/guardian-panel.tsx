@@ -5,7 +5,7 @@ import type { FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { fmt, riskLabel, tacticLabel } from "../workspace-utils";
+import { fmt, riskLabel, tacticLabel, verdictMeta } from "../workspace-utils";
 import { CountdownBadge } from "../countdown-badge";
 import { WorkspaceMobileNav } from "../mobile-nav";
 import { LogoutConfirmDialog } from "@/components/shared/logout-confirm-dialog";
@@ -420,41 +420,6 @@ export function GuardianPanel({
           </Link>
 
           <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "0.75rem",
-              padding: "0.65rem 0.85rem",
-              borderRadius: "12px",
-              background: pushEnabled ? "rgba(43, 146, 115, 0.1)" : "rgba(15, 23, 42, 0.04)",
-              border: "1px solid rgba(0, 0, 0, 0.08)",
-              marginBottom: "0.75rem",
-              fontSize: "0.82rem",
-            }}
-          >
-            <div>
-              <b style={{ display: "block" }}>
-                <Bell size={13} style={{ display: "inline", marginRight: 4 }} />
-                {pushEnabled ? "Web Push (FCM) đang bật" : "Bật thông báo đẩy Web Push (FCM)"}
-              </b>
-              <small style={{ opacity: 0.8 }}>
-                {pushStatusText ||
-                  "Nhận cảnh báo tức thì ngay cả khi bạn không mở trình duyệt."}
-              </small>
-            </div>
-            <button
-              type="button"
-              className="secondary-btn"
-              disabled={pushBusy}
-              onClick={() => void toggleWebPush()}
-              style={{ whiteSpace: "nowrap", fontSize: "0.78rem", padding: "0.35rem 0.7rem" }}
-            >
-              {pushBusy ? "Đang xử lý…" : pushEnabled ? "Tắt Push" : "Bật ngay"}
-            </button>
-          </div>
-
-          <div
             className="guardian-alert-tabs"
             role="tablist"
             aria-label="Phân loại cảnh báo"
@@ -733,7 +698,9 @@ export function GuardianPanel({
                 {busy ? "Đang phân tích…" : "Phân tích cùng AI"}
               </button>
             </form>
-            {scamResult && (
+            {scamResult && (() => {
+              const vMeta = verdictMeta(scamResult.verdict);
+              return (
               <div className="analysis-result">
                 <div className="result-score">
                   <span
@@ -744,12 +711,17 @@ export function GuardianPanel({
                     <ShieldAlert size={19} />
                   </span>
                   <div>
-                    <b>
-                      {scamResult.risk_score}/100 ·{" "}
-                      {scamResult.risk_score > 60
-                        ? "Cần cảnh giác"
-                        : "Ít dấu hiệu rủi ro"}
-                    </b>
+                    <div className="result-score-head">
+                      <b>
+                        {scamResult.risk_score}/100 ·{" "}
+                        {scamResult.risk_score > 60
+                          ? "Cần cảnh giác"
+                          : "Ít dấu hiệu rủi ro"}
+                      </b>
+                      <span className={`verdict-pill is-${vMeta.tone}`}>
+                        {vMeta.label}
+                      </span>
+                    </div>
                     <small>{riskLabel(scamResult.scam_category)}</small>
                   </div>
                 </div>
@@ -809,7 +781,8 @@ export function GuardianPanel({
                   </div>
                 )}
               </div>
-            )}
+              );
+            })()}
           </section>
 
           <section className="white-card feed-card" id="guardian-feed">
@@ -1229,6 +1202,29 @@ export function GuardianPanel({
               <p>{currentUserName} · Người thân được liên kết</p>
             </div>
           </div>
+          <div className="wp-push-setting-row">
+            <div>
+              <b>
+                <Bell size={14} style={{ display: "inline", marginRight: 5 }} />
+                {pushEnabled ? "Web Push (FCM) đang bật" : "Thông báo đẩy Web Push (FCM)"}
+              </b>
+              <small>
+                {pushStatusText ||
+                  "Nhận cảnh báo tức thì ngay cả khi bạn không mở trình duyệt."}
+              </small>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={pushEnabled}
+              aria-label="Bật hoặc tắt thông báo đẩy Web Push (FCM)"
+              disabled={pushBusy}
+              className={`wp-toggle-switch ${pushEnabled ? "is-on" : ""}`}
+              onClick={() => void toggleWebPush()}
+            >
+              <span className="wp-toggle-thumb" />
+            </button>
+          </div>
           <ProfileSettings
             activeSection={profileSection}
             onLogout={() => setLogoutConfirmOpen(true)}
@@ -1333,6 +1329,7 @@ export function GuardianPanel({
       />
       <LogoutConfirmDialog
         open={logoutConfirmOpen}
+        contained
         roleName="Guardian"
         onCancel={() => setLogoutConfirmOpen(false)}
         onConfirm={() => {

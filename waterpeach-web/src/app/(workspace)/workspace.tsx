@@ -70,11 +70,25 @@ const DEFAULT_ACTORS: Record<Role, { user_id: string; name: string }> = {
   fraud_ops: { user_id: "usr_linh_03", name: "Chị Linh" },
 };
 
+function getOrCreateDeviceId(): string {
+  if (typeof window === "undefined") return "web_ssr";
+  try {
+    const existing = window.localStorage.getItem("waterpeach-device-id");
+    if (existing) return existing;
+    const generated = `web_${crypto.randomUUID().slice(0, 8)}`;
+    window.localStorage.setItem("waterpeach-device-id", generated);
+    return generated;
+  } catch {
+    return "web_browser";
+  }
+}
+
 export function Workspace({
   role,
   guardianPage,
   victimProfilePage,
   victimProfileSection,
+  victimHistoryPage,
   guardianProfileSection,
   demoAutoAuth = false,
 }: {
@@ -82,6 +96,7 @@ export function Workspace({
   guardianPage?: GuardianPage;
   victimProfilePage?: boolean;
   victimProfileSection?: string;
+  victimHistoryPage?: boolean;
   guardianProfileSection?: string;
   demoAutoAuth?: boolean;
 }) {
@@ -388,6 +403,7 @@ export function Workspace({
             recipient_bank: bank,
             amount: value,
             transfer_note: note,
+            device_id: getOrCreateDeviceId(),
             in_active_call: inActiveCall,
             is_copy_pasted_account: true,
           }),
@@ -902,6 +918,8 @@ export function Workspace({
               currentUserName={currentUserName}
               profilePage={victimProfilePage}
               profileSection={victimProfileSection}
+              historyPage={victimHistoryPage}
+              demoAutoAuth={demoAutoAuth}
               amount={amount}
               setAmount={setAmount}
               account={account}

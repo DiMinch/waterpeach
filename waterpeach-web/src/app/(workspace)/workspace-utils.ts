@@ -33,3 +33,61 @@ export const statusText = (status: Tx["status"]): string =>
       : status === "released"
         ? "Đã mở khóa"
         : "Hoàn tất";
+
+export type PillTone = "danger" | "warn" | "safe";
+
+export const verdictMeta = (
+  verdict: string,
+): { label: string; tone: PillTone } => {
+  switch (verdict) {
+    case "HIGH_RISK_SCAM":
+      return { label: "Nguy cơ lừa đảo cao", tone: "danger" };
+    case "SUSPICIOUS":
+      return { label: "Cần cảnh giác", tone: "warn" };
+    case "SAFE":
+      return { label: "An toàn", tone: "safe" };
+    default:
+      return { label: "Cần xem xét", tone: "warn" };
+  }
+};
+
+export const entityTypeLabel = (entityType: string): string => {
+  switch (entityType) {
+    case "CORPORATION":
+      return "Doanh nghiệp";
+    case "MERCHANT_HKD":
+      return "Hộ kinh doanh";
+    case "INDIVIDUAL":
+      return "Cá nhân";
+    default:
+      return "Chưa xác định";
+  }
+};
+
+export const appealStatusMeta = (
+  status: string,
+): { label: string; tone: PillTone } => {
+  switch (status) {
+    case "approved":
+      return { label: "Đã mở khóa", tone: "safe" };
+    case "rejected":
+      return { label: "Từ chối", tone: "danger" };
+    default:
+      return { label: "Chờ duyệt", tone: "warn" };
+  }
+};
+
+export const ringPatternLabel = (pattern: string): string => {
+  switch (pattern) {
+    case "FAN_IN_MULE":
+      return "Tài khoản nhận rải rác (Fan-in)";
+    case "FAN_OUT_BURST":
+      return "Chuyển tẩu tán nhanh (Fan-out)";
+    case "SHARED_DEVICE":
+      return "Dùng chung thiết bị";
+    case "SHARED_IP":
+      return "Dùng chung IP";
+    default:
+      return pattern;
+  }
+};
