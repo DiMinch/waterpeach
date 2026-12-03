@@ -202,6 +202,33 @@ Lấy hồ sơ tài khoản Mobile Banking của Thành viên được bảo v�
 }
 ```
 
+### `GET /api/v1/users/{user_id}/transactions?limit={15}&offset={0}&status={status}&q={q}`
+Lấy toàn bộ lịch sử giao dịch có phân trang (`limit` 1..50, `offset` >= 0), lọc theo trạng thái (`completed`, `cooling_off`, `blocked`, `released`) và tìm kiếm theo mã giao dịch / tên người nhận / STK / ngân hàng (phục vụ màn hình Xem tất cả & infinite scroll của chủ tài khoản).
+- **Ràng buộc Privacy-First:** Chỉ chính chủ tài khoản (`victim`) mới được truy cập (`403 PROFILE_VICTIM_ONLY` hoặc `403 FORBIDDEN_ACTOR_MISMATCH` cho vai trò khác).
+- **Response `200 OK` (`UserTransactionsResponse`):**
+```json
+{
+  "items": [
+    {
+      "tx_id": "tx_seed_01",
+      "recipient_name": "Siêu thị Co.opmart",
+      "recipient_account": "0451000654321",
+      "recipient_bank": "Vietcombank",
+      "amount": 450000,
+      "status": "completed",
+      "ai_risk_score": 12,
+      "cooling_off_expires_at": null,
+      "reasoning_for_victim": "Giao dịch thanh toán quen thuộc.",
+      "created_at": "2026-11-24T09:15:00+07:00"
+    }
+  ],
+  "total_count": 10,
+  "limit": 15,
+  "offset": 0,
+  "has_more": false
+}
+```
+
 ### `GET /api/v1/transactions/lookup-account?bank={bank}&account={account}&sender_id={sender_id}`
 Tra cứu tên chủ tài khoản nhận theo thời gian thực khi người dùng nhập STK trên màn hình chuyển tiền Mobile Banking, đồng thời kiểm tra xem người nhận là người quen, người lạ mới, hay đã nằm trong `threat_blacklist`.
 - **Response `200 OK`:**
@@ -555,8 +582,8 @@ Quản lý và phê duyệt khiếu nại mở khóa từ hộ kinh doanh / shop
 - **GET** query tùy chọn: `?status=pending|approved|rejected` → `{ "appeals": BlacklistAppealOut[] }`.
 - **POST `.../review`** body `{ "decision": "approve" | "reject", "review_notes"? }` → `200 BlacklistAppealOut`. Khi `approve`, hệ thống xóa thực thể khỏi `threat_blacklist` và xóa cache Redis tương ứng; khi `reject`, giữ nguyên trạng thái blacklist. Khiếu nại đã xử lý trước đó trả `409 APPEAL_ALREADY_REVIEWED`.
 
-### `GET /api/v1/ops/fraud-graph?window_hours=168`
-Phân tích đồ thị đường dây lừa đảo (**Mule-Ring Fraud Graph Analytics**) kết nối `transactions` + `threat_blacklist` qua 4 loại nút (`sender`, `recipient`, `device`, `ip`) và 3 loại cạnh (`TRANSFERRED_TO`, `USED_DEVICE`, `USED_IP`) để phát hiện sớm tài khoản nhận tiền rải rác từ nhiều nạn nhân hoặc cụm dùng chung thiết bị/IP trước cả khi có báo cáo (`FAN_IN_MULE`, `FAN_OUT_BURST`, `SHARED_DEVICE`, `SHARED_IP`).
+### `GET /api/v1/ops/fraud-graph?window_hours=168&focus_node_id=&max_nodes=80`
+Phân tích đồ thị đường dây lừa đảo (**Mule-Ring Fraud Graph Analytics**) kết nối `transactions` + `threat_blacklist` qua 4 loại nút (`sender`, `recipient`, `device`, `ip`) và 3 loại cạnh (`TRANSFERRED_TO`, `USED_DEVICE`, `USED_IP`) để phát hiện sớm tài khoản nhận tiền rải rác từ nhiều nạn nhân hoặc cụm dùng chung thiết bị/IP trước cả khi có báo cáo (`FAN_IN_MULE`, `FAN_OUT_BURST`, `SHARED_DEVICE`, `SHARED_IP`). Hỗ trợ `?focus_node_id=...` để trích xuất nhanh mạng lưới 1-hop (Ego-network) quanh một nút nghi vấn và `?max_nodes=10..300` (ưu tiên hub, blacklist và bậc kết nối cao).
 - **Response `200 OK`:** `{ "window_hours", "nodes": FraudGraphNode[], "edges": FraudGraphEdge[], "suspect_rings": FraudGraphRing[], "summary": { "total_nodes", "total_edges", "suspect_rings_count", "fan_in_accounts_count", "shared_infra_clusters_count" } }`.
 - Đồng thời khi chấm điểm giao dịch thời gian thực (`POST /api/v1/transactions/transfer` hoặc `POST /api/v1/risk/evaluate`), engine đồ thị tự động cộng điểm rủi ro và gắn tín hiệu `GRAPH_FAN_IN_MULE_SUSPECTED`, `GRAPH_FAN_OUT_BURST`, `GRAPH_SHARED_INFRA_RING`, `GRAPH_BLACKLIST_HOP_LINK`.
 

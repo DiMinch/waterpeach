@@ -97,6 +97,72 @@ async def test_profile_is_victim_only(api: AsyncClient) -> None:
     assert (missing.status_code, missing.json()["error_code"]) == (404, "USER_NOT_FOUND")
 
 
+async def test_user_transactions_paginated_and_filtered(api: AsyncClient) -> None:
+    first = await api.get(
+        f"{API}/users/{VICTIM}/transactions",
+        params={"limit": 4, "offset": 0},
+        headers=hdr(VICTIM),
+    )
+    assert first.status_code == 200
+    page1 = first.json()
+    assert len(page1["items"]) == 4
+    assert page1["total_count"] == SEED_VICTIM_TXS
+    assert page1["limit"] == 4
+    assert page1["offset"] == 0
+    assert page1["has_more"] is (SEED_VICTIM_TXS > 4)
+
+    second = await api.get(
+        f"{API}/users/{VICTIM}/transactions",
+        params={"limit": 4, "offset": 4},
+        headers=hdr(VICTIM),
+    )
+    assert second.status_code == 200
+    page2 = second.json()
+    page1_ids = {item["tx_id"] for item in page1["items"]}
+    page2_ids = {item["tx_id"] for item in page2["items"]}
+    assert page1_ids.isdisjoint(page2_ids)
+
+    final_page = await api.get(
+        f"{API}/users/{VICTIM}/transactions",
+        params={"limit": 50, "offset": 0},
+        headers=hdr(VICTIM),
+    )
+    assert final_page.status_code == 200
+    assert final_page.json()["has_more"] is False
+    assert len(final_page.json()["items"]) == SEED_VICTIM_TXS
+
+    completed = await api.get(
+        f"{API}/users/{VICTIM}/transactions",
+        params={"status": "completed", "limit": 20},
+        headers=hdr(VICTIM),
+    )
+    assert completed.status_code == 200
+    assert all(item["status"] == "completed" for item in completed.json()["items"])
+
+    searched = await api.get(
+        f"{API}/users/{VICTIM}/transactions",
+        params={"q": "Co.opmart"},
+        headers=hdr(VICTIM),
+    )
+    assert searched.status_code == 200
+    assert len(searched.json()["items"]) >= 1
+    assert any(
+        "co.opmart" in item["recipient_name"].lower()
+        for item in searched.json()["items"]
+    )
+
+    guardian = await api.get(
+        f"{API}/users/{GUARDIAN}/transactions", headers=hdr(GUARDIAN)
+    )
+    assert guardian.status_code == 403
+    assert guardian.json()["error_code"] == "PROFILE_VICTIM_ONLY"
+
+    cross_user = await api.get(
+        f"{API}/users/{VICTIM}/transactions", headers=hdr(GUARDIAN)
+    )
+    assert cross_user.status_code == 403
+
+
 async def test_lookup_account(api: AsyncClient) -> None:
     def lookup(account: str):
         return api.get(

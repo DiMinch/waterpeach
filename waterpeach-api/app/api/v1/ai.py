@@ -1,3 +1,4 @@
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -118,20 +119,27 @@ async def verify_entity_endpoint(payload: VerifyEntityRequest) -> VerifyEntityRe
         if payload.recipient_name
         else RecipientEntityType.UNKNOWN
     )
-    tax_lookup = (
-        await lookup_vietqr_tax_code(payload.tax_code) if payload.tax_code else None
-    )
     url_risk = analyze_url_phishvn(payload.url) if payload.url else None
 
-    grounding = None
-    if payload.enable_web_search:
-        parts = [
-            p
-            for p in (payload.recipient_name, payload.tax_code, payload.url, payload.phone)
-            if p
-        ]
-        if parts:
-            grounding = await get_gemini_client().search_grounding(" ".join(parts))
+    parts = [
+        p
+        for p in (payload.recipient_name, payload.tax_code, payload.url, payload.phone)
+        if p
+    ]
+
+    async def _empty_tax() -> None:
+        return None
+
+    async def _empty_grounding() -> None:
+        return None
+
+    tax_coro = lookup_vietqr_tax_code(payload.tax_code) if payload.tax_code else _empty_tax()
+    grounding_coro = (
+        get_gemini_client().search_grounding(" ".join(parts))
+        if payload.enable_web_search and parts
+        else _empty_grounding()
+    )
+    tax_lookup, grounding = await asyncio.gather(tax_coro, grounding_coro)
 
     return VerifyEntityResponse(
         recipient_entity_type=entity_type,

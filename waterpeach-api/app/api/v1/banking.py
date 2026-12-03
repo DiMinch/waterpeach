@@ -5,11 +5,13 @@ from fastapi import APIRouter, Header, Query, Request, Response, status
 from app.api.deps import DbSession
 from app.core.auth import TokenClaims, assert_actor_matches
 from app.core.idempotency import execute_idempotent
+from app.schemas.ai import TransactionStatus
 from app.schemas.banking import (
     AccountLookupResponse,
     TransactionDetail,
     TransferRequest,
     UserProfile,
+    UserTransactionsResponse,
 )
 from app.services import transaction_service
 
@@ -21,6 +23,28 @@ async def get_profile(user_id: str, claims: TokenClaims, db: DbSession) -> UserP
     """Mobile Banking home screen of the account owner (victim only, includes balance)."""
     assert_actor_matches(claims, user_id)
     return await transaction_service.get_profile(db, user_id)
+
+
+@router.get("/users/{user_id}/transactions", response_model=UserTransactionsResponse)
+async def list_user_transactions(
+    user_id: str,
+    claims: TokenClaims,
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=50)] = 15,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    status_filter: Annotated[TransactionStatus | None, Query(alias="status")] = None,
+    q: Annotated[str | None, Query(max_length=120)] = None,
+) -> UserTransactionsResponse:
+    """Paginated transaction history for the account owner (victim only)."""
+    assert_actor_matches(claims, user_id)
+    return await transaction_service.list_user_transactions(
+        db,
+        user_id,
+        limit=limit,
+        offset=offset,
+        status=status_filter,
+        q=q,
+    )
 
 
 @router.get("/transactions/lookup-account", response_model=AccountLookupResponse)

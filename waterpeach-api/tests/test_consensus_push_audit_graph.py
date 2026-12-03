@@ -530,3 +530,25 @@ async def test_fraud_graph_detects_fan_in_shared_infra_and_blacklist_hop(
     assert graph["summary"]["suspect_rings_count"] >= 3
     patterns = {r["pattern"] for r in graph["suspect_rings"]}
     assert {"FAN_IN_MULE", "SHARED_DEVICE", "SHARED_IP"} <= patterns
+
+    # Ego-network subgraph drilldown centered on mule account
+    ego_res = await api.get(
+        f"{API}/ops/fraud-graph",
+        headers=_hdr(OPS, "fraud_ops"),
+        params={
+            "window_hours": 168,
+            "focus_node_id": f"recipient:{mule_account}",
+            "max_nodes": 20,
+        },
+    )
+    assert ego_res.status_code == 200
+    ego = ego_res.json()
+    ego_ids = {n["id"] for n in ego["nodes"]}
+    assert f"recipient:{mule_account}" in ego_ids
+    assert len(ego["nodes"]) <= 20
+    assert all(
+        e["source"] == f"recipient:{mule_account}" or e["target"] == f"recipient:{mule_account}"
+        for e in ego["edges"]
+    )
+    # Summary still reflects full window counts
+    assert ego["summary"]["suspect_rings_count"] == graph["summary"]["suspect_rings_count"]

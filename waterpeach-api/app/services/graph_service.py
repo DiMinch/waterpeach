@@ -134,9 +134,13 @@ async def evaluate_graph_risk(
 
 
 async def build_fraud_graph(
-    db: AsyncSession, *, window_hours: int = 168
+    db: AsyncSession,
+    *,
+    window_hours: int = 168,
+    focus_node_id: str | None = None,
+    max_nodes: int = 80,
 ) -> FraudGraphResponse:
-    """Build transaction + blacklist network graph and highlight mule/shared-infra rings."""
+    """Build transaction + blacklist network graph with ego-network and max_nodes pruning."""
     cutoff = utcnow() - timedelta(hours=window_hours)
     txs = (
         await db.scalars(
@@ -339,20 +343,63 @@ async def build_fraud_graph(
             )
 
     rings.sort(key=lambda r: (-r.risk_score, -r.member_count))
-    edge_list = list(edges.values())
-    node_list = list(nodes.values())
+    all_edges = list(edges.values())
+    all_nodes = list(nodes.values())
+    full_summary = FraudGraphSummary(
+        total_nodes=len(all_nodes),
+        total_edges=len(all_edges),
+        suspect_rings_count=len(rings),
+        fan_in_accounts_count=sum(1 for r in rings if r.pattern == "FAN_IN_MULE"),
+        shared_infra_clusters_count=sum(
+            1 for r in rings if r.pattern in ("SHARED_DEVICE", "SHARED_IP")
+        ),
+    )
+
+    clean_focus = focus_node_id.strip() if focus_node_id and focus_node_id.strip() else None
+    if clean_focus and clean_focus in nodes:
+        ego_edges = [
+            edge for edge in all_edges if edge.source == clean_focus or edge.target == clean_focus
+        ]
+        ego_node_ids = {clean_focus}
+        for edge in ego_edges:
+            ego_node_ids.add(edge.source)
+            ego_node_ids.add(edge.target)
+        ego_nodes = sorted(
+            (nodes[nid] for nid in ego_node_ids),
+            key=lambda n: (0 if n.id == clean_focus else 1, -int(n.blacklisted), -n.degree),
+        )[:max_nodes]
+        kept_ids = {n.id for n in ego_nodes}
+        kept_edges = [
+            edge for edge in ego_edges if edge.source in kept_ids and edge.target in kept_ids
+        ]
+        return FraudGraphResponse(
+            window_hours=window_hours,
+            nodes=ego_nodes,
+            edges=kept_edges,
+            suspect_rings=rings,
+            summary=full_summary,
+        )
+
+    hub_ids = {ring.hub_node_id for ring in rings}
+    risk_rank = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
+    prioritized_nodes = sorted(
+        all_nodes,
+        key=lambda n: (
+            0 if n.id in hub_ids else 1,
+            0 if n.blacklisted else 1,
+            risk_rank.get(n.risk_level, 3),
+            -n.degree,
+            n.id,
+        ),
+    )[:max_nodes]
+    kept_ids = {n.id for n in prioritized_nodes}
+    kept_edges = [
+        edge for edge in all_edges if edge.source in kept_ids and edge.target in kept_ids
+    ]
     return FraudGraphResponse(
         window_hours=window_hours,
-        nodes=node_list,
-        edges=edge_list,
+        nodes=prioritized_nodes,
+        edges=kept_edges,
         suspect_rings=rings,
-        summary=FraudGraphSummary(
-            total_nodes=len(node_list),
-            total_edges=len(edge_list),
-            suspect_rings_count=len(rings),
-            fan_in_accounts_count=sum(1 for r in rings if r.pattern == "FAN_IN_MULE"),
-            shared_infra_clusters_count=sum(
-                1 for r in rings if r.pattern in ("SHARED_DEVICE", "SHARED_IP")
-            ),
-        ),
+        summary=full_summary,
     )

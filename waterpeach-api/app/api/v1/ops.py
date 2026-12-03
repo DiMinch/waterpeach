@@ -106,6 +106,10 @@ async def review_appeal(
 async def get_fraud_graph(
     db: DbSession,
     window_hours: Annotated[int, Query(ge=1, le=720)] = 168,
+    focus_node_id: Annotated[str | None, Query(max_length=120)] = None,
+    max_nodes: Annotated[int, Query(ge=10, le=300)] = 80,
 ) -> FraudGraphResponse:
     """Return transaction + device/IP + blacklist network graph & detected mule rings."""
-    return await graph_service.build_fraud_graph(db, window_hours=window_hours)
+    return await graph_service.build_fraud_graph(
+        db, window_hours=window_hours, focus_node_id=focus_node_id, max_nodes=max_nodes
+    )

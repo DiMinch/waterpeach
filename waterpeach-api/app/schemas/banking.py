@@ -16,6 +16,29 @@ class RecentTransaction(BaseModel):
     created_at: VNDateTime
 
 
+class UserTransactionItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    tx_id: str
+    recipient_name: str
+    recipient_account: str
+    recipient_bank: str
+    amount: int
+    status: TransactionStatus
+    ai_risk_score: int
+    cooling_off_expires_at: VNDateTime | None = None
+    reasoning_for_victim: str = ""
+    created_at: VNDateTime
+
+
+class UserTransactionsResponse(BaseModel):
+    items: list[UserTransactionItem]
+    total_count: int
+    limit: int
+    offset: int
+    has_more: bool
+
+
 class UserProfile(BaseModel):
     """Victim-only Mobile Banking home screen (includes balance)."""
 

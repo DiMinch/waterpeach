@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { LogOut } from "lucide-react";
 
@@ -8,56 +9,75 @@ export function LogoutConfirmDialog({
   onCancel,
   onConfirm,
   roleName,
+  contained = false,
 }: {
   open: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   roleName: string;
+  contained?: boolean;
 }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onCancel();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onCancel]);
+
   if (!open || typeof document === "undefined") return null;
 
-  return createPortal(
+  const content = (
     <div
-      className="logout-dialog-backdrop"
-      style={{
-        position: "fixed",
-        zIndex: 10000,
-        inset: 0,
-        boxSizing: "border-box",
-        display: "grid",
-        placeItems: "center",
-        overflowY: "auto",
-        paddingTop: "max(16px, env(safe-area-inset-top))",
-        paddingRight: 16,
-        paddingBottom: "max(16px, env(safe-area-inset-bottom))",
-        paddingLeft: 16,
-        background: "rgb(12 28 46 / 55%)",
-        overscrollBehavior: "contain",
-      }}
+      className={contained ? "mobile-app-modal-backdrop" : "logout-dialog-backdrop"}
+      style={
+        contained
+          ? undefined
+          : {
+              position: "fixed",
+              zIndex: 10000,
+              inset: 0,
+              boxSizing: "border-box",
+              display: "grid",
+              placeItems: "center",
+              overflowY: "auto",
+              paddingTop: "max(16px, env(safe-area-inset-top))",
+              paddingRight: 16,
+              paddingBottom: "max(16px, env(safe-area-inset-bottom))",
+              paddingLeft: 16,
+              background: "rgb(12 28 46 / 55%)",
+              overscrollBehavior: "contain",
+            }
+      }
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onCancel();
       }}
     >
       <section
-        className="logout-dialog"
+        className={contained ? "mobile-app-dialog-card" : "logout-dialog"}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="logout-dialog-title"
         aria-describedby="logout-dialog-description"
-        style={{
-          position: "relative",
-          boxSizing: "border-box",
-          width: "min(420px, 100%)",
-          maxHeight:
-            "calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))",
-          overflowY: "auto",
-          padding: "clamp(18px, 5vw, 26px)",
-          border: "1px solid #e5eaf0",
-          borderRadius: 16,
-          background: "#fff",
-          boxShadow: "0 20px 70px rgb(0 0 0 / 24%)",
-        }}
+        style={
+          contained
+            ? undefined
+            : {
+                position: "relative",
+                boxSizing: "border-box",
+                width: "min(420px, 100%)",
+                maxHeight:
+                  "calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))",
+                overflowY: "auto",
+                padding: "clamp(18px, 5vw, 26px)",
+                border: "1px solid #e5eaf0",
+                borderRadius: 16,
+                background: "#fff",
+                boxShadow: "0 20px 70px rgb(0 0 0 / 24%)",
+              }
+        }
       >
         <span
           className="logout-dialog-icon"
@@ -76,7 +96,7 @@ export function LogoutConfirmDialog({
         </span>
         <h2
           id="logout-dialog-title"
-          style={{ margin: "16px 0 8px", color: "#18354e", fontSize: "clamp(19px, 5vw, 22px)", lineHeight: 1.3 }}
+          style={{ margin: "16px 0 8px", color: "#18354e", fontSize: contained ? 19 : "clamp(19px, 5vw, 22px)", lineHeight: 1.3 }}
         >
           Xác nhận đăng xuất?
         </h2>
@@ -107,7 +127,8 @@ export function LogoutConfirmDialog({
           </button>
         </div>
       </section>
-    </div>,
-    document.body,
+    </div>
   );
+
+  return contained ? content : createPortal(content, document.body);
 }

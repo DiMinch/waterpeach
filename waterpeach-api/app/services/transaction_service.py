@@ -13,7 +13,7 @@ When the cooling-off window expires without a decision the transaction stays
 from dataclasses import dataclass
 from datetime import timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.risk_engine import analyze_transaction_risk
@@ -37,6 +37,8 @@ from app.schemas.banking import (
     TransferRequest,
     TxAiAnalysis,
     UserProfile,
+    UserTransactionItem,
+    UserTransactionsResponse,
 )
 from app.schemas.common import VN_TZ, BlacklistStatus, EntityType, UserRole
 from app.services import blacklist_service, graph_service, push_service, webhook_service
@@ -265,6 +267,71 @@ async def get_profile(db: AsyncSession, user_id: str) -> UserProfile:
             )
             for t in rows.unique().all()
         ],
+    )
+
+
+async def list_user_transactions(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    limit: int = 15,
+    offset: int = 0,
+    status: TransactionStatus | None = None,
+    q: str | None = None,
+) -> UserTransactionsResponse:
+    """Paginated & filterable transaction history for the account owner (victim only)."""
+    user = await get_user(db, user_id)
+    if user.role != UserRole.VICTIM.value:
+        raise forbidden(
+            "PROFILE_VICTIM_ONLY",
+            "Mobile Banking transaction history is only for the account owner",
+        )
+
+    conditions = [Transaction.sender_id == user_id]
+    if status is not None:
+        conditions.append(Transaction.status == status.value)
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        conditions.append(
+            or_(
+                Transaction.id.ilike(pattern),
+                Transaction.recipient_name.ilike(pattern),
+                Transaction.recipient_account.ilike(pattern),
+                Transaction.recipient_bank.ilike(pattern),
+            )
+        )
+
+    total_count = int(
+        await db.scalar(select(func.count()).select_from(Transaction).where(*conditions)) or 0
+    )
+    rows = await db.scalars(
+        select(Transaction)
+        .where(*conditions)
+        .order_by(Transaction.created_at.desc(), Transaction.id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    items = [
+        UserTransactionItem(
+            tx_id=t.id,
+            recipient_name=t.recipient_name,
+            recipient_account=t.recipient_account,
+            recipient_bank=t.recipient_bank,
+            amount=t.amount,
+            status=TransactionStatus(t.status),
+            ai_risk_score=t.ai_risk_score,
+            cooling_off_expires_at=t.cooling_off_expires_at,
+            reasoning_for_victim=to_ai_analysis(t).reasoning_for_victim,
+            created_at=t.created_at,
+        )
+        for t in rows.unique().all()
+    ]
+    return UserTransactionsResponse(
+        items=items,
+        total_count=total_count,
+        limit=limit,
+        offset=offset,
+        has_more=(offset + len(items) < total_count),
     )
 
 
